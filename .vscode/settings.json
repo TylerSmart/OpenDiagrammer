@@ -1,10 +1,15 @@
 {
+  "chat.tools.terminal.autoApprove": {
+    "npx ng": true,
+    "npx prettier": true,
+    "npm test": true
+  },
   "editor.formatOnSave": true,
   "editor.codeActionsOnSave": {
     "source.fixAll.eslint": "explicit"
   },
   "eslint.useFlatConfig": true,
-  "eslint.workingDirectories": ["OpenDiagrammer.Client"],
+  "eslint.workingDirectories": ["Client"],
   "prettier.requireConfig": true,
   "[typescript]": {
     "editor.defaultFormatter": "esbenp.prettier-vscode"

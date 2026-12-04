@@ -1,0 +1,132 @@
+<h2 mat-dialog-title class="dialog-title">
+  <mat-icon class="title-icon">psychology</mat-icon>
+  <span>{{ data.isCurrentlyActive ? 'Think Mode Settings' : 'Start Think Mode' }}</span>
+</h2>
+
+<mat-dialog-content class="dialog-content">
+  <p class="dialog-description">
+    Think Mode turns the board into a focused brainstorming session where participants ideate using
+    sticky notes.
+  </p>
+
+  <form [formGroup]="form" class="think-form">
+    <!-- Timer Duration -->
+    <mat-form-field appearance="outline" class="full-width">
+      <mat-label>Session Timer</mat-label>
+      <mat-select formControlName="timerPreset">
+        <mat-option [value]="0">No timer (manual end)</mat-option>
+        <mat-option [value]="60">1 minute</mat-option>
+        <mat-option [value]="180">3 minutes</mat-option>
+        <mat-option [value]="300">5 minutes</mat-option>
+        <mat-option [value]="600">10 minutes</mat-option>
+        <mat-option [value]="900">15 minutes</mat-option>
+        <mat-option [value]="1800">30 minutes</mat-option>
+        <mat-option [value]="-1">Custom duration</mat-option>
+      </mat-select>
+    </mat-form-field>
+
+    @if (form.value.timerPreset === -1) {
+      <mat-form-field appearance="outline" class="full-width">
+        <mat-label>Duration (minutes)</mat-label>
+        <input
+          matInput
+          type="number"
+          formControlName="customMinutes"
+          min="1"
+          max="240"
+          placeholder="e.g. 7"
+        />
+      </mat-form-field>
+    }
+
+    <!-- Viewer Participation -->
+    <div class="toggle-card">
+      <div class="toggle-info">
+        <span class="toggle-label">Viewer Participation</span>
+        <span class="toggle-hint">
+          Allow viewers to place and edit sticky notes while keeping other diagram elements
+          protected.
+        </span>
+      </div>
+      <mat-slide-toggle formControlName="viewerParticipation" color="primary"></mat-slide-toggle>
+    </div>
+
+    <!-- Blind Ideation (Hide Others' Writing) -->
+    <div class="toggle-card">
+      <div class="toggle-info">
+        <span class="toggle-label">Blind Ideation (Hide Others' Notes)</span>
+        <span class="toggle-hint">
+          Keep participants' notes concealed until Think Mode ends or timer expires to avoid
+          anchoring.
+        </span>
+      </div>
+      <mat-slide-toggle formControlName="hideOthersWriting" color="primary"></mat-slide-toggle>
+    </div>
+
+    <!-- Groups Configuration Section -->
+    <div class="groups-section">
+      <div class="groups-header">
+        <div>
+          <span class="toggle-label">Collaboration Groups (Optional)</span>
+          <p class="toggle-hint">
+            Members in the same group can see each other's sticky notes during Blind Ideation.
+          </p>
+        </div>
+        <button mat-stroked-button type="button" (click)="addGroup()" class="add-group-btn">
+          <mat-icon>group_add</mat-icon>
+          <span>Add Group</span>
+        </button>
+      </div>
+
+      @for (grp of groups(); track grp.id) {
+        <div class="group-row">
+          <mat-form-field appearance="outline" class="group-name-field">
+            <mat-label>Group Name</mat-label>
+            <input
+              matInput
+              [value]="grp.name"
+              (input)="updateGroupName(grp.id, $any($event.target).value)"
+              placeholder="Team A"
+            />
+          </mat-form-field>
+
+          <mat-form-field appearance="outline" class="group-members-field">
+            <mat-label>Usernames (comma separated)</mat-label>
+            <input
+              matInput
+              [value]="grp.membersText"
+              (input)="updateGroupMembers(grp.id, $any($event.target).value)"
+              placeholder="alice, bob, charlie"
+            />
+          </mat-form-field>
+
+          <button
+            mat-icon-button
+            type="button"
+            (click)="removeGroup(grp.id)"
+            color="warn"
+            aria-label="Remove group"
+          >
+            <mat-icon>delete</mat-icon>
+          </button>
+        </div>
+      }
+    </div>
+  </form>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end" class="dialog-actions">
+  @if (data.isCurrentlyActive) {
+    <button mat-button color="warn" (click)="onEndThinkMode()" class="end-btn">
+      <mat-icon>stop</mat-icon>
+      <span>End Think Mode</span>
+    </button>
+  }
+
+  <button mat-button mat-dialog-close>Cancel</button>
+
+  <button mat-flat-button color="primary" (click)="onSubmit()" [disabled]="form.invalid">
+    <mat-icon>{{ data.isCurrentlyActive ? 'save' : 'play_arrow' }}</mat-icon>
+    <span>{{ data.isCurrentlyActive ? 'Save Settings' : 'Start Think Mode' }}</span>
+  </button>
+</mat-dialog-actions>

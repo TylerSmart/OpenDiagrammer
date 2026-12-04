@@ -1,0 +1,81 @@
+:host {
+  display: block;
+}
+
+.dialog-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  width: 100%;
+  box-sizing: border-box;
+  padding-top: 0.5rem;
+}
+
+.full-width {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.section-divider {
+  margin: 1.5rem 0 1rem;
+}
+
+.owner-section,
+.danger-zone {
+  width: 100%;
+  box-sizing: border-box;
+
+  h3 {
+    margin: 0 0 0.25rem;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  .section-hint {
+    margin: 0 0 0.75rem;
+    font-size: 0.8125rem;
+    color: var(--mat-sys-on-surface-variant);
+    word-break: break-word;
+  }
+}
+
+.transfer-row {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  width: 100%;
+  box-sizing: border-box;
+
+  button {
+    flex-shrink: 0;
+    white-space: nowrap;
+    height: 56px;
+  }
+}
+
+.transfer-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.danger-zone button {
+  max-width: 100%;
+}
+
+.error-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+  border-radius: 0.5rem;
+  background-color: var(--mat-sys-error-container);
+  color: var(--mat-sys-on-error-container);
+  font-size: 0.875rem;
+}

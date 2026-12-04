@@ -1,0 +1,102 @@
+:host {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+.searchable-select-field {
+  width: 100%;
+
+  // Suffix icons alignment (single horizontal row)
+  .suffix-action-wrapper {
+    display: inline-flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+    padding-right: 4px;
+  }
+
+  .loading-spinner {
+    margin-right: 4px;
+  }
+
+  .action-btn {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+    line-height: 24px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--mat-sys-on-surface-variant);
+
+    mat-icon {
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+      line-height: 18px;
+    }
+
+    &:hover:not([disabled]) {
+      color: var(--mat-sys-on-surface);
+    }
+  }
+
+  .dropdown-chevron {
+    transition: transform 0.2s ease;
+  }
+}
+
+.option-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  overflow: hidden;
+
+  .option-checkbox {
+    pointer-events: none; // Let option handle click
+  }
+}
+
+.option-content {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: normal;
+  min-width: 0;
+  padding-block: 0.5rem;
+  line-height: 1.25;
+
+  .option-label {
+    font-size: 0.9375rem;
+    color: var(--mat-sys-on-surface, #1d1b20);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .option-sublabel {
+    font-size: 0.75rem;
+    color: var(--mat-sys-on-surface-variant, #79747e);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-top: 2px;
+  }
+}
+
+.no-options-message {
+  font-style: italic;
+  color: var(--mat-sys-on-surface-variant, #79747e);
+  cursor: default;
+}
+
+@media (max-width: 480px) {
+  .option-content .option-label {
+    font-size: 0.875rem;
+  }
+}

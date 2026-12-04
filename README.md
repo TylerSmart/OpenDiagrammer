@@ -97,13 +97,13 @@ For comprehensive guides on deployment, configuration, backups, and development,
 - 🐳 **[Production Docker Deployment Guide](docs/deployment/docker-deployment.md)** — Step-by-step production deployment with reverse proxies (Nginx, Caddy, Traefik, Cloudflare Tunnel), automated backups, and environment tuning.
 - 🚀 **[TrueNAS Scale Deployment Guide](docs/deployment/truenas-scale.md)** — Native Docker Compose setup for TrueNAS Scale (Electric Eel 24.10+) and Dragonfish (24.04), ZFS datasets, and automated snapshots.
 - 🔐 **[OIDC & SSO Authentication Guide](docs/deployment/oidc-authentication.md)** — Configure Single Sign-On with Google OAuth 2.0, Authentik, Keycloak, or Microsoft Entra ID.
-- 🛠️ **[Contributing & Development Guide](CONTRIBUTING.md)** — Workstation setup (.NET 10 & Angular 22), database migrations (EF Core), code styling, test execution, and pull request guidelines.
+- 🛠️ **[Contributing & Development Guide](docs/contributing.md)** — Workstation setup (.NET 10 & Angular 22), database migrations (EF Core), code styling, test execution, and pull request guidelines.
 
 ---
 
 ## Contributing
 
-Contributions of any kind are welcomed and appreciated! Please see our **[Contributing Guide](CONTRIBUTING.md)** for detailed instructions on getting started with local development and submitting pull requests.
+Contributions of any kind are welcomed and appreciated! Please see our **[Contributing Guide](docs/contributing.md)** for detailed instructions on getting started with local development and submitting pull requests.
 
 ---
 

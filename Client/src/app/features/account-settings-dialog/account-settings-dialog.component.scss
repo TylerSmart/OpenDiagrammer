@@ -1,0 +1,182 @@
+.account-dialog-container {
+  display: flex;
+  flex-direction: column;
+  max-width: 100%;
+}
+
+.account-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px 12px;
+  margin: 0;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+
+  &::before {
+    display: none;
+  }
+
+  .header-title-group {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .header-icon-badge {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background-color: var(--mat-sys-primary-container);
+    color: var(--mat-sys-on-primary-container);
+    flex-shrink: 0;
+
+    mat-icon {
+      font-size: 22px;
+      width: 22px;
+      height: 22px;
+    }
+  }
+
+  .dialog-title {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -0.015em;
+    color: var(--mat-sys-on-surface);
+  }
+
+  .dialog-subtitle {
+    margin: 2px 0 0;
+    font-size: 0.8125rem;
+    line-height: 1.35;
+    font-weight: 400;
+    color: var(--mat-sys-on-surface-variant);
+  }
+}
+
+.account-dialog-content {
+  padding: 8px 20px 16px !important;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.account-tabs {
+  ::ng-deep {
+    .mat-mdc-tab-header {
+      border-bottom: 1px solid var(--mat-sys-outline-variant);
+    }
+
+    .mat-mdc-tab {
+      min-width: 0;
+      padding-inline: 0.85rem;
+
+      .mdc-tab__text-label {
+        color: var(--mat-sys-on-surface-variant);
+        font-weight: 500;
+      }
+
+      &.mdc-tab--active .mdc-tab__text-label {
+        color: var(--mat-sys-primary);
+        font-weight: 650;
+      }
+    }
+  }
+}
+
+.loading-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 36px 16px;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 0.875rem;
+}
+
+.tab-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 16px 2px 6px;
+}
+
+.full-width {
+  width: 100%;
+}
+
+.field-prefix-icon {
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 20px;
+  width: 20px;
+  height: 20px;
+  margin-right: 0.25rem;
+}
+
+.alert-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 0.85rem;
+  line-height: 1.4;
+
+  mat-icon {
+    flex-shrink: 0;
+    font-size: 20px;
+    width: 20px;
+    height: 20px;
+    margin-top: 1px;
+  }
+
+  span {
+    flex: 1;
+  }
+
+  &.alert-error {
+    background-color: var(--mat-sys-error-container);
+    color: var(--mat-sys-on-error-container);
+    border: 1px solid color-mix(in srgb, var(--mat-sys-error) 35%, transparent);
+  }
+
+  &.alert-info {
+    background-color: var(--mat-sys-secondary-container);
+    color: var(--mat-sys-on-secondary-container);
+  }
+}
+
+.tab-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 4px;
+}
+
+.account-dialog-actions {
+  padding: 10px 20px 14px !important;
+  border-top: 1px solid var(--mat-sys-outline-variant);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+@media (max-width: 600px) {
+  .account-dialog-header {
+    padding: 12px 14px 10px;
+    gap: 8px;
+  }
+
+  .account-tabs ::ng-deep .mat-mdc-tab {
+    padding-inline: 0.55rem;
+
+    .mdc-tab__text-label {
+      font-size: 0.82rem;
+    }
+  }
+}

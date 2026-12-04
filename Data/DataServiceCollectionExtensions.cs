@@ -1,0 +1,96 @@
+using App.Core.Account;
+using App.Core.Authentication;
+using App.Core.Boards;
+using App.Data.Auditing;
+using App.Data.Services;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace App.Data;
+
+public static class DataServiceCollectionExtensions
+{
+    public static IServiceCollection AddDataServices(
+        this IServiceCollection services,
+        IConfiguration configuration
+    )
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        services.AddScoped<AuditSaveChangesInterceptor>();
+        services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IAccountService, AccountService>();
+        services.AddScoped<IPersonalAccessTokenService, PersonalAccessTokenService>();
+        services.AddScoped<IBoardService, BoardService>();
+        services.AddScoped<IBoardMemberService, BoardMemberService>();
+
+        if (
+            string.Equals(
+                configuration["UseInMemoryDatabase"],
+                "true",
+                StringComparison.OrdinalIgnoreCase
+            )
+        )
+        {
+            var inMemoryDbName = configuration["InMemoryDatabaseName"] ?? "OpenDiagrammer_Testing";
+            services.AddDbContext<AppDbContext>(
+                (provider, options) =>
+                {
+                    options.UseInMemoryDatabase(inMemoryDbName);
+                    options.AddInterceptors(
+                        provider.GetRequiredService<AuditSaveChangesInterceptor>()
+                    );
+                }
+            );
+
+            return services;
+        }
+
+        var connectionString =
+            ResolveConfiguredConnectionString(configuration)
+            ?? "Server=localhost,14333;Database=OpenDiagrammer;User Id=sa;Password=OpenDiagrammer_Local_Dev_1;TrustServerCertificate=True;Encrypt=True;Application Name=OpenDiagrammer;";
+
+        services.AddDbContext<AppDbContext>(
+            (provider, options) =>
+            {
+                options.UseSqlServer(connectionString, sql => sql.EnableRetryOnFailure());
+                options.AddInterceptors(provider.GetRequiredService<AuditSaveChangesInterceptor>());
+            }
+        );
+
+        return services;
+    }
+
+    internal static string? ResolveConfiguredConnectionString(IConfiguration configuration)
+    {
+        var appName = configuration["App:Name"];
+        return FirstConfigured(
+            configuration.GetConnectionString("DefaultConnection"),
+            configuration["ConnectionString:DefaultConnection"],
+            configuration.GetConnectionString("OpenDiagrammer"),
+            configuration["ConnectionString:OpenDiagrammer"],
+            !string.IsNullOrWhiteSpace(appName) ? configuration.GetConnectionString(appName) : null,
+            !string.IsNullOrWhiteSpace(appName)
+                ? configuration[$"ConnectionString:{appName}"]
+                : null
+        );
+    }
+
+    private static string? FirstConfigured(params string?[] candidates)
+    {
+        foreach (var candidate in candidates)
+        {
+            if (
+                !string.IsNullOrWhiteSpace(candidate)
+                && !string.Equals(candidate, "REPLACE_ME", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+}
