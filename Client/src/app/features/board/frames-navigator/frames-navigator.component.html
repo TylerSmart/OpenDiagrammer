@@ -2,15 +2,15 @@
   <!-- Header -->
   <div class="navigator-header">
     <div class="header-title-group">
-      <mat-icon class="header-icon">art_track</mat-icon>
-      <h2 class="header-title">Frames & Pages</h2>
+      <mat-icon class="header-icon" aria-hidden="true">art_track</mat-icon>
+      <h2 class="header-title">Frames &amp; Pages</h2>
       @if (frames().length > 0) {
         <span class="count-pill">{{ frames().length }}</span>
       }
     </div>
     <button
       mat-icon-button
-      class="close-btn"
+      class="compact-icon-btn close-btn"
       (click)="closeNavigator.emit()"
       aria-label="Close frames navigator"
       matTooltip="Close"
@@ -31,7 +31,7 @@
       >
         <mat-icon>add</mat-icon>
         <span>Add Frame</span>
-        <mat-icon class="dropdown-arrow">arrow_drop_down</mat-icon>
+        <mat-icon iconPositionEnd class="dropdown-arrow">arrow_drop_down</mat-icon>
       </button>
 
       <mat-menu #presetsMenu="matMenu" class="frame-presets-menu">
@@ -66,7 +66,7 @@
   <div class="navigator-list" role="list">
     @if (frames().length === 0) {
       <div class="empty-state">
-        <div class="empty-icon-circle">
+        <div class="empty-icon-circle" aria-hidden="true">
           <mat-icon>crop_free</mat-icon>
         </div>
         <p class="empty-title">No Frames Yet</p>
@@ -122,7 +122,7 @@
           <div class="frame-item-actions">
             <button
               mat-icon-button
-              class="action-icon-btn"
+              class="compact-icon-btn action-icon-btn"
               (click)="handleSelect(frame, $event)"
               matTooltip="Zoom to frame"
               aria-label="Zoom to frame"
@@ -133,7 +133,7 @@
             @if (!readOnly()) {
               <button
                 mat-icon-button
-                class="action-icon-btn"
+                class="compact-icon-btn action-icon-btn"
                 (click)="startRenaming(frame, $event)"
                 matTooltip="Rename frame"
                 aria-label="Rename frame"
@@ -144,7 +144,7 @@
               @if (idx > 0) {
                 <button
                   mat-icon-button
-                  class="action-icon-btn"
+                  class="compact-icon-btn action-icon-btn"
                   (click)="handleMove($event, frame.id, 'up')"
                   matTooltip="Move up"
                   aria-label="Move frame up"
@@ -156,7 +156,7 @@
               @if (idx < frames().length - 1) {
                 <button
                   mat-icon-button
-                  class="action-icon-btn"
+                  class="compact-icon-btn action-icon-btn"
                   (click)="handleMove($event, frame.id, 'down')"
                   matTooltip="Move down"
                   aria-label="Move frame down"
@@ -167,7 +167,7 @@
 
               <button
                 mat-icon-button
-                class="action-icon-btn delete-btn"
+                class="compact-icon-btn action-icon-btn delete-btn"
                 (click)="handleDelete($event, frame.id)"
                 matTooltip="Delete frame"
                 aria-label="Delete frame"
@@ -186,7 +186,7 @@
     <div class="navigator-footer" role="toolbar" aria-label="Presentation slide stepper">
       <button
         mat-icon-button
-        class="stepper-btn"
+        class="compact-icon-btn stepper-btn"
         [disabled]="activeIndex() <= 0"
         (click)="handlePrev()"
         matTooltip="Previous frame"
@@ -199,7 +199,7 @@
 
       <button
         mat-icon-button
-        class="stepper-btn"
+        class="compact-icon-btn stepper-btn"
         [disabled]="activeIndex() >= frames().length - 1"
         (click)="handleNext()"
         matTooltip="Next frame"

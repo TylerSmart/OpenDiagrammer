@@ -20,6 +20,7 @@
       <div class="header-left">
         <button
           mat-icon-button
+          class="compact-icon-btn header-icon-btn back-btn"
           (click)="goBack()"
           aria-label="Back to Dashboard"
           matTooltip="Back to Dashboard"
@@ -38,7 +39,7 @@
 
           @if (currentBoard.mode === BoardMode.ThinkMode) {
             <span class="think-mode-badge">
-              <mat-icon>psychology</mat-icon>
+              <mat-icon aria-hidden="true">psychology</mat-icon>
               <span>Think Mode</span>
             </span>
           }
@@ -77,19 +78,26 @@
               class="save-status-indicator"
               [class]="'status-' + saveStatus()"
               [attr.aria-label]="'Save status: ' + saveStatus()"
+              [matTooltip]="
+                saveStatus() === 'saving'
+                  ? 'Saving changes...'
+                  : saveStatus() === 'error'
+                    ? 'Save error'
+                    : 'All changes saved'
+              "
             >
               @switch (saveStatus()) {
                 @case ('saving') {
                   <mat-spinner diameter="12"></mat-spinner>
-                  <span>Saving...</span>
+                  <span class="save-status-text">Saving...</span>
                 }
                 @case ('error') {
                   <mat-icon>cloud_off</mat-icon>
-                  <span>Save error</span>
+                  <span class="save-status-text">Save error</span>
                 }
                 @default {
                   <mat-icon>cloud_done</mat-icon>
-                  <span>Saved</span>
+                  <span class="save-status-text">Saved</span>
                 }
               }
             </span>
@@ -100,7 +108,7 @@
       <div class="header-right">
         <!-- Active Collaborators Presence Avatars -->
         @if (activePresences().length > 0) {
-          <div class="presence-avatars-group" aria-label="Active collaborators">
+          <div class="presence-avatars-group desktop-only-action" aria-label="Active collaborators">
             @for (user of activePresences(); track user.userId) {
               <div
                 class="presence-avatar"
@@ -117,6 +125,7 @@
         <!-- Toggle Live Cursors button -->
         <button
           mat-icon-button
+          class="compact-icon-btn header-icon-btn desktop-only-action"
           (click)="toggleLiveCursors()"
           [attr.aria-label]="showLiveCursors() ? 'Hide other cursors' : 'Show other cursors'"
           [matTooltip]="showLiveCursors() ? 'Hide live cursors' : 'Show live cursors'"
@@ -128,6 +137,7 @@
         <!-- Members button -->
         <button
           mat-button
+          class="header-pill-btn desktop-only-action"
           (click)="openMembersDialog()"
           aria-label="Manage board members"
           matTooltip="Manage members"
@@ -136,10 +146,12 @@
           <span>{{ currentBoard.members.length }}</span>
         </button>
 
+        <span class="header-divider desktop-only-action" aria-hidden="true"></span>
+
         <!-- Frames button -->
         <button
           mat-button
-          class="frames-header-btn"
+          class="header-pill-btn frames-header-btn desktop-only-action"
           [class.active-toggle]="isFramesNavigatorOpen()"
           (click)="toggleFramesNavigator()"
           aria-label="Frames and Pages"
@@ -156,7 +168,7 @@
         @if (canChangeMode(currentBoard.userRole) && currentBoard.mode !== BoardMode.ThinkMode) {
           <button
             mat-stroked-button
-            class="start-think-header-btn"
+            class="start-think-header-btn desktop-only-action"
             (click)="openThinkModeDialog()"
             aria-label="Start Think Mode"
             matTooltip="Start Think Mode brainstorming session"
@@ -166,9 +178,12 @@
           </button>
         }
 
+        <span class="header-divider desktop-only-action" aria-hidden="true"></span>
+
         <!-- Undo and Redo buttons -->
         <button
           mat-icon-button
+          class="compact-icon-btn header-icon-btn"
           (click)="handleUndo()"
           [disabled]="currentBoard.userRole === BoardRole.Viewer"
           aria-label="Undo"
@@ -178,6 +193,7 @@
         </button>
         <button
           mat-icon-button
+          class="compact-icon-btn header-icon-btn"
           (click)="handleRedo()"
           [disabled]="currentBoard.userRole === BoardRole.Viewer"
           aria-label="Redo"
@@ -186,9 +202,12 @@
           <mat-icon>redo</mat-icon>
         </button>
 
+        <span class="header-divider desktop-only-action" aria-hidden="true"></span>
+
         <!-- Revision History button -->
         <button
           mat-icon-button
+          class="compact-icon-btn header-icon-btn desktop-only-action"
           (click)="openRevisionHistoryDialog()"
           aria-label="Revision history"
           matTooltip="Revision history"
@@ -199,6 +218,7 @@
         <!-- Export button -->
         <button
           mat-icon-button
+          class="compact-icon-btn header-icon-btn desktop-only-action"
           (click)="openExportDialog()"
           aria-label="Export board"
           matTooltip="Export board (PDF, SVG, PNG, JPEG)"
@@ -210,6 +230,7 @@
         @if (canManageSettings(currentBoard.userRole)) {
           <button
             mat-icon-button
+            class="compact-icon-btn header-icon-btn desktop-only-action"
             (click)="openSettingsDialog()"
             aria-label="Board settings"
             matTooltip="Board settings"
@@ -221,6 +242,7 @@
         <!-- Fullscreen toggle button -->
         <button
           mat-icon-button
+          class="compact-icon-btn header-icon-btn desktop-only-action"
           (click)="fullscreenService.toggleFullscreen()"
           [attr.aria-label]="fullscreenService.isFullscreen() ? 'Exit fullscreen' : 'Fullscreen'"
           [matTooltip]="fullscreenService.isFullscreen() ? 'Exit fullscreen' : 'Fullscreen'"
@@ -230,9 +252,66 @@
           }}</mat-icon>
         </button>
 
+        <!-- Compact Mobile Overflow Menu (<= 960px) -->
+        <button
+          mat-icon-button
+          class="compact-icon-btn header-icon-btn mobile-overflow-trigger"
+          [matMenuTriggerFor]="mobileBoardMenu"
+          aria-label="More board options"
+          matTooltip="Board options"
+        >
+          <mat-icon>more_vert</mat-icon>
+        </button>
+        <mat-menu #mobileBoardMenu="matMenu">
+          <button mat-menu-item (click)="toggleFramesNavigator()">
+            <mat-icon>art_track</mat-icon>
+            <span>Frames &amp; Pages ({{ framesList().length }})</span>
+          </button>
+          <button mat-menu-item (click)="openMembersDialog()">
+            <mat-icon>group</mat-icon>
+            <span>Members ({{ currentBoard.members.length }})</span>
+          </button>
+          @if (canChangeMode(currentBoard.userRole)) {
+            <button mat-menu-item (click)="openThinkModeDialog()">
+              <mat-icon>psychology</mat-icon>
+              <span>{{
+                currentBoard.mode === BoardMode.ThinkMode
+                  ? 'Think Mode Settings'
+                  : 'Start Think Mode'
+              }}</span>
+            </button>
+          }
+          <button mat-menu-item (click)="toggleLiveCursors()">
+            <mat-icon>{{ showLiveCursors() ? 'near_me' : 'near_me_disabled' }}</mat-icon>
+            <span>{{ showLiveCursors() ? 'Hide Live Cursors' : 'Show Live Cursors' }}</span>
+          </button>
+          <mat-divider></mat-divider>
+          <button mat-menu-item (click)="openRevisionHistoryDialog()">
+            <mat-icon>history</mat-icon>
+            <span>Revision History</span>
+          </button>
+          <button mat-menu-item (click)="openExportDialog()">
+            <mat-icon>file_download</mat-icon>
+            <span>Export Board</span>
+          </button>
+          @if (canManageSettings(currentBoard.userRole)) {
+            <button mat-menu-item (click)="openSettingsDialog()">
+              <mat-icon>settings</mat-icon>
+              <span>Board Settings</span>
+            </button>
+          }
+          <button mat-menu-item (click)="fullscreenService.toggleFullscreen()">
+            <mat-icon>{{
+              fullscreenService.isFullscreen() ? 'fullscreen_exit' : 'fullscreen'
+            }}</mat-icon>
+            <span>{{ fullscreenService.isFullscreen() ? 'Exit Fullscreen' : 'Fullscreen' }}</span>
+          </button>
+        </mat-menu>
+
         <!-- Theme menu -->
         <button
           mat-icon-button
+          class="compact-icon-btn header-icon-btn"
           [matMenuTriggerFor]="themeMenu"
           [attr.aria-label]="'Theme: ' + themeLabel()"
           [matTooltip]="'Theme: ' + themeLabel()"
@@ -240,17 +319,38 @@
           <mat-icon>{{ themeIcon() }}</mat-icon>
         </button>
         <mat-menu #themeMenu="matMenu">
-          <button mat-menu-item (click)="themeService.setMode('light')">
+          <button
+            mat-menu-item
+            [class.active-menu-item]="themeService.mode() === 'light'"
+            (click)="themeService.setMode('light')"
+          >
             <mat-icon>light_mode</mat-icon>
             <span>Light</span>
+            @if (themeService.mode() === 'light') {
+              <mat-icon class="menu-check-icon" aria-hidden="true">check</mat-icon>
+            }
           </button>
-          <button mat-menu-item (click)="themeService.setMode('dark')">
+          <button
+            mat-menu-item
+            [class.active-menu-item]="themeService.mode() === 'dark'"
+            (click)="themeService.setMode('dark')"
+          >
             <mat-icon>dark_mode</mat-icon>
             <span>Dark</span>
+            @if (themeService.mode() === 'dark') {
+              <mat-icon class="menu-check-icon" aria-hidden="true">check</mat-icon>
+            }
           </button>
-          <button mat-menu-item (click)="themeService.setMode('system')">
+          <button
+            mat-menu-item
+            [class.active-menu-item]="themeService.mode() === 'system'"
+            (click)="themeService.setMode('system')"
+          >
             <mat-icon>brightness_auto</mat-icon>
             <span>System</span>
+            @if (themeService.mode() === 'system') {
+              <mat-icon class="menu-check-icon" aria-hidden="true">check</mat-icon>
+            }
           </button>
           <mat-divider></mat-divider>
           <button mat-menu-item (click)="themeService.openThemeSettingsDialog()">
@@ -266,21 +366,23 @@
       <div class="think-mode-bar" role="region" aria-label="Think Mode controls">
         <div class="think-bar-left">
           <div class="think-mode-pill">
-            <mat-icon>psychology</mat-icon>
+            <mat-icon aria-hidden="true">psychology</mat-icon>
             <span>Think Mode</span>
           </div>
 
           @if (thinkModeConfig()?.timerSeconds) {
             <div
               class="think-timer-pill"
-              [class.timer-warning]="(timerSecondsRemaining() ?? 0) <= 60"
+              [class.timer-warning]="
+                timerSecondsRemaining() !== null && timerSecondsRemaining()! <= 60
+              "
             >
-              <mat-icon>timer</mat-icon>
+              <mat-icon aria-hidden="true">timer</mat-icon>
               <span class="timer-display">{{ timerFormatted() }}</span>
               @if (canChangeMode(currentBoard.userRole)) {
                 <button
                   mat-icon-button
-                  class="timer-mini-btn"
+                  class="compact-icon-btn timer-mini-btn"
                   (click)="toggleTimerPause()"
                   [matTooltip]="isTimerPaused() ? 'Resume timer' : 'Pause timer'"
                   [attr.aria-label]="isTimerPaused() ? 'Resume timer' : 'Pause timer'"
@@ -289,7 +391,7 @@
                 </button>
                 <button
                   mat-icon-button
-                  class="timer-mini-btn"
+                  class="compact-icon-btn timer-mini-btn"
                   (click)="addTimeToTimer(60)"
                   matTooltip="Add 1 minute"
                   aria-label="Add 1 minute"
@@ -302,11 +404,11 @@
 
           @if (thinkModeConfig()?.hideOthersWriting) {
             <div class="think-status-pill">
-              <mat-icon>visibility_off</mat-icon>
+              <mat-icon aria-hidden="true">visibility_off</mat-icon>
               <span>Blind Ideation</span>
               @if (canChangeMode(currentBoard.userRole)) {
                 <button
-                  mat-button
+                  mat-stroked-button
                   class="facilitator-reveal-btn"
                   (click)="toggleFacilitatorReveal()"
                   [class.revealed]="facilitatorRevealNotes()"
@@ -325,8 +427,8 @@
 
           @if (thinkModeConfig()?.viewerParticipation) {
             <div class="think-status-pill viewer-active">
-              <mat-icon>how_to_reg</mat-icon>
-              <span>Viewer Notes Active</span>
+              <mat-icon aria-hidden="true">how_to_reg</mat-icon>
+              <span>Viewer Notes</span>
             </div>
           }
         </div>
@@ -345,7 +447,7 @@
             <button
               mat-flat-button
               color="warn"
-              class="end-think-mode-btn"
+              class="end-think-mode-btn btn-destructive"
               (click)="endThinkMode()"
               matTooltip="Exit Think Mode and return board to normal mode"
             >

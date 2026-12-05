@@ -413,6 +413,8 @@ describe('BoardViewComponent', () => {
       fixture.detectChanges();
       const configJson = JSON.stringify({
         timerSeconds: 300,
+        timerEndsAt: new Date(Date.now() + 300000).toISOString(),
+        isTimerRunning: true,
         viewerParticipation: true,
         hideOthersWriting: true,
       });
@@ -423,6 +425,8 @@ describe('BoardViewComponent', () => {
       expect(component['thinkModeConfig']()?.timerSeconds).toBe(300);
       expect(component['thinkModeConfig']()?.viewerParticipation).toBe(true);
       expect(component['thinkModeConfig']()?.hideOthersWriting).toBe(true);
+      expect(component['timerSecondsRemaining']()).not.toBeNull();
+      expect(component['timerSecondsRemaining']()!).toBeGreaterThan(290);
       expect(mockBoardService.updateBoard).toHaveBeenCalled();
     });
 

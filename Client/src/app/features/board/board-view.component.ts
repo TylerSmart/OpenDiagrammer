@@ -227,6 +227,7 @@ export class BoardViewComponent implements OnInit {
               }
             : null,
         );
+        untracked(() => this.tickThinkModeTimer());
       }
     });
 
@@ -306,6 +307,7 @@ export class BoardViewComponent implements OnInit {
           // Ignore localStorage errors
         }
         this.board.set(b);
+        this.tickThinkModeTimer();
         let parsed: CanvasDiagramData | null = null;
         if (b.canvasDataJson) {
           try {
@@ -330,6 +332,7 @@ export class BoardViewComponent implements OnInit {
           try {
             const cachedBoard: BoardDetailDto = JSON.parse(cached);
             this.board.set(cachedBoard);
+            this.tickThinkModeTimer();
             void this.initCollaboration(id, null, cachedBoard.crdtState);
             this.isLoading.set(false);
             return;
@@ -596,6 +599,7 @@ export class BoardViewComponent implements OnInit {
       return;
     }
     this.board.update((b) => (b ? { ...b, mode, thinkModeConfigJson: configJson } : null));
+    this.tickThinkModeTimer();
     void this.realtimeService.sendBoardModeUpdate(mode, configJson);
 
     const request: UpdateBoardRequest = {
