@@ -14,6 +14,17 @@ public sealed class ClientSmokeTests : E2ETestBase
 
         await Expect(Page.Locator("h1")).ToContainTextAsync("My Boards");
 
+        var profileBtn = Page.Locator("[aria-label='User profile and account options']");
+        await Expect(profileBtn).ToBeVisibleAsync();
+        await Expect(profileBtn.Locator("mat-icon")).ToHaveTextAsync("account_circle");
+        var profileBox = await profileBtn.BoundingBoxAsync();
+        Assert.IsNotNull(profileBox);
+        Assert.IsLessThanOrEqualTo(
+            44,
+            profileBox.Width,
+            $"User profile button width ({profileBox.Width}) should be <= 44px"
+        );
+
         // Verify zero horizontal overflow at desktop and mobile widths on dashboard
         foreach (var (width, height) in new[] { (1280, 720), (360, 640) })
         {

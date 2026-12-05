@@ -84,14 +84,8 @@
   flex-shrink: 0;
 }
 
-.user-profile-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  border-radius: 9999px;
-  min-height: 40px;
-  padding-inline: 0.75rem;
-  color: var(--mat-sys-on-surface);
+.user-name {
+  display: none;
 }
 
 .active-menu-item {
@@ -140,7 +134,6 @@
 
   .user-menu-name {
     font-weight: 650;
-    font-size: 0.875rem;
     color: var(--mat-sys-on-surface);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -661,17 +654,6 @@
 
   .brand-title {
     font-size: 1.05rem;
-  }
-
-  .user-profile-btn {
-    min-width: 44px;
-    min-height: 44px;
-    padding-inline: 0;
-    justify-content: center;
-
-    .user-name {
-      display: none;
-    }
   }
 
   .page-header {
