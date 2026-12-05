@@ -1,9 +1,13 @@
 <div class="dashboard-layout">
+  <a class="skip-link" href="#main-content">Skip to content</a>
+
   <!-- Top Navigation Bar -->
   <header class="top-bar">
     <div class="brand-section">
-      <mat-icon aria-hidden="true">account_tree</mat-icon>
-      <span>{{ appName }}</span>
+      <span class="brand-badge" aria-hidden="true">
+        <mat-icon class="brand-fallback-icon">{{ brandIcon }}</mat-icon>
+      </span>
+      <span class="brand-title">{{ appName }}</span>
     </div>
 
     <div class="top-actions">
@@ -17,17 +21,38 @@
         <mat-icon>{{ themeIcon() }}</mat-icon>
       </button>
       <mat-menu #themeMenu="matMenu">
-        <button mat-menu-item (click)="themeService.setMode('light')">
+        <button
+          mat-menu-item
+          [class.active-menu-item]="themeService.mode() === 'light'"
+          (click)="themeService.setMode('light')"
+        >
           <mat-icon>light_mode</mat-icon>
           <span>Light</span>
+          @if (themeService.mode() === 'light') {
+            <mat-icon class="menu-check-icon" aria-hidden="true">check</mat-icon>
+          }
         </button>
-        <button mat-menu-item (click)="themeService.setMode('dark')">
+        <button
+          mat-menu-item
+          [class.active-menu-item]="themeService.mode() === 'dark'"
+          (click)="themeService.setMode('dark')"
+        >
           <mat-icon>dark_mode</mat-icon>
           <span>Dark</span>
+          @if (themeService.mode() === 'dark') {
+            <mat-icon class="menu-check-icon" aria-hidden="true">check</mat-icon>
+          }
         </button>
-        <button mat-menu-item (click)="themeService.setMode('system')">
+        <button
+          mat-menu-item
+          [class.active-menu-item]="themeService.mode() === 'system'"
+          (click)="themeService.setMode('system')"
+        >
           <mat-icon>brightness_auto</mat-icon>
           <span>System</span>
+          @if (themeService.mode() === 'system') {
+            <mat-icon class="menu-check-icon" aria-hidden="true">check</mat-icon>
+          }
         </button>
         <mat-divider></mat-divider>
         <button mat-menu-item (click)="themeService.openThemeSettingsDialog()">
@@ -42,13 +67,20 @@
         class="user-profile-btn"
         [matMenuTriggerFor]="userMenu"
         aria-label="User profile and account options"
+        [matTooltip]="authService.currentUser()?.username || 'Account'"
       >
-        <span>{{ authService.currentUser()?.username || 'User' }}</span>
+        <mat-icon>account_circle</mat-icon>
+        <span class="user-name">{{ authService.currentUser()?.username || 'User' }}</span>
       </button>
       <mat-menu #userMenu="matMenu">
         <div class="user-menu-header">
-          <span class="user-menu-name">{{ authService.currentUser()?.username }}</span>
-          <span class="user-menu-email">{{ authService.currentUser()?.email }}</span>
+          <div class="user-menu-avatar" aria-hidden="true">
+            {{ (authService.currentUser()?.username || 'U').charAt(0).toUpperCase() }}
+          </div>
+          <div class="user-menu-identity">
+            <span class="user-menu-name">{{ authService.currentUser()?.username }}</span>
+            <span class="user-menu-email">{{ authService.currentUser()?.email }}</span>
+          </div>
         </div>
         <mat-divider></mat-divider>
         <button mat-menu-item (click)="accountService.openAccountSettingsDialog('tokens')">
@@ -81,7 +113,7 @@
           </button>
         }
         <mat-divider></mat-divider>
-        <button mat-menu-item class="logout-menu-item" (click)="onLogout()">
+        <button mat-menu-item class="destructive-menu-item" (click)="onLogout()">
           <mat-icon>logout</mat-icon>
           <span>Log Out</span>
         </button>
@@ -111,32 +143,97 @@
   }
 
   <!-- Main Content -->
-  <main class="dashboard-main">
-    <div class="dashboard-header">
-      <div class="header-title-area">
-        <h1>My Boards</h1>
-        <p>Manage and collaborate on your diagram boards</p>
+  <main class="dashboard-main" id="main-content" tabindex="-1">
+    <div class="page-header">
+      <div class="header-titles">
+        <div class="title-row">
+          <h1 class="page-title">My Boards</h1>
+          @if (!isLoading() && boards().length > 0) {
+            <span class="board-count-pill" aria-label="Matching boards count">
+              {{ filteredBoards().length }}
+            </span>
+          }
+        </div>
+        <p class="page-subtitle">Manage and collaborate on your diagram boards</p>
       </div>
 
-      <div class="header-controls">
-        <mat-form-field appearance="outline" class="search-field">
-          <mat-icon matPrefix aria-hidden="true">search</mat-icon>
-          <mat-label>Search boards</mat-label>
-          <input
-            matInput
-            type="search"
-            [value]="searchQuery()"
-            (input)="onSearchChange($event)"
-            placeholder="Filter by name..."
-          />
-        </mat-form-field>
-
-        <button mat-flat-button color="primary" (click)="openCreateBoardDialog()">
+      <div class="header-actions">
+        <button
+          mat-flat-button
+          color="primary"
+          class="new-board-btn"
+          (click)="openCreateBoardDialog()"
+        >
           <mat-icon>add</mat-icon>
           <span>New Board</span>
         </button>
       </div>
     </div>
+
+    <!-- Filter & Search Bar -->
+    @if (!isLoading() && boards().length > 0) {
+      <section class="filter-card" aria-label="Search and filter boards">
+        <div class="search-and-sort-row">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="search-field">
+            <mat-icon matPrefix class="search-prefix-icon" aria-hidden="true">search</mat-icon>
+            <mat-label>Search boards</mat-label>
+            <input
+              matInput
+              type="search"
+              [value]="searchQuery()"
+              (input)="onSearchChange($event)"
+              placeholder="Filter by name or description..."
+            />
+            @if (searchQuery()) {
+              <button
+                mat-icon-button
+                matSuffix
+                type="button"
+                class="compact-icon-btn clear-search-btn"
+                (click)="clearSearch()"
+                aria-label="Clear search"
+              >
+                <mat-icon>close</mat-icon>
+              </button>
+            }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="sort-field">
+            <mat-label>Sort by</mat-label>
+            <mat-select [value]="sortBy()" (valueChange)="sortBy.set($event)">
+              <mat-option value="modified">Recently updated</mat-option>
+              <mat-option value="name">Name (A–Z)</mat-option>
+              <mat-option value="created">Newest</mat-option>
+            </mat-select>
+          </mat-form-field>
+        </div>
+
+        @if (roleFilterOptions().length > 1) {
+          <div class="role-filter-strip" role="group" aria-label="Filter by board role">
+            <button
+              type="button"
+              class="role-filter-pill"
+              [class.active]="selectedRole() === 'all'"
+              (click)="selectedRole.set('all')"
+            >
+              <span>All</span>
+              <span class="count-badge">{{ boards().length }}</span>
+            </button>
+            @for (option of roleFilterOptions(); track option.role) {
+              <button
+                type="button"
+                class="role-filter-pill"
+                [class.active]="selectedRole() === option.role"
+                (click)="selectedRole.set(option.role)"
+              >
+                <span>{{ option.label }}</span>
+                <span class="count-badge">{{ option.count }}</span>
+              </button>
+            }
+          </div>
+        }
+      </section>
+    }
 
     <!-- Error State -->
     @if (errorMessage()) {
@@ -159,10 +256,22 @@
       <!-- Empty State -->
       @if (filteredBoards().length === 0) {
         <div class="empty-state">
-          <mat-icon aria-hidden="true">space_dashboard</mat-icon>
-          @if (searchQuery()) {
+          <div class="empty-icon-badge" aria-hidden="true">
+            <mat-icon>{{ hasActiveFilters() ? 'search_off' : 'space_dashboard' }}</mat-icon>
+          </div>
+          @if (hasActiveFilters()) {
             <h2>No matching boards</h2>
-            <p>No boards match your search query "{{ searchQuery() }}".</p>
+            <p>
+              @if (searchQuery()) {
+                No boards match "{{ searchQuery() }}".
+              } @else {
+                No boards match the selected role filter.
+              }
+            </p>
+            <button mat-stroked-button type="button" (click)="resetFilters()">
+              <mat-icon>filter_alt_off</mat-icon>
+              <span>Clear Filters</span>
+            </button>
           } @else {
             <h2>No boards yet</h2>
             <p>
@@ -185,11 +294,36 @@
               (keydown.enter)="navigateToBoard(board.id)"
               [attr.aria-label]="'Board ' + board.name + ', role ' + getRoleName(board.userRole)"
             >
-              <mat-card-content>
+              <!-- Miniature Canvas Background Preview -->
+              <div
+                class="board-card-preview"
+                [class]="getBackgroundClass(board.backgroundType)"
+                aria-hidden="true"
+              >
+                <div class="preview-motif">
+                  <span class="motif-node"></span>
+                  <span class="motif-connector"></span>
+                  <span class="motif-node accent"></span>
+                </div>
+                <div class="preview-chips">
+                  @if (board.mode === BoardMode.ThinkMode) {
+                    <span class="preview-chip think-chip">
+                      <mat-icon>psychology</mat-icon>
+                      <span>Think Mode</span>
+                    </span>
+                  }
+                  <span class="preview-chip bg-type-chip">
+                    {{ getBackgroundLabel(board.backgroundType) }}
+                  </span>
+                </div>
+              </div>
+
+              <mat-card-content class="board-card-body">
                 <div class="board-card-header">
                   <h2 class="board-card-title">{{ board.name }}</h2>
                   <button
                     mat-icon-button
+                    class="compact-icon-btn card-menu-btn"
                     [matMenuTriggerFor]="boardMenu"
                     (click)="$event.stopPropagation()"
                     [attr.aria-label]="'Options for ' + board.name"
@@ -215,16 +349,20 @@
                     }
                     @if (canDelete(board.userRole)) {
                       <mat-divider></mat-divider>
-                      <button mat-menu-item (click)="deleteBoard(board)">
-                        <mat-icon color="warn">delete</mat-icon>
+                      <button
+                        mat-menu-item
+                        class="destructive-menu-item"
+                        (click)="deleteBoard(board)"
+                      >
+                        <mat-icon>delete</mat-icon>
                         <span>Delete</span>
                       </button>
                     }
                   </mat-menu>
                 </div>
 
-                <p class="board-card-desc">
-                  {{ board.description || 'No description provided.' }}
+                <p class="board-card-desc" [class.is-empty]="!board.description">
+                  {{ board.description || 'No description' }}
                 </p>
 
                 <div class="board-card-footer">
@@ -241,7 +379,7 @@
                     </span>
                   </div>
 
-                  <span> Updated {{ board.modifiedAt | date: 'mediumDate' }} </span>
+                  <span class="updated-date">{{ board.modifiedAt | date: 'mediumDate' }}</span>
                 </div>
               </mat-card-content>
             </mat-card>

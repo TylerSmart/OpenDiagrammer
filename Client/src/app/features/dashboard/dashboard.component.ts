@@ -9,11 +9,14 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { Router } from '@angular/router';
-import { APP_NAME } from '../../app.branding';
+import { APP_BRAND_ICON, APP_NAME } from '../../app.branding';
 import {
+  BoardBackgroundType,
+  BoardMode,
   BoardRole,
   BoardSummaryDto,
   CreateBoardRequest,
@@ -51,6 +54,14 @@ const THEME_LABELS: Record<ThemeMode, string> = {
   system: 'System',
 };
 
+export type DashboardSortOption = 'modified' | 'name' | 'created';
+
+export interface RoleFilterOption {
+  role: BoardRole;
+  label: string;
+  count: number;
+}
+
 @Component({
   imports: [
     DatePipe,
@@ -61,6 +72,7 @@ const THEME_LABELS: Record<ThemeMode, string> = {
     MatTooltipModule,
     MatFormFieldModule,
     MatInputModule,
+    MatSelectModule,
     MatDividerModule,
     MatProgressSpinnerModule,
   ],
@@ -70,6 +82,7 @@ const THEME_LABELS: Record<ThemeMode, string> = {
 })
 export class DashboardComponent implements OnInit {
   protected readonly appName = APP_NAME;
+  protected readonly brandIcon = APP_BRAND_ICON;
   protected readonly accountService = inject(AccountService);
   protected readonly authService = inject(AuthService);
   protected readonly pwaService = inject(PwaService);
@@ -81,25 +94,70 @@ export class DashboardComponent implements OnInit {
 
   protected readonly boards = signal<BoardSummaryDto[]>([]);
   protected readonly searchQuery = signal<string>('');
+  protected readonly selectedRole = signal<BoardRole | 'all'>('all');
+  protected readonly sortBy = signal<DashboardSortOption>('modified');
   protected readonly isLoading = signal<boolean>(false);
   protected readonly errorMessage = signal<string | null>(null);
 
+  protected readonly BoardBackgroundType = BoardBackgroundType;
+  protected readonly BoardMode = BoardMode;
+  protected readonly BoardRole = BoardRole;
   protected readonly getRoleName = getRoleName;
   protected readonly canManageSettings = canManageBoardSettings;
   protected readonly canManageMembers = canManageMembers;
   protected readonly canDelete = canDeleteBoard;
 
+  protected readonly roleFilterOptions = computed<RoleFilterOption[]>(() => {
+    const counts = new Map<BoardRole, number>();
+    for (const board of this.boards()) {
+      counts.set(board.userRole, (counts.get(board.userRole) ?? 0) + 1);
+    }
+    const orderedRoles: BoardRole[] = [
+      BoardRole.Owner,
+      BoardRole.Admin,
+      BoardRole.Editor,
+      BoardRole.Viewer,
+    ];
+    return orderedRoles
+      .filter((role) => (counts.get(role) ?? 0) > 0)
+      .map((role) => ({
+        role,
+        label: getRoleName(role),
+        count: counts.get(role) ?? 0,
+      }));
+  });
+
+  protected readonly hasActiveFilters = computed(
+    () => this.searchQuery().trim().length > 0 || this.selectedRole() !== 'all',
+  );
+
   protected readonly filteredBoards = computed(() => {
     const query = this.searchQuery().toLowerCase().trim();
-    const list = this.boards();
-    if (!query) {
-      return list;
-    }
-    return list.filter(
-      (b) =>
+    const roleFilter = this.selectedRole();
+    const sort = this.sortBy();
+
+    const filtered = this.boards().filter((b) => {
+      if (roleFilter !== 'all' && b.userRole !== roleFilter) {
+        return false;
+      }
+      if (!query) {
+        return true;
+      }
+      return (
         b.name.toLowerCase().includes(query) ||
-        (b.description && b.description.toLowerCase().includes(query)),
-    );
+        (b.description && b.description.toLowerCase().includes(query))
+      );
+    });
+
+    return [...filtered].sort((a, b) => {
+      if (sort === 'name') {
+        return a.name.localeCompare(b.name);
+      }
+      if (sort === 'created') {
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      }
+      return new Date(b.modifiedAt).getTime() - new Date(a.modifiedAt).getTime();
+    });
   });
 
   protected readonly themeIcon = computed(() => THEME_ICONS[this.themeService.mode()]);
@@ -128,6 +186,41 @@ export class DashboardComponent implements OnInit {
   onSearchChange(event: Event): void {
     const target = event.target as HTMLInputElement;
     this.searchQuery.set(target.value);
+  }
+
+  clearSearch(): void {
+    this.searchQuery.set('');
+  }
+
+  resetFilters(): void {
+    this.searchQuery.set('');
+    this.selectedRole.set('all');
+  }
+
+  getBackgroundLabel(type: BoardBackgroundType): string {
+    switch (type) {
+      case BoardBackgroundType.GridLines:
+        return 'Grid';
+      case BoardBackgroundType.GridDots:
+        return 'Dots';
+      case BoardBackgroundType.None:
+        return 'Blank';
+      default:
+        return 'Grid';
+    }
+  }
+
+  getBackgroundClass(type: BoardBackgroundType): string {
+    switch (type) {
+      case BoardBackgroundType.GridLines:
+        return 'preview-grid-lines';
+      case BoardBackgroundType.GridDots:
+        return 'preview-grid-dots';
+      case BoardBackgroundType.None:
+        return 'preview-blank';
+      default:
+        return 'preview-grid-lines';
+    }
   }
 
   openCreateBoardDialog(): void {

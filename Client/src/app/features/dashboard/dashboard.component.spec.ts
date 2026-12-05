@@ -189,6 +189,26 @@ describe('DashboardComponent', () => {
     expect(component['filteredBoards']().length).toBe(0);
   });
 
+  it('should filter by role, sort boards, and reset filters', () => {
+    component['selectedRole'].set(BoardRole.Editor);
+    expect(component['filteredBoards']().length).toBe(1);
+    expect(component['filteredBoards']()[0].name).toBe('User Flow');
+
+    component.resetFilters();
+    expect(component['selectedRole']()).toBe('all');
+    expect(component['filteredBoards']().length).toBe(2);
+
+    component['sortBy'].set('name');
+    expect(component['filteredBoards']().map((b) => b.name)).toEqual([
+      'System Design',
+      'User Flow',
+    ]);
+
+    component['searchQuery'].set('User');
+    component.clearSearch();
+    expect(component['searchQuery']()).toBe('');
+  });
+
   it('should navigate to board on click', () => {
     component.navigateToBoard('b-1');
     expect(mockRouter.navigate).toHaveBeenCalledWith(['/board', 'b-1']);
