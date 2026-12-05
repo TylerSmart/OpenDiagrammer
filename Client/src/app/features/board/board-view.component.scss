@@ -530,14 +530,12 @@
   }
 
   .think-bar-left {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
+    flex-wrap: wrap;
     width: 100%;
+  }
 
-    &::-webkit-scrollbar {
-      display: none;
-    }
+  .think-mode-pill span {
+    display: none;
   }
 
   .think-bar-right {

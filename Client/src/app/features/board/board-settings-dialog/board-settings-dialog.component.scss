@@ -302,7 +302,21 @@
   }
 
   .bg-options-grid {
-    gap: 0.45rem;
+    gap: 0.4rem;
+  }
+
+  .bg-option-footer {
+    padding: 0.35rem 0.4rem;
+  }
+
+  .bg-option-label {
+    font-size: 0.72rem;
+  }
+
+  .bg-check-icon {
+    font-size: 14px;
+    width: 14px;
+    height: 14px;
   }
 }
 
