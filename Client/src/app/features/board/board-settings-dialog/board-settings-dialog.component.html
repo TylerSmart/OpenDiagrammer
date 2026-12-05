@@ -1,115 +1,145 @@
-<h2 mat-dialog-title class="dialog-title">
-  <mat-icon aria-hidden="true">settings</mat-icon>
-  <span>Board Settings</span>
-</h2>
-
-<mat-dialog-content>
-  @if (errorMessage()) {
-    <div class="error-banner" role="alert">
-      <mat-icon aria-hidden="true">error</mat-icon>
-      <span>{{ errorMessage() }}</span>
-    </div>
-  }
-
-  <form [formGroup]="form" class="dialog-form" (ngSubmit)="onSave()">
-    <mat-form-field appearance="outline" class="full-width">
-      <mat-label>Board Name</mat-label>
-      <input matInput formControlName="name" placeholder="Board Name" required maxlength="200" />
-      @if (form.controls.name.hasError('required') && form.controls.name.touched) {
-        <mat-error>Name is required</mat-error>
-      }
-    </mat-form-field>
-
-    <mat-form-field appearance="outline" class="full-width">
-      <mat-label>Description (optional)</mat-label>
-      <textarea
-        matInput
-        formControlName="description"
-        rows="3"
-        placeholder="Description of the diagram"
-        maxlength="2000"
-      ></textarea>
-    </mat-form-field>
-
-    <mat-form-field appearance="outline" class="full-width">
-      <mat-label>Canvas Background</mat-label>
-      <mat-select formControlName="backgroundType">
-        <mat-option [value]="BoardBackgroundType.GridLines">Grid Lines</mat-option>
-        <mat-option [value]="BoardBackgroundType.GridDots">Grid Dots</mat-option>
-        <mat-option [value]="BoardBackgroundType.None">Blank / None</mat-option>
-      </mat-select>
-    </mat-form-field>
-
-    <mat-form-field appearance="outline" class="full-width">
-      <mat-label>Board Mode</mat-label>
-      <mat-select formControlName="mode">
-        <mat-option [value]="BoardMode.Normal">Normal Mode</mat-option>
-        <mat-option [value]="BoardMode.ThinkMode">Think Mode</mat-option>
-      </mat-select>
-    </mat-form-field>
-  </form>
-
-  @if (data.isOwner) {
-    <mat-divider class="section-divider"></mat-divider>
-
-    <div class="owner-section">
-      <h3>Ownership Transfer</h3>
-      <p class="section-hint">
-        Transfer full ownership of this board to another user by their user ID.
-      </p>
-      <div class="transfer-row">
-        <mat-form-field appearance="outline" class="transfer-input">
-          <mat-label>New Owner User ID (GUID)</mat-label>
-          <input
-            matInput
-            [formControl]="newOwnerIdControl"
-            placeholder="00000000-0000-0000-0000-000000000000"
-          />
-        </mat-form-field>
-        <button
-          mat-stroked-button
-          color="primary"
-          type="button"
-          [disabled]="newOwnerIdControl.invalid || isTransferring()"
-          (click)="onTransferOwnership()"
-        >
-          Transfer
-        </button>
+<div class="app-dialog-container">
+  <div class="dialog-header">
+    <div class="header-title-group">
+      <div class="header-icon-badge" aria-hidden="true">
+        <mat-icon>settings</mat-icon>
+      </div>
+      <div class="header-titles">
+        <h2 mat-dialog-title class="dialog-title">Board Settings</h2>
+        <p class="dialog-subtitle">Configure board details, canvas style, and ownership</p>
       </div>
     </div>
+    <button
+      mat-icon-button
+      type="button"
+      class="close-btn"
+      (click)="dialogRef.close()"
+      aria-label="Close dialog"
+    >
+      <mat-icon>close</mat-icon>
+    </button>
+  </div>
 
-    <mat-divider class="section-divider"></mat-divider>
-
-    <div class="danger-zone">
-      <h3>Danger Zone</h3>
-      <p class="section-hint">Permanently delete this board and all of its diagram data.</p>
-      <button
-        mat-flat-button
-        color="warn"
-        type="button"
-        (click)="onDeleteBoard()"
-        [disabled]="isDeleting()"
-      >
-        <mat-icon>delete_forever</mat-icon>
-        <span>Delete Board</span>
-      </button>
-    </div>
-  }
-</mat-dialog-content>
-
-<mat-dialog-actions align="end">
-  <button mat-button type="button" (click)="dialogRef.close()">Cancel</button>
-  <button
-    mat-flat-button
-    color="primary"
-    type="button"
-    [disabled]="form.invalid || isSaving()"
-    (click)="onSave()"
-  >
-    @if (isSaving()) {
-      <span>Saving...</span>
-    } @else {
-      <span>Save Changes</span>
+  <mat-dialog-content class="dialog-content">
+    @if (errorMessage()) {
+      <div class="error-banner" role="alert">
+        <mat-icon aria-hidden="true">error</mat-icon>
+        <span>{{ errorMessage() }}</span>
+      </div>
     }
-  </button>
-</mat-dialog-actions>
+
+    <form [formGroup]="form" class="dialog-form" (ngSubmit)="onSave()">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+        <mat-label>Board Name</mat-label>
+        <input matInput formControlName="name" placeholder="Board Name" required maxlength="200" />
+        @if (form.controls.name.hasError('required') && form.controls.name.touched) {
+          <mat-error>Name is required</mat-error>
+        }
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+        <mat-label>Description (optional)</mat-label>
+        <textarea
+          matInput
+          formControlName="description"
+          rows="3"
+          placeholder="Description of the diagram"
+          maxlength="2000"
+        ></textarea>
+      </mat-form-field>
+
+      <div class="bg-selector-group">
+        <span class="field-section-label" id="settings-bg-label">Canvas Background</span>
+        <div class="bg-options-grid" role="radiogroup" aria-labelledby="settings-bg-label">
+          @for (opt of backgroundOptions; track opt.type) {
+            <button
+              type="button"
+              class="bg-option-card"
+              [class.is-selected]="form.controls.backgroundType.value === opt.type"
+              (click)="selectBackground(opt.type)"
+              role="radio"
+              [attr.aria-checked]="form.controls.backgroundType.value === opt.type"
+            >
+              <span class="bg-swatch" [class]="opt.previewClass" aria-hidden="true"></span>
+              <span class="bg-option-footer">
+                <span class="bg-option-label">{{ opt.label }}</span>
+                @if (form.controls.backgroundType.value === opt.type) {
+                  <mat-icon class="bg-check-icon" aria-hidden="true">check_circle</mat-icon>
+                }
+              </span>
+            </button>
+          }
+        </div>
+      </div>
+
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+        <mat-label>Board Mode</mat-label>
+        <mat-select formControlName="mode">
+          <mat-option [value]="BoardMode.Normal">Normal Mode</mat-option>
+          <mat-option [value]="BoardMode.ThinkMode">Think Mode</mat-option>
+        </mat-select>
+      </mat-form-field>
+    </form>
+
+    @if (data.isOwner) {
+      <section class="section-card owner-section">
+        <h3 class="section-heading">Ownership Transfer</h3>
+        <p class="section-hint">
+          Transfer full ownership of this board to another user by their user ID.
+        </p>
+        <div class="transfer-row">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="transfer-input">
+            <mat-label>New Owner User ID</mat-label>
+            <input
+              matInput
+              [formControl]="newOwnerIdControl"
+              placeholder="00000000-0000-0000-0000-000000000000"
+            />
+          </mat-form-field>
+          <button
+            mat-stroked-button
+            color="primary"
+            type="button"
+            class="transfer-btn"
+            [disabled]="newOwnerIdControl.invalid || isTransferring()"
+            (click)="onTransferOwnership()"
+          >
+            {{ isTransferring() ? 'Transferring...' : 'Transfer' }}
+          </button>
+        </div>
+      </section>
+
+      <section class="danger-zone-card">
+        <div class="danger-zone-header">
+          <mat-icon aria-hidden="true">warning</mat-icon>
+          <h3 class="section-heading">Danger Zone</h3>
+        </div>
+        <p class="section-hint">Permanently delete this board and all of its diagram data.</p>
+        <button
+          mat-flat-button
+          color="warn"
+          type="button"
+          class="btn-destructive"
+          (click)="onDeleteBoard()"
+          [disabled]="isDeleting()"
+        >
+          <mat-icon>delete_forever</mat-icon>
+          <span>Delete Board</span>
+        </button>
+      </section>
+    }
+  </mat-dialog-content>
+
+  <mat-dialog-actions align="end" class="dialog-actions">
+    <button mat-button type="button" (click)="dialogRef.close()">Cancel</button>
+    <button
+      mat-flat-button
+      color="primary"
+      type="button"
+      [disabled]="form.invalid || isSaving()"
+      (click)="onSave()"
+    >
+      {{ isSaving() ? 'Saving...' : 'Save Changes' }}
+    </button>
+  </mat-dialog-actions>
+</div>

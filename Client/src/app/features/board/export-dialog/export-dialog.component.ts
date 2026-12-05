@@ -8,7 +8,6 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatRadioModule } from '@angular/material/radio';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { MatTooltipModule } from '@angular/material/tooltip';
 import {
   CanvasExportService,
   ExportBackground,
@@ -37,7 +36,6 @@ export interface ExportDialogData {
     MatRadioModule,
     MatIconModule,
     MatProgressSpinnerModule,
-    MatTooltipModule,
   ],
   templateUrl: './export-dialog.component.html',
   styleUrl: './export-dialog.component.scss',
@@ -77,25 +75,25 @@ export class ExportDialogComponent {
     {
       format: 'png',
       label: 'PNG Image',
-      description: 'High-resolution raster graphic with crisp transparency',
+      description: 'Crisp raster graphic with transparency',
       icon: 'image',
     },
     {
       format: 'svg',
       label: 'SVG Vector',
-      description: 'Infinite resolution scalable vector document',
+      description: 'Scalable vector graphics for editing',
       icon: 'code',
     },
     {
       format: 'jpeg',
       label: 'JPEG Image',
-      description: 'Compressed photo format with solid background',
+      description: 'Compact photo format with solid fill',
       icon: 'photo_camera',
     },
     {
       format: 'pdf',
       label: 'PDF Document',
-      description: 'Standard printable document for sharing and presentations',
+      description: 'Printable layout for sharing & slides',
       icon: 'picture_as_pdf',
     },
   ];

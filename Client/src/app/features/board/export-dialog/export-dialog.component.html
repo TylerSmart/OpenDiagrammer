@@ -1,8 +1,25 @@
 <div class="export-dialog-container">
-  <h2 mat-dialog-title class="dialog-title">
-    <mat-icon aria-hidden="true">file_download</mat-icon>
-    <span>Export Board</span>
-  </h2>
+  <div class="dialog-header">
+    <div class="header-title-group">
+      <div class="header-icon-badge" aria-hidden="true">
+        <mat-icon>file_download</mat-icon>
+      </div>
+      <div class="header-titles">
+        <h2 mat-dialog-title class="dialog-title">Export Board</h2>
+        <p class="dialog-subtitle">Download your board or frame as an image or PDF</p>
+      </div>
+    </div>
+    <button
+      mat-icon-button
+      type="button"
+      class="close-btn"
+      [disabled]="isExporting()"
+      (click)="handleCancel()"
+      aria-label="Close dialog"
+    >
+      <mat-icon>close</mat-icon>
+    </button>
+  </div>
 
   <mat-dialog-content class="dialog-content">
     <!-- Format Selection -->
@@ -31,7 +48,7 @@
     <!-- Area / Scope Selection -->
     <div class="section-group">
       <div class="section-label">Export Area</div>
-      <mat-form-field appearance="outline" class="full-width-field">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width-field">
         <mat-label>Area to Export</mat-label>
         <mat-select [value]="selectedArea()" (valueChange)="selectedArea.set($event)">
           <mat-select-trigger>
@@ -50,10 +67,10 @@
             <mat-option [value]="frame.id">
               <div class="area-option">
                 <mat-icon class="option-icon">crop_free</mat-icon>
-                <span
-                  >Frame: {{ frame.text || 'Untitled Frame' }} ({{ frame.width }} ×
-                  {{ frame.height }})</span
-                >
+                <span>
+                  Frame: {{ frame.text || 'Untitled Frame' }} ({{ frame.width }} ×
+                  {{ frame.height }})
+                </span>
               </div>
             </mat-option>
           }
@@ -69,22 +86,27 @@
         [ngModel]="selectedBackground()"
         (ngModelChange)="selectedBackground.set($event)"
       >
-        <mat-radio-button value="theme">
-          <span class="radio-label-title">Match Theme Background</span>
-          <span class="radio-label-desc"
-            >Uses current canvas background color ({{ data.isDark ? 'Dark' : 'Light' }})</span
-          >
-        </mat-radio-button>
-        <mat-radio-button value="transparent">
-          <span class="radio-label-title">Transparent Background</span>
-          <span class="radio-label-desc">
-            @if (selectedFormat() === 'jpeg') {
-              (Note: JPEG format will use a solid background)
-            } @else {
-              Clean transparent background for embedding
-            }
-          </span>
-        </mat-radio-button>
+        <div class="radio-option-card" [class.is-selected]="selectedBackground() === 'theme'">
+          <mat-radio-button value="theme">
+            <span class="radio-label-title">Match Theme Background</span>
+            <span class="radio-label-desc">
+              Uses current canvas background color ({{ data.isDark ? 'Dark' : 'Light' }})
+            </span>
+          </mat-radio-button>
+        </div>
+
+        <div class="radio-option-card" [class.is-selected]="selectedBackground() === 'transparent'">
+          <mat-radio-button value="transparent">
+            <span class="radio-label-title">Transparent Background</span>
+            <span class="radio-label-desc">
+              @if (selectedFormat() === 'jpeg') {
+                Note: JPEG format will use a solid background
+              } @else {
+                Clean transparent background for embedding
+              }
+            </span>
+          </mat-radio-button>
+        </div>
       </mat-radio-group>
     </div>
 

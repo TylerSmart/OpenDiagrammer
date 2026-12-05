@@ -9,7 +9,6 @@ import {
   MatDialogRef,
   MatDialogTitle,
 } from '@angular/material/dialog';
-import { MatDividerModule } from '@angular/material/divider';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
@@ -45,7 +44,6 @@ export type BoardSettingsDialogResult =
     MatSelectModule,
     MatButtonModule,
     MatIconModule,
-    MatDividerModule,
   ],
   selector: 'app-board-settings-dialog',
   templateUrl: './board-settings-dialog.component.html',
@@ -61,6 +59,16 @@ export class BoardSettingsDialogComponent {
 
   protected readonly BoardBackgroundType = BoardBackgroundType;
   protected readonly BoardMode = BoardMode;
+
+  protected readonly backgroundOptions: {
+    type: BoardBackgroundType;
+    label: string;
+    previewClass: string;
+  }[] = [
+    { type: BoardBackgroundType.GridLines, label: 'Grid Lines', previewClass: 'bg-grid-lines' },
+    { type: BoardBackgroundType.GridDots, label: 'Grid Dots', previewClass: 'bg-grid-dots' },
+    { type: BoardBackgroundType.None, label: 'Blank', previewClass: 'bg-blank' },
+  ];
 
   protected readonly isSaving = signal<boolean>(false);
   protected readonly isTransferring = signal<boolean>(false);
@@ -92,6 +100,10 @@ export class BoardSettingsDialogComponent {
       ),
     ],
   });
+
+  selectBackground(type: BoardBackgroundType): void {
+    this.form.controls.backgroundType.setValue(type);
+  }
 
   onSave(): void {
     if (this.form.invalid) {

@@ -1,124 +1,157 @@
-<h2 mat-dialog-title class="dialog-title">
-  <mat-icon aria-hidden="true">group</mat-icon>
-  <span>Manage Members</span>
-</h2>
-
-<mat-dialog-content>
-  @if (errorMessage()) {
-    <div class="error-banner" role="alert">
-      <mat-icon aria-hidden="true">error</mat-icon>
-      <span>{{ errorMessage() }}</span>
-    </div>
-  }
-
-  @if (canAddMembers()) {
-    <div class="add-member-section">
-      <h3>Add Collaborator</h3>
-      <form [formGroup]="addMemberForm" (ngSubmit)="onAddMember()" class="add-member-form">
-        <mat-form-field appearance="outline" class="add-input">
-          <mat-label>Email or Username</mat-label>
-          <input
-            matInput
-            formControlName="emailOrUsername"
-            placeholder="colleague@example.com"
-            required
-          />
-          @if (
-            addMemberForm.controls.emailOrUsername.hasError('required') &&
-            addMemberForm.controls.emailOrUsername.touched
-          ) {
-            <mat-error>Email or username is required</mat-error>
-          }
-        </mat-form-field>
-
-        <mat-form-field appearance="outline" class="role-select">
-          <mat-label>Role</mat-label>
-          <mat-select formControlName="role">
-            @if (data.currentUserRole === BoardRole.Owner) {
-              <mat-option [value]="BoardRole.Admin">Admin</mat-option>
-            }
-            <mat-option [value]="BoardRole.Editor">Editor</mat-option>
-            <mat-option [value]="BoardRole.Viewer">Viewer</mat-option>
-          </mat-select>
-        </mat-form-field>
-
-        <button
-          mat-flat-button
-          color="primary"
-          type="submit"
-          class="add-btn"
-          [disabled]="addMemberForm.invalid || isAdding()"
-        >
-          @if (!isAdding()) {
-            <mat-icon>person_add</mat-icon>
-          }
-          <span>{{ isAdding() ? 'Adding...' : 'Add' }}</span>
-        </button>
-      </form>
-    </div>
-
-    <mat-divider class="section-divider"></mat-divider>
-  }
-
-  <div class="members-list-section">
-    <h3>Current Members ({{ members().length }})</h3>
-
-    @if (isLoading()) {
-      <div class="loading-state">
-        <mat-spinner diameter="32"></mat-spinner>
-        <span>Loading members...</span>
+<div class="app-dialog-container">
+  <div class="dialog-header">
+    <div class="header-title-group">
+      <div class="header-icon-badge" aria-hidden="true">
+        <mat-icon>group</mat-icon>
       </div>
-    } @else {
-      <div class="members-list">
-        @for (member of members(); track member.id) {
-          <div class="member-item">
-            <div class="member-avatar" aria-hidden="true">
-              {{ member.username.charAt(0).toUpperCase() }}
-            </div>
+      <div class="header-titles">
+        <h2 mat-dialog-title class="dialog-title">Manage Members</h2>
+        <p class="dialog-subtitle">Invite collaborators and manage board permissions</p>
+      </div>
+    </div>
+    <button
+      mat-icon-button
+      type="button"
+      class="close-btn"
+      (click)="dialogRef.close(hasChanges())"
+      aria-label="Close dialog"
+    >
+      <mat-icon>close</mat-icon>
+    </button>
+  </div>
 
-            <div class="member-info">
-              <div class="member-name">{{ member.username }}</div>
-              <div class="member-email">{{ member.email }}</div>
-            </div>
-
-            <div class="member-role-action">
-              @if (canChangeRoleOf(member)) {
-                <mat-form-field appearance="outline" class="mini-role-select">
-                  <mat-select
-                    [value]="member.role"
-                    (selectionChange)="onChangeRole(member, $event.value)"
-                  >
-                    @if (data.currentUserRole === BoardRole.Owner) {
-                      <mat-option [value]="BoardRole.Admin">Admin</mat-option>
-                    }
-                    <mat-option [value]="BoardRole.Editor">Editor</mat-option>
-                    <mat-option [value]="BoardRole.Viewer">Viewer</mat-option>
-                  </mat-select>
-                </mat-form-field>
-              } @else {
-                <span class="role-badge" [class]="'role-' + getRoleName(member.role).toLowerCase()">
-                  {{ getRoleName(member.role) }}
-                </span>
-              }
-
-              @if (canRemove(member)) {
-                <button
-                  mat-icon-button
-                  color="warn"
-                  (click)="onRemoveMember(member)"
-                  [attr.aria-label]="'Remove ' + member.username"
-                >
-                  <mat-icon>person_remove</mat-icon>
-                </button>
-              }
-            </div>
-          </div>
-        }
+  <mat-dialog-content class="dialog-content">
+    @if (errorMessage()) {
+      <div class="error-banner" role="alert">
+        <mat-icon aria-hidden="true">error</mat-icon>
+        <span>{{ errorMessage() }}</span>
       </div>
     }
-  </div>
-</mat-dialog-content>
 
-<mat-dialog-actions align="end">
-  <button mat-flat-button color="primary" (click)="dialogRef.close(hasChanges())">Done</button>
-</mat-dialog-actions>
+    @if (canAddMembers()) {
+      <section class="section-card">
+        <h3 class="section-heading">
+          <mat-icon aria-hidden="true">person_add</mat-icon>
+          <span>Add Collaborator</span>
+        </h3>
+        <form [formGroup]="addMemberForm" (ngSubmit)="onAddMember()" class="add-member-form">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="add-input">
+            <mat-label>Email or Username</mat-label>
+            <input
+              matInput
+              formControlName="emailOrUsername"
+              placeholder="colleague@example.com"
+              required
+            />
+            @if (
+              addMemberForm.controls.emailOrUsername.hasError('required') &&
+              addMemberForm.controls.emailOrUsername.touched
+            ) {
+              <mat-error>Email or username is required</mat-error>
+            }
+          </mat-form-field>
+
+          <div class="role-and-submit-row">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic" class="role-select">
+              <mat-label>Role</mat-label>
+              <mat-select formControlName="role">
+                @if (data.currentUserRole === BoardRole.Owner) {
+                  <mat-option [value]="BoardRole.Admin">Admin</mat-option>
+                }
+                <mat-option [value]="BoardRole.Editor">Editor</mat-option>
+                <mat-option [value]="BoardRole.Viewer">Viewer</mat-option>
+              </mat-select>
+            </mat-form-field>
+
+            <button
+              mat-flat-button
+              color="primary"
+              type="submit"
+              class="add-btn"
+              [disabled]="addMemberForm.invalid || isAdding()"
+            >
+              @if (!isAdding()) {
+                <mat-icon>person_add</mat-icon>
+              }
+              <span>{{ isAdding() ? 'Adding...' : 'Add' }}</span>
+            </button>
+          </div>
+        </form>
+      </section>
+    }
+
+    <section class="members-list-section">
+      <div class="members-section-header">
+        <h3 class="section-heading">Current Members</h3>
+        <span class="members-count-pill">{{ members().length }}</span>
+      </div>
+
+      @if (isLoading()) {
+        <div class="loading-state">
+          <mat-spinner diameter="32"></mat-spinner>
+          <span>Loading members...</span>
+        </div>
+      } @else {
+        <div class="members-list">
+          @for (member of members(); track member.id) {
+            <div class="member-item">
+              <div class="member-avatar" aria-hidden="true">
+                {{ member.username.charAt(0).toUpperCase() }}
+              </div>
+
+              <div class="member-info">
+                <div class="member-name">{{ member.username }}</div>
+                <div class="member-email">{{ member.email }}</div>
+              </div>
+
+              <div class="member-role-action">
+                @if (canChangeRoleOf(member)) {
+                  <mat-form-field
+                    appearance="outline"
+                    subscriptSizing="dynamic"
+                    class="mini-role-select"
+                  >
+                    <mat-select
+                      [value]="member.role"
+                      (selectionChange)="onChangeRole(member, $event.value)"
+                      [attr.aria-label]="'Role for ' + member.username"
+                    >
+                      @if (data.currentUserRole === BoardRole.Owner) {
+                        <mat-option [value]="BoardRole.Admin">Admin</mat-option>
+                      }
+                      <mat-option [value]="BoardRole.Editor">Editor</mat-option>
+                      <mat-option [value]="BoardRole.Viewer">Viewer</mat-option>
+                    </mat-select>
+                  </mat-form-field>
+                } @else {
+                  <span
+                    class="role-badge"
+                    [class]="'role-' + getRoleName(member.role).toLowerCase()"
+                  >
+                    {{ getRoleName(member.role) }}
+                  </span>
+                }
+
+                @if (canRemove(member)) {
+                  <button
+                    mat-icon-button
+                    color="warn"
+                    class="compact-icon-btn btn-destructive-icon remove-member-btn"
+                    (click)="onRemoveMember(member)"
+                    [attr.aria-label]="'Remove ' + member.username"
+                  >
+                    <mat-icon>person_remove</mat-icon>
+                  </button>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      }
+    </section>
+  </mat-dialog-content>
+
+  <mat-dialog-actions align="end" class="dialog-actions">
+    <button mat-flat-button color="primary" (click)="dialogRef.close(hasChanges())">Done</button>
+  </mat-dialog-actions>
+</div>

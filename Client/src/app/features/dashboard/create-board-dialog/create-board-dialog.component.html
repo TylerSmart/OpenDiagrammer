@@ -1,55 +1,89 @@
-<h2 mat-dialog-title class="dialog-title">
-  <mat-icon aria-hidden="true">dashboard_customize</mat-icon>
-  <span>Create New Board</span>
-</h2>
+<div class="app-dialog-container">
+  <div class="dialog-header">
+    <div class="header-title-group">
+      <div class="header-icon-badge" aria-hidden="true">
+        <mat-icon>dashboard_customize</mat-icon>
+      </div>
+      <div class="header-titles">
+        <h2 mat-dialog-title class="dialog-title">Create New Board</h2>
+        <p class="dialog-subtitle">Set up a new collaborative diagramming canvas</p>
+      </div>
+    </div>
+    <button
+      mat-icon-button
+      type="button"
+      class="close-btn"
+      (click)="dialogRef.close()"
+      aria-label="Close dialog"
+    >
+      <mat-icon>close</mat-icon>
+    </button>
+  </div>
 
-<mat-dialog-content>
-  <form [formGroup]="form" class="dialog-form" (ngSubmit)="onSubmit()">
-    <mat-form-field appearance="outline" class="full-width">
-      <mat-label>Board Name</mat-label>
-      <input
-        matInput
-        formControlName="name"
-        placeholder="e.g., Architecture Roadmap"
-        required
-        maxlength="200"
-      />
-      @if (form.controls.name.hasError('required') && form.controls.name.touched) {
-        <mat-error>Name is required</mat-error>
-      }
-    </mat-form-field>
+  <mat-dialog-content class="dialog-content">
+    <form [formGroup]="form" class="dialog-form" (ngSubmit)="onSubmit()">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+        <mat-label>Board Name</mat-label>
+        <input
+          matInput
+          formControlName="name"
+          placeholder="e.g., Architecture Roadmap"
+          required
+          maxlength="200"
+        />
+        @if (form.controls.name.hasError('required') && form.controls.name.touched) {
+          <mat-error>Name is required</mat-error>
+        }
+      </mat-form-field>
 
-    <mat-form-field appearance="outline" class="full-width">
-      <mat-label>Description (optional)</mat-label>
-      <textarea
-        matInput
-        formControlName="description"
-        rows="3"
-        placeholder="Brief description of the diagram's purpose"
-        maxlength="2000"
-      ></textarea>
-    </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+        <mat-label>Description (optional)</mat-label>
+        <textarea
+          matInput
+          formControlName="description"
+          rows="3"
+          placeholder="Brief description of the diagram's purpose"
+          maxlength="2000"
+        ></textarea>
+      </mat-form-field>
 
-    <mat-form-field appearance="outline" class="full-width">
-      <mat-label>Canvas Background</mat-label>
-      <mat-select formControlName="backgroundType">
-        <mat-option [value]="BoardBackgroundType.GridLines">Grid Lines</mat-option>
-        <mat-option [value]="BoardBackgroundType.GridDots">Grid Dots</mat-option>
-        <mat-option [value]="BoardBackgroundType.None">Blank / None</mat-option>
-      </mat-select>
-    </mat-form-field>
-  </form>
-</mat-dialog-content>
+      <div class="bg-selector-group">
+        <span class="field-section-label" id="create-bg-label">Canvas Background</span>
+        <div class="bg-options-grid" role="radiogroup" aria-labelledby="create-bg-label">
+          @for (opt of backgroundOptions; track opt.type) {
+            <button
+              type="button"
+              class="bg-option-card"
+              [class.is-selected]="form.controls.backgroundType.value === opt.type"
+              (click)="selectBackground(opt.type)"
+              role="radio"
+              [attr.aria-checked]="form.controls.backgroundType.value === opt.type"
+            >
+              <span class="bg-swatch" [class]="opt.previewClass" aria-hidden="true"></span>
+              <span class="bg-option-footer">
+                <span class="bg-option-label">{{ opt.label }}</span>
+                @if (form.controls.backgroundType.value === opt.type) {
+                  <mat-icon class="bg-check-icon" aria-hidden="true">check_circle</mat-icon>
+                }
+              </span>
+            </button>
+          }
+        </div>
+      </div>
+    </form>
+  </mat-dialog-content>
 
-<mat-dialog-actions align="end">
-  <button mat-button type="button" (click)="dialogRef.close()">Cancel</button>
-  <button
-    mat-flat-button
-    color="primary"
-    type="button"
-    [disabled]="form.invalid"
-    (click)="onSubmit()"
-  >
-    Create Board
-  </button>
-</mat-dialog-actions>
+  <mat-dialog-actions align="end" class="dialog-actions">
+    <button mat-button type="button" (click)="dialogRef.close()">Cancel</button>
+    <button
+      mat-flat-button
+      color="primary"
+      type="button"
+      [disabled]="form.invalid"
+      (click)="onSubmit()"
+    >
+      <mat-icon>add</mat-icon>
+      <span>Create Board</span>
+    </button>
+  </mat-dialog-actions>
+</div>

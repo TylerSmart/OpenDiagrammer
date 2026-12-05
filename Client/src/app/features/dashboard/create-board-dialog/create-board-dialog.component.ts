@@ -10,7 +10,6 @@ import {
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
 import { BoardBackgroundType, CreateBoardRequest } from '../../../core/models/board.models';
 
 @Component({
@@ -21,7 +20,6 @@ import { BoardBackgroundType, CreateBoardRequest } from '../../../core/models/bo
     MatDialogActions,
     MatFormFieldModule,
     MatInputModule,
-    MatSelectModule,
     MatButtonModule,
     MatIconModule,
   ],
@@ -32,6 +30,16 @@ import { BoardBackgroundType, CreateBoardRequest } from '../../../core/models/bo
 export class CreateBoardDialogComponent {
   protected readonly dialogRef = inject(MatDialogRef<CreateBoardDialogComponent>);
   protected readonly BoardBackgroundType = BoardBackgroundType;
+
+  protected readonly backgroundOptions: {
+    type: BoardBackgroundType;
+    label: string;
+    previewClass: string;
+  }[] = [
+    { type: BoardBackgroundType.GridLines, label: 'Grid Lines', previewClass: 'bg-grid-lines' },
+    { type: BoardBackgroundType.GridDots, label: 'Grid Dots', previewClass: 'bg-grid-dots' },
+    { type: BoardBackgroundType.None, label: 'Blank', previewClass: 'bg-blank' },
+  ];
 
   protected readonly form = new FormGroup({
     name: new FormControl('', {
@@ -45,6 +53,10 @@ export class CreateBoardDialogComponent {
       nonNullable: true,
     }),
   });
+
+  selectBackground(type: BoardBackgroundType): void {
+    this.form.controls.backgroundType.setValue(type);
+  }
 
   onSubmit(): void {
     if (this.form.invalid) {

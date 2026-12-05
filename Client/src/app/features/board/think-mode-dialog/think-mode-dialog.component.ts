@@ -43,7 +43,7 @@ interface GroupEntry {
 })
 export class ThinkModeDialogComponent {
   private readonly fb = inject(FormBuilder);
-  private readonly dialogRef = inject(MatDialogRef<ThinkModeDialogComponent>);
+  protected readonly dialogRef = inject(MatDialogRef<ThinkModeDialogComponent>);
   readonly data = inject<ThinkModeDialogData>(MAT_DIALOG_DATA);
 
   readonly groups = signal<GroupEntry[]>([]);
