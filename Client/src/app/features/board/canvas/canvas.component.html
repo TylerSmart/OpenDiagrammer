@@ -352,6 +352,8 @@
     @if (!readOnly() && selectionToolbarPos(); as sPos) {
       <div
         class="selection-tools-dock"
+        [class.placement-top]="sPos.placement === 'top'"
+        [class.placement-bottom]="sPos.placement === 'bottom'"
         role="toolbar"
         aria-label="Selection tools"
         [style.left.px]="sPos.x"
@@ -403,7 +405,7 @@
         @if (singleSelectedShape(); as selShape) {
           <button
             mat-icon-button
-            class="tool-btn small"
+            class="tool-btn small compact-icon-btn"
             (click)="startEditingShapeText(selShape.id)"
             matTooltip="Edit Text (Enter / Double-Click)"
             aria-label="Edit node text"
@@ -413,7 +415,7 @@
 
           <button
             mat-icon-button
-            class="tool-btn small"
+            class="tool-btn small compact-icon-btn"
             [class.active]="isFormatActive(selShape, 'bold')"
             (pointerdown)="$event.preventDefault()"
             (mousedown)="$event.preventDefault()"
@@ -425,7 +427,7 @@
           </button>
           <button
             mat-icon-button
-            class="tool-btn small"
+            class="tool-btn small compact-icon-btn"
             [class.active]="isFormatActive(selShape, 'italic')"
             (pointerdown)="$event.preventDefault()"
             (mousedown)="$event.preventDefault()"
@@ -437,7 +439,7 @@
           </button>
           <button
             mat-icon-button
-            class="tool-btn small"
+            class="tool-btn small compact-icon-btn"
             [class.active]="isFormatActive(selShape, 'underline')"
             (pointerdown)="$event.preventDefault()"
             (mousedown)="$event.preventDefault()"
@@ -452,7 +454,7 @@
 
           <button
             mat-icon-button
-            class="tool-btn small font-size-btn"
+            class="tool-btn small compact-icon-btn font-size-btn"
             (pointerdown)="$event.preventDefault()"
             (click)="adjustShapeFontSize(selShape.id, -2)"
             matTooltip="Decrease Font Size"
@@ -466,7 +468,7 @@
           >
           <button
             mat-icon-button
-            class="tool-btn small font-size-btn"
+            class="tool-btn small compact-icon-btn font-size-btn"
             (pointerdown)="$event.preventDefault()"
             (click)="adjustShapeFontSize(selShape.id, 2)"
             matTooltip="Increase Font Size"
@@ -480,7 +482,7 @@
 
           <button
             mat-icon-button
-            class="tool-btn small"
+            class="tool-btn small compact-icon-btn"
             [class.active]="selShape.textAlign === 'left'"
             (pointerdown)="$event.preventDefault()"
             (mousedown)="$event.preventDefault()"
@@ -492,7 +494,7 @@
           </button>
           <button
             mat-icon-button
-            class="tool-btn small"
+            class="tool-btn small compact-icon-btn"
             [class.active]="!selShape.textAlign || selShape.textAlign === 'center'"
             (pointerdown)="$event.preventDefault()"
             (mousedown)="$event.preventDefault()"
@@ -504,7 +506,7 @@
           </button>
           <button
             mat-icon-button
-            class="tool-btn small"
+            class="tool-btn small compact-icon-btn"
             [class.active]="selShape.textAlign === 'right'"
             (pointerdown)="$event.preventDefault()"
             (mousedown)="$event.preventDefault()"
@@ -519,7 +521,7 @@
 
           <button
             mat-icon-button
-            class="tool-btn small"
+            class="tool-btn small compact-icon-btn"
             [class.active]="selShape.verticalAlign === 'top'"
             (pointerdown)="$event.preventDefault()"
             (mousedown)="$event.preventDefault()"
@@ -531,7 +533,7 @@
           </button>
           <button
             mat-icon-button
-            class="tool-btn small"
+            class="tool-btn small compact-icon-btn"
             [class.active]="!selShape.verticalAlign || selShape.verticalAlign === 'middle'"
             (pointerdown)="$event.preventDefault()"
             (mousedown)="$event.preventDefault()"
@@ -543,7 +545,7 @@
           </button>
           <button
             mat-icon-button
-            class="tool-btn small"
+            class="tool-btn small compact-icon-btn"
             [class.active]="selShape.verticalAlign === 'bottom'"
             (pointerdown)="$event.preventDefault()"
             (mousedown)="$event.preventDefault()"
@@ -559,7 +561,7 @@
 
             <button
               mat-icon-button
-              class="tool-btn small"
+              class="tool-btn small compact-icon-btn"
               [class.active]="selShape.showAuthor !== false"
               (click)="toggleStickyAuthorVisibility(selShape.id)"
               matTooltip="Toggle author name visibility"
@@ -575,7 +577,7 @@
         @if (selectedShapeIds().size >= 2) {
           <button
             mat-icon-button
-            class="tool-btn small"
+            class="tool-btn small compact-icon-btn"
             (click)="alignSelectedShapes('left')"
             matTooltip="Align Left"
             aria-label="Align left"
@@ -584,7 +586,7 @@
           </button>
           <button
             mat-icon-button
-            class="tool-btn small"
+            class="tool-btn small compact-icon-btn"
             (click)="alignSelectedShapes('center')"
             matTooltip="Align Center (Horizontal)"
             aria-label="Align center horizontal"
@@ -593,7 +595,7 @@
           </button>
           <button
             mat-icon-button
-            class="tool-btn small"
+            class="tool-btn small compact-icon-btn"
             (click)="alignSelectedShapes('right')"
             matTooltip="Align Right"
             aria-label="Align right"
@@ -605,7 +607,7 @@
 
           <button
             mat-icon-button
-            class="tool-btn small"
+            class="tool-btn small compact-icon-btn"
             (click)="alignSelectedShapes('top')"
             matTooltip="Align Top"
             aria-label="Align top"
@@ -614,7 +616,7 @@
           </button>
           <button
             mat-icon-button
-            class="tool-btn small"
+            class="tool-btn small compact-icon-btn"
             (click)="alignSelectedShapes('middle')"
             matTooltip="Align Middle (Vertical)"
             aria-label="Align middle vertical"
@@ -623,7 +625,7 @@
           </button>
           <button
             mat-icon-button
-            class="tool-btn small"
+            class="tool-btn small compact-icon-btn"
             (click)="alignSelectedShapes('bottom')"
             matTooltip="Align Bottom"
             aria-label="Align bottom"
@@ -636,7 +638,7 @@
 
             <button
               mat-icon-button
-              class="tool-btn small"
+              class="tool-btn small compact-icon-btn"
               (click)="distributeSelectedShapes('horizontal')"
               matTooltip="Distribute Horizontally"
               aria-label="Distribute horizontally"
@@ -645,7 +647,7 @@
             </button>
             <button
               mat-icon-button
-              class="tool-btn small"
+              class="tool-btn small compact-icon-btn"
               (click)="distributeSelectedShapes('vertical')"
               matTooltip="Distribute Vertically"
               aria-label="Distribute vertically"
@@ -658,7 +660,7 @@
 
           <button
             mat-icon-button
-            class="tool-btn small"
+            class="tool-btn small compact-icon-btn"
             (click)="groupSelectedShapes()"
             matTooltip="Group (Ctrl + G)"
             aria-label="Group shapes"
@@ -670,7 +672,7 @@
         @if (hasSelectedGroup()) {
           <button
             mat-icon-button
-            class="tool-btn small"
+            class="tool-btn small compact-icon-btn"
             (click)="ungroupSelectedShapes()"
             matTooltip="Ungroup (Ctrl + Shift + G)"
             aria-label="Ungroup shapes"
@@ -684,7 +686,7 @@
         <!-- Layer Management (Bring Forward / Send Backward / To Front / To Back) -->
         <button
           mat-icon-button
-          class="tool-btn small"
+          class="tool-btn small compact-icon-btn"
           (click)="bringForward()"
           matTooltip="Bring Forward (Ctrl + ])"
           aria-label="Bring forward"
@@ -693,7 +695,7 @@
         </button>
         <button
           mat-icon-button
-          class="tool-btn small"
+          class="tool-btn small compact-icon-btn"
           (click)="sendBackward()"
           matTooltip="Send Backward (Ctrl + [)"
           aria-label="Send backward"
@@ -702,7 +704,7 @@
         </button>
         <button
           mat-icon-button
-          class="tool-btn small"
+          class="tool-btn small compact-icon-btn"
           (click)="bringToFront()"
           matTooltip="Bring to Front (Ctrl + Shift + ])"
           aria-label="Bring to front"
@@ -711,7 +713,7 @@
         </button>
         <button
           mat-icon-button
-          class="tool-btn small"
+          class="tool-btn small compact-icon-btn"
           (click)="sendToBack()"
           matTooltip="Send to Back (Ctrl + Shift + [)"
           aria-label="Send to back"
@@ -723,7 +725,7 @@
 
         <button
           mat-icon-button
-          class="tool-btn small"
+          class="tool-btn small compact-icon-btn"
           (click)="duplicate()"
           matTooltip="Duplicate (Ctrl + D)"
           aria-label="Duplicate selection"
@@ -733,7 +735,7 @@
 
         <button
           mat-icon-button
-          class="tool-btn small"
+          class="tool-btn small compact-icon-btn"
           (click)="deleteSelectedShapes()"
           matTooltip="Delete (Delete)"
           aria-label="Delete selection"
@@ -770,7 +772,7 @@
           <!-- Routing Type: Straight, Orthogonal, Curved -->
           <button
             mat-icon-button
-            class="tool-btn small"
+            class="tool-btn small compact-icon-btn"
             [class.active]="selConn.routing === 'orthogonal'"
             (click)="setConnectionRouting('orthogonal')"
             matTooltip="Cornered / Step Line"
@@ -780,7 +782,7 @@
           </button>
           <button
             mat-icon-button
-            class="tool-btn small"
+            class="tool-btn small compact-icon-btn"
             [class.active]="selConn.routing === 'straight'"
             (click)="setConnectionRouting('straight')"
             matTooltip="Straight Line"
@@ -790,7 +792,7 @@
           </button>
           <button
             mat-icon-button
-            class="tool-btn small"
+            class="tool-btn small compact-icon-btn"
             [class.active]="selConn.routing === 'curved'"
             (click)="setConnectionRouting('curved')"
             matTooltip="Curved Line"
@@ -804,7 +806,7 @@
           <!-- Line Pattern: Solid, Dashed, Dotted -->
           <button
             mat-icon-button
-            class="tool-btn small"
+            class="tool-btn small compact-icon-btn"
             [class.active]="selConn.pattern === 'solid'"
             (click)="setConnectionPattern('solid')"
             matTooltip="Solid Line"
@@ -814,7 +816,7 @@
           </button>
           <button
             mat-icon-button
-            class="tool-btn small"
+            class="tool-btn small compact-icon-btn"
             [class.active]="selConn.pattern === 'dashed'"
             (click)="setConnectionPattern('dashed')"
             matTooltip="Dashed Line"
@@ -824,7 +826,7 @@
           </button>
           <button
             mat-icon-button
-            class="tool-btn small"
+            class="tool-btn small compact-icon-btn"
             [class.active]="selConn.pattern === 'dotted'"
             (click)="setConnectionPattern('dotted')"
             matTooltip="Dotted Line"
@@ -838,7 +840,7 @@
           <!-- Arrowheads: None, Single (End), Start, Both -->
           <button
             mat-icon-button
-            class="tool-btn small"
+            class="tool-btn small compact-icon-btn"
             [class.active]="selConn.startMarker !== 'arrow' && selConn.endMarker !== 'arrow'"
             (click)="setConnectionMarkers('none')"
             matTooltip="No Arrows"
@@ -848,7 +850,7 @@
           </button>
           <button
             mat-icon-button
-            class="tool-btn small"
+            class="tool-btn small compact-icon-btn"
             [class.active]="selConn.startMarker !== 'arrow' && selConn.endMarker === 'arrow'"
             (click)="setConnectionMarkers('end')"
             matTooltip="End Arrow"
@@ -858,7 +860,7 @@
           </button>
           <button
             mat-icon-button
-            class="tool-btn small"
+            class="tool-btn small compact-icon-btn"
             [class.active]="selConn.startMarker === 'arrow' && selConn.endMarker === 'arrow'"
             (click)="setConnectionMarkers('both')"
             matTooltip="Bidirectional Arrow"
@@ -909,7 +911,7 @@
           <!-- Add / Edit Label -->
           <button
             mat-icon-button
-            class="tool-btn small"
+            class="tool-btn small compact-icon-btn"
             (click)="startEditingConnectionText(selConn.id)"
             matTooltip="Edit Label Text"
             aria-label="Edit label"
@@ -923,7 +925,7 @@
 
             <button
               mat-icon-button
-              class="tool-btn small"
+              class="tool-btn small compact-icon-btn"
               (click)="resetConnectionWaypoints(selConn.id)"
               matTooltip="Reset Line / Remove Custom Bends"
               aria-label="Reset line bends"
@@ -1169,7 +1171,7 @@
     >
       <button
         mat-icon-button
-        class="tool-btn"
+        class="tool-btn compact-icon-btn"
         [class.active]="activeTool() === 'select'"
         (click)="setActiveTool('select')"
         aria-label="Selection Tool"
@@ -1182,7 +1184,7 @@
 
       <button
         mat-icon-button
-        class="tool-btn"
+        class="tool-btn compact-icon-btn"
         [class.active]="activeTool() === 'connection'"
         (click)="setActiveTool('connection')"
         aria-label="Connection Tool"
@@ -1195,7 +1197,7 @@
 
       <button
         mat-icon-button
-        class="tool-btn"
+        class="tool-btn compact-icon-btn"
         [class.active]="activeTool() === 'rectangle'"
         (click)="handleToolButtonClick('rectangle')"
         (pointerdown)="handleToolPointerDown($event, 'rectangle')"
@@ -1209,7 +1211,7 @@
 
       <button
         mat-icon-button
-        class="tool-btn"
+        class="tool-btn compact-icon-btn"
         [class.active]="activeTool() === 'rounded-rectangle'"
         (click)="handleToolButtonClick('rounded-rectangle')"
         (pointerdown)="handleToolPointerDown($event, 'rounded-rectangle')"
@@ -1223,7 +1225,7 @@
 
       <button
         mat-icon-button
-        class="tool-btn"
+        class="tool-btn compact-icon-btn"
         [class.active]="activeTool() === 'ellipse'"
         (click)="handleToolButtonClick('ellipse')"
         (pointerdown)="handleToolPointerDown($event, 'ellipse')"
@@ -1237,7 +1239,7 @@
 
       <button
         mat-icon-button
-        class="tool-btn"
+        class="tool-btn compact-icon-btn"
         [class.active]="activeTool() === 'diamond'"
         (click)="handleToolButtonClick('diamond')"
         (pointerdown)="handleToolPointerDown($event, 'diamond')"
@@ -1246,12 +1248,12 @@
         aria-label="Add Diamond"
         matTooltip="Diamond / Decision (D) - Click to stamp, or drag onto canvas"
       >
-        <mat-icon>change_history</mat-icon>
+        <mat-icon class="diamond-shape-icon">crop_square</mat-icon>
       </button>
 
       <button
         mat-icon-button
-        class="tool-btn"
+        class="tool-btn compact-icon-btn"
         [class.active]="activeTool() === 'sticky-note'"
         (click)="handleToolButtonClick('sticky-note')"
         (pointerdown)="handleToolPointerDown($event, 'sticky-note')"
@@ -1265,7 +1267,7 @@
 
       <button
         mat-icon-button
-        class="tool-btn"
+        class="tool-btn compact-icon-btn"
         [class.active]="activeTool() === 'frame'"
         (click)="handleToolButtonClick('frame')"
         (pointerdown)="handleToolPointerDown($event, 'frame')"
@@ -1282,7 +1284,7 @@
       <!-- Shapes Catalog Trigger -->
       <button
         mat-icon-button
-        class="tool-btn"
+        class="tool-btn compact-icon-btn"
         [class.active]="isCatalogToolActive()"
         [matMenuTriggerFor]="shapesCatalogMenu"
         aria-label="Shapes Catalog"
@@ -1316,7 +1318,12 @@
                   [matTooltip]="item.label"
                   [attr.aria-label]="item.label"
                 >
-                  <mat-icon>{{ item.icon }}</mat-icon>
+                  <mat-icon
+                    [class.diamond-shape-icon]="
+                      item.type === 'diamond' || item.type === 'flowchart-decision'
+                    "
+                    >{{ item.icon }}</mat-icon
+                  >
                   <span class="catalog-item-label">{{ item.label }}</span>
                 </button>
               }
@@ -1340,7 +1347,12 @@
                   [matTooltip]="item.label"
                   [attr.aria-label]="item.label"
                 >
-                  <mat-icon>{{ item.icon }}</mat-icon>
+                  <mat-icon
+                    [class.diamond-shape-icon]="
+                      item.type === 'diamond' || item.type === 'flowchart-decision'
+                    "
+                    >{{ item.icon }}</mat-icon
+                  >
                   <span class="catalog-item-label">{{ item.label }}</span>
                 </button>
               }
@@ -1364,7 +1376,12 @@
                   [matTooltip]="item.label"
                   [attr.aria-label]="item.label"
                 >
-                  <mat-icon>{{ item.icon }}</mat-icon>
+                  <mat-icon
+                    [class.diamond-shape-icon]="
+                      item.type === 'diamond' || item.type === 'flowchart-decision'
+                    "
+                    >{{ item.icon }}</mat-icon
+                  >
                   <span class="catalog-item-label">{{ item.label }}</span>
                 </button>
               }
@@ -1383,7 +1400,7 @@
     >
       <button
         mat-icon-button
-        class="tool-btn"
+        class="tool-btn compact-icon-btn"
         [class.active]="activeTool() === 'select'"
         (click)="setActiveTool('select')"
         aria-label="Selection Tool"
@@ -1396,7 +1413,7 @@
 
       <button
         mat-icon-button
-        class="tool-btn"
+        class="tool-btn compact-icon-btn"
         [class.active]="activeTool() === 'sticky-note'"
         (click)="setActiveTool('sticky-note')"
         (pointerdown)="handleToolPointerDown($event, 'sticky-note')"
@@ -1424,7 +1441,7 @@
   >
     <button
       mat-icon-button
-      class="control-btn"
+      class="control-btn compact-icon-btn"
       (click)="zoomOut()"
       aria-label="Zoom out (Ctrl + -)"
       matTooltip="Zoom out"
@@ -1444,7 +1461,7 @@
 
     <button
       mat-icon-button
-      class="control-btn"
+      class="control-btn compact-icon-btn"
       (click)="zoomIn()"
       aria-label="Zoom in (Ctrl + +)"
       matTooltip="Zoom in"
@@ -1456,7 +1473,7 @@
 
     <button
       mat-icon-button
-      class="control-btn"
+      class="control-btn compact-icon-btn"
       [class.active]="isFramesNavigatorOpen()"
       (click)="toggleFramesNavigator()"
       aria-label="Frames and Pages"
@@ -1467,7 +1484,7 @@
 
     <button
       mat-icon-button
-      class="control-btn"
+      class="control-btn compact-icon-btn"
       (click)="resetView()"
       aria-label="Reset view to origin"
       matTooltip="Reset view (origin)"
@@ -1477,7 +1494,7 @@
 
     <button
       mat-icon-button
-      class="control-btn"
+      class="control-btn compact-icon-btn"
       (click)="fullscreenService.toggleFullscreen()"
       [attr.aria-label]="fullscreenService.isFullscreen() ? 'Exit fullscreen' : 'Fullscreen'"
       [matTooltip]="fullscreenService.isFullscreen() ? 'Exit fullscreen' : 'Fullscreen'"

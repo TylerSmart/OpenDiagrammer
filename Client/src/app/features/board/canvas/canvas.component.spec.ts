@@ -3972,5 +3972,23 @@ describe('CanvasComponent', () => {
       expect(newShape.type).toBe('rectangle');
       expect(component.editingShapeId()).toBe(newShape.id);
     });
+
+    it('should flip selectionToolbarPos placement to bottom when selected shape is near top dock', () => {
+      const topShape = component.createShape('rectangle', { x: 200, y: 60 });
+      component.panY.set(0);
+      component.zoom.set(1);
+      component.selectShape(topShape.id);
+
+      const posNearTop = component.selectionToolbarPos();
+      expect(posNearTop?.placement).toBe('bottom');
+      expect(posNearTop?.y).toBe(topShape.y + topShape.height);
+
+      const lowerShape = component.createShape('rectangle', { x: 200, y: 300 });
+      component.selectShape(lowerShape.id);
+
+      const posLower = component.selectionToolbarPos();
+      expect(posLower?.placement).toBe('top');
+      expect(posLower?.y).toBe(lowerShape.y);
+    });
   });
 });

@@ -231,14 +231,27 @@ export class CanvasComponent {
   });
 
   // Contextual Selection Toolbar position
-  readonly selectionToolbarPos = computed<{ x: number; y: number } | null>(() => {
+  readonly selectionToolbarPos = computed<{
+    x: number;
+    y: number;
+    placement: 'top' | 'bottom';
+  } | null>(() => {
     const box = this.selectionBox();
     if (!box || this.selectedShapeIds().size === 0) {
       return null;
     }
+    const screenTopY = box.minY * this.zoom() + this.panY();
+    if (screenTopY < 104) {
+      return {
+        x: box.minX + box.width / 2,
+        y: box.maxY,
+        placement: 'bottom',
+      };
+    }
     return {
       x: box.minX + box.width / 2,
-      y: box.minY - 14,
+      y: box.minY,
+      placement: 'top',
     };
   });
 
