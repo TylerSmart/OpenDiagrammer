@@ -23,12 +23,12 @@
 
 ## Tech Stack
 
-| Layer | Technology |
-|---|---|
-| **Frontend** | [Angular 22](https://angular.dev/), TypeScript, [Yjs](https://yjs.dev/) (CRDTs), HTML5 Canvas & SVG |
-| **Backend** | [ASP.NET Core 10](https://dotnet.microsoft.com/), SignalR, [Scalar](https://scalar.com/) OpenAPI |
-| **Data & ORM** | [Microsoft SQL Server](https://www.microsoft.com/sql-server), Entity Framework Core |
-| **Packaging** | Docker, Docker Compose, Multi-Arch Container Images via GitHub Actions |
+| Layer          | Technology                                                                                          |
+| -------------- | --------------------------------------------------------------------------------------------------- |
+| **Frontend**   | [Angular 22](https://angular.dev/), TypeScript, [Yjs](https://yjs.dev/) (CRDTs), HTML5 Canvas & SVG |
+| **Backend**    | [ASP.NET Core 10](https://dotnet.microsoft.com/), SignalR, [Scalar](https://scalar.com/) OpenAPI    |
+| **Data & ORM** | [Microsoft SQL Server](https://www.microsoft.com/sql-server), Entity Framework Core                 |
+| **Packaging**  | Docker, Docker Compose, Multi-Arch Container Images via GitHub Actions                              |
 
 ---
 
@@ -98,6 +98,7 @@ For comprehensive guides on deployment, configuration, backups, and development,
 - 🚀 **[TrueNAS Scale Deployment Guide](docs/deployment/truenas-scale.md)** — Native Docker Compose setup for TrueNAS Scale (Electric Eel 24.10+) and Dragonfish (24.04), ZFS datasets, and automated snapshots.
 - 🔐 **[OIDC & SSO Authentication Guide](docs/deployment/oidc-authentication.md)** — Configure Single Sign-On with Google OAuth 2.0, Authentik, Keycloak, or Microsoft Entra ID.
 - 🛠️ **[Contributing & Development Guide](docs/contributing.md)** — Workstation setup (.NET 10 & Angular 22), database migrations (EF Core), code styling, test execution, and pull request guidelines.
+- 🏷️ **[Versioning & Release Guide](docs/releasing.md)** — Cutting versioned `v*.*.*` releases via Git tags or GitHub Releases to publish GHCR images.
 
 ---
 
