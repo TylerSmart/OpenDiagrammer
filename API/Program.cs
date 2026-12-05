@@ -12,6 +12,7 @@ using Microsoft.OpenApi;
 using Scalar.AspNetCore;
 using Serilog;
 using Serilog.Events;
+using TylerSmart.Lenser.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -157,6 +158,10 @@ builder.Services.AddInfrastructureServices(builder.Configuration);
 builder.Services.AddDataServices(builder.Configuration);
 builder.Services.AddAppAuthentication(builder.Configuration);
 builder.Services.AddAppMcpServer(builder.Configuration);
+builder.AddLenser(options =>
+{
+    options.AppVersion = ApiBuildVersion.Info.Version;
+});
 
 // Every other Angular asset is content-hashed and safe to cache forever, while index.html,
 // the web manifest, and Angular Service Worker control files keep their names across deploys.
@@ -195,7 +200,9 @@ app.UseSerilogRequestLogging(options =>
         || httpContext.Response.StatusCode >= StatusCodes.Status500InternalServerError
             ? LogEventLevel.Error
         : httpContext.Response.StatusCode >= StatusCodes.Status400BadRequest ? LogEventLevel.Warning
-        : HttpMethods.IsGet(httpContext.Request.Method) ? LogEventLevel.Debug
+        : HttpMethods.IsGet(httpContext.Request.Method)
+        || httpContext.Request.Path.StartsWithSegments("/api/_lenser")
+            ? LogEventLevel.Debug
         : LogEventLevel.Information;
 
     options.EnrichDiagnosticContext = (diagnosticContext, httpContext) =>
@@ -272,6 +279,10 @@ app.MapHub<App.API.Hubs.BoardHub>("/hubs/board");
 app.MapHub<App.API.Hubs.BoardHub>("/api/hubs/board");
 
 app.MapGet("/version", () => Results.Ok(ApiBuildVersion.Info))
+    .AllowAnonymous()
+    .ExcludeFromDescription();
+
+app.MapPost("/api/_lenser/ingest", () => Results.Accepted())
     .AllowAnonymous()
     .ExcludeFromDescription();
 
