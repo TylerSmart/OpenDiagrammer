@@ -204,6 +204,20 @@
   .dialog-header {
     padding: 12px 16px 10px;
   }
+
+  .dialog-actions {
+    padding: 10px 16px !important;
+    flex-direction: column-reverse;
+    align-items: stretch;
+
+    button {
+      width: 100%;
+    }
+
+    .end-btn {
+      margin-right: 0;
+    }
+  }
 }
 
 @media (max-width: 520px) {

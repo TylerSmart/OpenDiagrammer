@@ -185,6 +185,13 @@
   gap: 0.5rem;
   min-width: 0;
 
+  span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .option-icon {
     font-size: 18px;
     width: 18px;

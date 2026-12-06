@@ -358,6 +358,64 @@
             <span>Customize Theme...</span>
           </button>
         </mat-menu>
+
+        <!-- User Menu -->
+        <button
+          mat-icon-button
+          class="compact-icon-btn header-icon-btn user-profile-btn"
+          [matMenuTriggerFor]="userMenu"
+          aria-label="User profile and account options"
+          [matTooltip]="authService.currentUser()?.username || 'Account'"
+        >
+          <mat-icon>account_circle</mat-icon>
+          <span class="user-name">{{ authService.currentUser()?.username || 'User' }}</span>
+        </button>
+        <mat-menu #userMenu="matMenu">
+          <div class="user-menu-header">
+            <div class="user-menu-avatar" aria-hidden="true">
+              {{ (authService.currentUser()?.username || 'U').charAt(0).toUpperCase() }}
+            </div>
+            <div class="user-menu-identity">
+              <span class="user-menu-name">{{ authService.currentUser()?.username }}</span>
+              <span class="user-menu-email">{{ authService.currentUser()?.email }}</span>
+            </div>
+          </div>
+          <mat-divider></mat-divider>
+          <button mat-menu-item (click)="accountService.openAccountSettingsDialog('tokens')">
+            <mat-icon>hub</mat-icon>
+            <span>MCP &amp; API Tokens</span>
+          </button>
+          <button mat-menu-item (click)="accountService.openAccountSettingsDialog()">
+            <mat-icon>manage_accounts</mat-icon>
+            <span>Account Settings</span>
+          </button>
+          @if (pwaService.canShowInstallOption()) {
+            <button
+              mat-menu-item
+              data-testid="pwa-install-menu-item"
+              (click)="pwaService.promptInstall()"
+            >
+              <mat-icon>install_mobile</mat-icon>
+              <span>Install {{ appName }}</span>
+            </button>
+          }
+          @if (pwaService.updateAvailable()) {
+            <button
+              mat-menu-item
+              data-testid="pwa-update-menu-item"
+              [disabled]="pwaService.isApplyingUpdate()"
+              (click)="pwaService.applyUpdate()"
+            >
+              <mat-icon>system_update_alt</mat-icon>
+              <span>{{ pwaService.isApplyingUpdate() ? 'Updating...' : 'Update App' }}</span>
+            </button>
+          }
+          <mat-divider></mat-divider>
+          <button mat-menu-item class="logout-menu-item" (click)="onLogout()">
+            <mat-icon>logout</mat-icon>
+            <span>Log Out</span>
+          </button>
+        </mat-menu>
       </div>
     </header>
 
@@ -437,7 +495,7 @@
           @if (canChangeMode(currentBoard.userRole)) {
             <button
               mat-stroked-button
-              class="think-settings-btn"
+              class="compact-btn think-settings-btn"
               (click)="openThinkModeDialog()"
               matTooltip="Configure Think Mode options"
             >
@@ -447,7 +505,7 @@
             <button
               mat-flat-button
               color="warn"
-              class="end-think-mode-btn btn-destructive"
+              class="compact-btn end-think-mode-btn btn-destructive"
               (click)="endThinkMode()"
               matTooltip="Exit Think Mode and return board to normal mode"
             >

@@ -8,12 +8,9 @@ import {
   BoardMode,
   BoardRole,
   BoardSummaryDto,
-} from '../../core/models/board.models';
-import { AccountService } from '../../core/services/account/account.service';
-import { AuthService } from '../../core/services/auth/auth.service';
-import { BoardService } from '../../core/services/board/board.service';
-import { PwaService } from '../../core/services/pwa/pwa.service';
-import { ThemeService } from '../../core/services/theme/theme.service';
+} from '../../../core/models/board.models';
+import { AuthService } from '../../../core/services/auth/auth.service';
+import { BoardService } from '../../../core/services/board/board.service';
 import { DashboardComponent } from './dashboard.component';
 
 describe('DashboardComponent', () => {
@@ -59,24 +56,8 @@ describe('DashboardComponent', () => {
     deleteBoard: ReturnType<typeof vi.fn>;
   };
 
-  let mockAccountService: {
-    openAccountSettingsDialog: ReturnType<typeof vi.fn>;
-  };
-
   let mockAuthService: {
     currentUser: ReturnType<typeof vi.fn>;
-    isBackendUnreachable: ReturnType<typeof vi.fn>;
-    isRetryingConnection: ReturnType<typeof vi.fn>;
-    retryConnectionNow: ReturnType<typeof vi.fn>;
-    logout: ReturnType<typeof vi.fn>;
-  };
-
-  let mockPwaService: {
-    canShowInstallOption: ReturnType<typeof vi.fn>;
-    updateAvailable: ReturnType<typeof vi.fn>;
-    isApplyingUpdate: ReturnType<typeof vi.fn>;
-    promptInstall: ReturnType<typeof vi.fn>;
-    applyUpdate: ReturnType<typeof vi.fn>;
   };
 
   let mockRouter: {
@@ -115,28 +96,12 @@ describe('DashboardComponent', () => {
       deleteBoard: vi.fn().mockReturnValue(of(undefined)),
     };
 
-    mockAccountService = {
-      openAccountSettingsDialog: vi.fn(),
-    };
-
     mockAuthService = {
       currentUser: vi.fn().mockReturnValue({
         id: 'u-1',
         email: 'alice@example.com',
         username: 'alice',
       }),
-      isBackendUnreachable: vi.fn().mockReturnValue(false),
-      isRetryingConnection: vi.fn().mockReturnValue(false),
-      retryConnectionNow: vi.fn(),
-      logout: vi.fn(),
-    };
-
-    mockPwaService = {
-      canShowInstallOption: vi.fn().mockReturnValue(false),
-      updateAvailable: vi.fn().mockReturnValue(false),
-      isApplyingUpdate: vi.fn().mockReturnValue(false),
-      promptInstall: vi.fn(),
-      applyUpdate: vi.fn(),
     };
 
     mockRouter = {
@@ -155,13 +120,10 @@ describe('DashboardComponent', () => {
       imports: [DashboardComponent],
       providers: [
         { provide: BoardService, useValue: mockBoardService },
-        { provide: AccountService, useValue: mockAccountService },
         { provide: AuthService, useValue: mockAuthService },
-        { provide: PwaService, useValue: mockPwaService },
         { provide: Router, useValue: mockRouter },
         { provide: MatDialog, useValue: mockDialog },
         { provide: MatSnackBar, useValue: mockSnackBar },
-        ThemeService,
       ],
     }).compileComponents();
 
@@ -212,11 +174,6 @@ describe('DashboardComponent', () => {
   it('should navigate to board on click', () => {
     component.navigateToBoard('b-1');
     expect(mockRouter.navigate).toHaveBeenCalledWith(['/board', 'b-1']);
-  });
-
-  it('should call logout on AuthService', () => {
-    component.onLogout();
-    expect(mockAuthService.logout).toHaveBeenCalled();
   });
 
   it('should delete board when confirmed', () => {

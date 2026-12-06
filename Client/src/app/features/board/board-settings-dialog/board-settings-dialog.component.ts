@@ -22,7 +22,7 @@ import {
   UpdateBoardRequest,
 } from '../../../core/models/board.models';
 import { BoardService } from '../../../core/services/board/board.service';
-import { ConfirmDialogComponent } from '../../dashboard/confirm-delete-dialog/confirm-delete-dialog.component';
+import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
 
 export interface BoardSettingsDialogData {
   board: BoardDetailDto | BoardSummaryDto;
@@ -168,6 +168,8 @@ export class BoardSettingsDialogComponent {
 
   onDeleteBoard(): void {
     const confirmRef = this.dialog.open(ConfirmDialogComponent, {
+      width: '420px',
+      maxWidth: '95vw',
       data: {
         title: 'Delete Board',
         message: `Are you sure you want to delete "${this.data.board.name}"? All diagram data will be lost.`,

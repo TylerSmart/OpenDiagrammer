@@ -1,0 +1,171 @@
+<div class="shell-layout">
+  <a class="skip-link" href="#main-content">Skip to content</a>
+
+  <header class="top-bar">
+    <a class="brand-section" routerLink="/dashboard" [attr.aria-label]="appName + ' home'">
+      <span
+        class="brand-badge"
+        [class.has-svg-mark]="!!brandMarkSrc"
+        [style.--brand-mark-url]="brandMarkSrc ? 'url(' + brandMarkSrc + ')' : null"
+        aria-hidden="true"
+      >
+        @if (brandMarkSrc) {
+          <img [src]="brandMarkSrc" alt="" class="brand-icon" />
+        } @else {
+          <mat-icon class="brand-fallback-icon">{{ brandIcon }}</mat-icon>
+        }
+      </span>
+      <span class="brand-title">{{ appName }}</span>
+    </a>
+
+    <nav class="desktop-nav" aria-label="Main Navigation">
+      <a mat-button routerLink="/dashboard" routerLinkActive="active-nav-link" class="nav-link">
+        <mat-icon>space_dashboard</mat-icon>
+        <span>Boards</span>
+      </a>
+    </nav>
+
+    <div class="top-actions">
+      <!-- Theme Switcher -->
+      <button
+        mat-icon-button
+        [matMenuTriggerFor]="themeMenu"
+        [attr.aria-label]="'Theme: ' + themeLabel()"
+        [matTooltip]="'Theme: ' + themeLabel()"
+      >
+        <mat-icon>{{ themeIcon() }}</mat-icon>
+      </button>
+      <mat-menu #themeMenu="matMenu">
+        <button
+          mat-menu-item
+          [class.active-menu-item]="themeService.mode() === 'light'"
+          (click)="themeService.setMode('light')"
+        >
+          <mat-icon>light_mode</mat-icon>
+          <span>Light</span>
+          @if (themeService.mode() === 'light') {
+            <mat-icon class="menu-check-icon" aria-hidden="true">check</mat-icon>
+          }
+        </button>
+        <button
+          mat-menu-item
+          [class.active-menu-item]="themeService.mode() === 'dark'"
+          (click)="themeService.setMode('dark')"
+        >
+          <mat-icon>dark_mode</mat-icon>
+          <span>Dark</span>
+          @if (themeService.mode() === 'dark') {
+            <mat-icon class="menu-check-icon" aria-hidden="true">check</mat-icon>
+          }
+        </button>
+        <button
+          mat-menu-item
+          [class.active-menu-item]="themeService.mode() === 'system'"
+          (click)="themeService.setMode('system')"
+        >
+          <mat-icon>brightness_auto</mat-icon>
+          <span>System</span>
+          @if (themeService.mode() === 'system') {
+            <mat-icon class="menu-check-icon" aria-hidden="true">check</mat-icon>
+          }
+        </button>
+        <mat-divider></mat-divider>
+        <button mat-menu-item (click)="themeService.openThemeSettingsDialog()">
+          <mat-icon>palette</mat-icon>
+          <span>Customize Theme...</span>
+        </button>
+      </mat-menu>
+
+      <!-- User Menu -->
+      <button
+        mat-icon-button
+        class="user-profile-btn"
+        [matMenuTriggerFor]="userMenu"
+        aria-label="User profile and account options"
+        [matTooltip]="authService.currentUser()?.username || 'Account'"
+      >
+        <mat-icon>account_circle</mat-icon>
+        <span class="user-name">{{ authService.currentUser()?.username || 'User' }}</span>
+      </button>
+      <mat-menu #userMenu="matMenu">
+        <div class="user-menu-header">
+          <div class="user-menu-avatar" aria-hidden="true">
+            {{ (authService.currentUser()?.username || 'U').charAt(0).toUpperCase() }}
+          </div>
+          <div class="user-menu-identity">
+            <span class="user-menu-name">{{ authService.currentUser()?.username }}</span>
+            <span class="user-menu-email">{{ authService.currentUser()?.email }}</span>
+          </div>
+        </div>
+        <mat-divider></mat-divider>
+        <button mat-menu-item (click)="accountService.openAccountSettingsDialog('tokens')">
+          <mat-icon>hub</mat-icon>
+          <span>MCP &amp; API Tokens</span>
+        </button>
+        <button mat-menu-item (click)="accountService.openAccountSettingsDialog()">
+          <mat-icon>manage_accounts</mat-icon>
+          <span>Account Settings</span>
+        </button>
+        @if (pwaService.canShowInstallOption()) {
+          <button
+            mat-menu-item
+            data-testid="pwa-install-menu-item"
+            (click)="pwaService.promptInstall()"
+          >
+            <mat-icon>install_mobile</mat-icon>
+            <span>Install {{ appName }}</span>
+          </button>
+        }
+        @if (pwaService.updateAvailable()) {
+          <button
+            mat-menu-item
+            data-testid="pwa-update-menu-item"
+            [disabled]="pwaService.isApplyingUpdate()"
+            (click)="pwaService.applyUpdate()"
+          >
+            <mat-icon>system_update_alt</mat-icon>
+            <span>{{ pwaService.isApplyingUpdate() ? 'Updating...' : 'Update App' }}</span>
+          </button>
+        }
+        <mat-divider></mat-divider>
+        <button mat-menu-item class="logout-menu-item" (click)="onLogout()">
+          <mat-icon>logout</mat-icon>
+          <span>Log Out</span>
+        </button>
+      </mat-menu>
+    </div>
+  </header>
+
+  <!-- Server Reconnection Banner -->
+  @if (authService.isBackendUnreachable()) {
+    <div class="connection-banner" role="status" aria-live="polite" data-testid="connection-banner">
+      <div class="connection-banner-content">
+        <mat-icon class="connection-banner-icon" aria-hidden="true">cloud_off</mat-icon>
+        <span class="connection-banner-text">
+          Waiting for server connection — you're still signed in and will reconnect automatically.
+        </span>
+      </div>
+      <button
+        type="button"
+        mat-stroked-button
+        class="connection-retry-btn"
+        [disabled]="authService.isRetryingConnection()"
+        (click)="authService.retryConnectionNow()"
+      >
+        {{ authService.isRetryingConnection() ? 'Retrying...' : 'Retry now' }}
+      </button>
+    </div>
+  }
+
+  <!-- Main View Area -->
+  <main
+    class="main-content"
+    id="main-content"
+    tabindex="-1"
+    [class.full-width]="isFullWidthRoute()"
+  >
+    @if (!isRemountingOutlet()) {
+      <router-outlet></router-outlet>
+    }
+  </main>
+</div>

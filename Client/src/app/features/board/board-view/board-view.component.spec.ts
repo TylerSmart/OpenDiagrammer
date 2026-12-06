@@ -9,16 +9,18 @@ import {
   BoardMode,
   BoardRole,
   BoardDetailDto,
-} from '../../core/models/board.models';
-import { AuthService } from '../../core/services/auth/auth.service';
-import { BoardService } from '../../core/services/board/board.service';
-import { ThemeService } from '../../core/services/theme/theme.service';
-import { FullscreenService } from '../../core/services/fullscreen/fullscreen.service';
-import { CrdtService } from '../../core/services/crdt/crdt.service';
-import { BoardRealtimeService } from '../../core/services/realtime/board-realtime.service';
-import { NetworkStatusService } from '../../core/services/network/network-status.service';
+} from '../../../core/models/board.models';
+import { AccountService } from '../../../core/services/account/account.service';
+import { AuthService } from '../../../core/services/auth/auth.service';
+import { BoardService } from '../../../core/services/board/board.service';
+import { CrdtService } from '../../../core/services/crdt/crdt.service';
+import { FullscreenService } from '../../../core/services/fullscreen/fullscreen.service';
+import { NetworkStatusService } from '../../../core/services/network/network-status.service';
+import { PwaService } from '../../../core/services/pwa/pwa.service';
+import { BoardRealtimeService } from '../../../core/services/realtime/board-realtime.service';
+import { ThemeService } from '../../../core/services/theme/theme.service';
+import { CanvasDiagramData } from '../canvas/canvas.models';
 import { BoardViewComponent } from './board-view.component';
-import { CanvasDiagramData } from './canvas/canvas.models';
 
 describe('BoardViewComponent', () => {
   let component: BoardViewComponent;
@@ -57,9 +59,20 @@ describe('BoardViewComponent', () => {
     updateCanvasData: ReturnType<typeof vi.fn>;
     updateBoard: ReturnType<typeof vi.fn>;
   };
+  let mockAccountService: {
+    openAccountSettingsDialog: ReturnType<typeof vi.fn>;
+  };
   let mockAuthService: {
     currentUser: ReturnType<typeof vi.fn>;
     token: ReturnType<typeof vi.fn>;
+    logout: ReturnType<typeof vi.fn>;
+  };
+  let mockPwaService: {
+    canShowInstallOption: ReturnType<typeof vi.fn>;
+    updateAvailable: ReturnType<typeof vi.fn>;
+    isApplyingUpdate: ReturnType<typeof vi.fn>;
+    promptInstall: ReturnType<typeof vi.fn>;
+    applyUpdate: ReturnType<typeof vi.fn>;
   };
   let mockRouter: {
     navigate: ReturnType<typeof vi.fn>;
@@ -77,6 +90,9 @@ describe('BoardViewComponent', () => {
       updateCanvasData: vi.fn().mockReturnValue(of({ ...mockBoardDetail })),
       updateBoard: vi.fn().mockReturnValue(of({ ...mockBoardDetail })),
     };
+    mockAccountService = {
+      openAccountSettingsDialog: vi.fn(),
+    };
     mockAuthService = {
       currentUser: vi.fn().mockReturnValue({
         id: 'u-1',
@@ -84,6 +100,14 @@ describe('BoardViewComponent', () => {
         username: 'architect',
       }),
       token: vi.fn().mockReturnValue('mock-jwt-token'),
+      logout: vi.fn(),
+    };
+    mockPwaService = {
+      canShowInstallOption: vi.fn().mockReturnValue(false),
+      updateAvailable: vi.fn().mockReturnValue(false),
+      isApplyingUpdate: vi.fn().mockReturnValue(false),
+      promptInstall: vi.fn(),
+      applyUpdate: vi.fn(),
     };
     mockRouter = {
       navigate: vi.fn(),
@@ -124,7 +148,9 @@ describe('BoardViewComponent', () => {
       imports: [BoardViewComponent],
       providers: [
         { provide: BoardService, useValue: mockBoardService },
+        { provide: AccountService, useValue: mockAccountService },
         { provide: AuthService, useValue: mockAuthService },
+        { provide: PwaService, useValue: mockPwaService },
         { provide: Router, useValue: mockRouter },
         { provide: MatDialog, useValue: mockDialog },
         { provide: MatSnackBar, useValue: mockSnackBar },
@@ -187,7 +213,6 @@ describe('BoardViewComponent', () => {
   });
 
   it('should initialize isBoardEmpty based on canvasDataJson', () => {
-    // When board has shapes
     mockBoardService.getBoardById.mockReturnValue(
       of({
         ...mockBoardDetail,
@@ -213,7 +238,6 @@ describe('BoardViewComponent', () => {
     component.loadBoard('test-board-id');
     expect(component['isBoardEmpty']()).toBe(false);
 
-    // When board has empty shapes
     mockBoardService.getBoardById.mockReturnValue(
       of({
         ...mockBoardDetail,
@@ -252,7 +276,6 @@ describe('BoardViewComponent', () => {
     expect(component['isBoardEmpty']()).toBe(false);
     expect(mockBoardService.updateCanvasData).not.toHaveBeenCalled();
 
-    // Advance by debounce time
     vi.advanceTimersByTime(500);
 
     expect(mockBoardService.updateCanvasData).toHaveBeenCalledWith('test-board-id', {
@@ -387,11 +410,9 @@ describe('BoardViewComponent', () => {
     const canvas = component['canvasComponent']();
     expect(canvas).toBeTruthy();
 
-    // Select rectangle tool
     canvas!.setActiveTool('rectangle');
     expect(canvas!.activeTool()).toBe('rectangle');
 
-    // Click canvas
     const canvasViewport = fixture.nativeElement.querySelector('.canvas-viewport-area');
     expect(canvasViewport).toBeTruthy();
 
@@ -447,10 +468,10 @@ describe('BoardViewComponent', () => {
     });
 
     it('should format timer string correctly based on timerSecondsRemaining', () => {
-      component['timerSecondsRemaining'].set(275); // 4 mins 35 secs
+      component['timerSecondsRemaining'].set(275);
       expect(component['timerFormatted']()).toBe('04:35');
 
-      component['timerSecondsRemaining'].set(59); // 0 mins 59 secs
+      component['timerSecondsRemaining'].set(59);
       expect(component['timerFormatted']()).toBe('00:59');
 
       component['timerSecondsRemaining'].set(null);
@@ -497,7 +518,6 @@ describe('BoardViewComponent', () => {
       const canvas = component['canvasComponent']();
       expect(canvas).toBeTruthy();
 
-      // Add a frame
       component.handleFrameAdd({
         id: 'presentation-16-9',
         name: 'Presentation (16:9)',
@@ -511,7 +531,6 @@ describe('BoardViewComponent', () => {
       expect(addedFrame.type).toBe('frame');
       expect(component['activeFrameId']()).toBe(addedFrame.id);
 
-      // Rename frame
       component.handleFrameRename({
         id: addedFrame.id,
         title: 'Renamed Frame Title',
@@ -519,11 +538,9 @@ describe('BoardViewComponent', () => {
       const renamedFrame = component['framesList']()[0];
       expect(renamedFrame.text).toBe('Renamed Frame Title');
 
-      // Select frame
       component.handleFrameSelect(renamedFrame);
       expect(component['activeFrameId']()).toBe(renamedFrame.id);
 
-      // Delete frame
       component.handleFrameDelete(renamedFrame.id);
       expect(component['framesList']().length).toBe(0);
       expect(component['activeFrameId']()).toBeNull();
@@ -557,6 +574,7 @@ describe('BoardViewComponent', () => {
         expect.anything(),
         expect.objectContaining({
           width: '560px',
+          maxWidth: '95vw',
           data: expect.objectContaining({
             boardName: 'Architecture Plan',
           }),

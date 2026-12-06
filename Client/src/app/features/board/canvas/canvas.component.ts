@@ -230,7 +230,7 @@ export class CanvasComponent {
     };
   });
 
-  // Contextual Selection Toolbar position
+  // Contextual Selection Toolbar position (world coordinates)
   readonly selectionToolbarPos = computed<{
     x: number;
     y: number;
@@ -252,6 +252,43 @@ export class CanvasComponent {
       x: box.minX + box.width / 2,
       y: box.minY,
       placement: 'top',
+    };
+  });
+
+  // Contextual Selection Toolbar screen coordinates (clamped inside canvas viewport)
+  readonly selectionToolbarScreenPos = computed<{
+    x: number;
+    y: number;
+    placement: 'top' | 'bottom';
+  } | null>(() => {
+    const pos = this.selectionToolbarPos();
+    if (!pos) {
+      return null;
+    }
+    const hostEl = this.elementRef.nativeElement as HTMLElement;
+    const viewportW =
+      hostEl.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 1024);
+    const viewportH =
+      hostEl.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 768);
+    const margin = 8;
+    const estimatedHalfW =
+      this.selectedShapeIds().size >= 2
+        ? Math.min(240, (viewportW - margin * 2) / 2)
+        : Math.min(220, (viewportW - margin * 2) / 2);
+    const rawX = pos.x * this.zoom() + this.panX();
+    const rawY = pos.y * this.zoom() + this.panY();
+    const clampedX = Math.max(
+      margin + estimatedHalfW,
+      Math.min(viewportW - margin - estimatedHalfW, rawX),
+    );
+    const clampedY =
+      pos.placement === 'top'
+        ? Math.max(96, Math.min(viewportH - 56, rawY))
+        : Math.max(56, Math.min(viewportH - 96, rawY));
+    return {
+      x: clampedX,
+      y: clampedY,
+      placement: pos.placement,
     };
   });
 
@@ -636,6 +673,37 @@ export class CanvasComponent {
       x: bestCand.x,
       y: bestCand.y,
       placement: bestCand.placement,
+    };
+  });
+
+  // Contextual Connection Toolbar screen coordinates (clamped inside canvas viewport)
+  readonly connectionToolbarScreenPos = computed<{
+    x: number;
+    y: number;
+    placement: 'top' | 'bottom';
+  } | null>(() => {
+    const pos = this.connectionToolbarPos();
+    if (!pos) {
+      return null;
+    }
+    const hostEl = this.elementRef.nativeElement as HTMLElement;
+    const viewportW =
+      hostEl.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 1024);
+    const viewportH =
+      hostEl.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 768);
+    const margin = 8;
+    const halfW = Math.min(170, (viewportW - margin * 2) / 2);
+    const rawX = pos.x * this.zoom() + this.panX();
+    const rawY = pos.y * this.zoom() + this.panY();
+    const clampedX = Math.max(margin + halfW, Math.min(viewportW - margin - halfW, rawX));
+    const clampedY =
+      pos.placement === 'top'
+        ? Math.max(96, Math.min(viewportH - 56, rawY))
+        : Math.max(56, Math.min(viewportH - 96, rawY));
+    return {
+      x: clampedX,
+      y: clampedY,
+      placement: pos.placement,
     };
   });
 
@@ -1866,7 +1934,7 @@ export class CanvasComponent {
   }
 
   handleToolPointerDown(event: PointerEvent, tool: ShapeType): void {
-    if (this.readOnly()) {
+    if (this.readOnly() || event.pointerType === 'touch') {
       return;
     }
     this.suppressNextToolClick = false;
@@ -1897,14 +1965,28 @@ export class CanvasComponent {
   handleToolPointerUp(event: PointerEvent): void {
     const tool = this.draggingTool();
     if (tool && this.hasToolDragStarted) {
-      this.suppressNextToolClick = true;
-      const worldPoint = this.screenToWorld({ x: event.clientX, y: event.clientY });
-      this.createShape(tool, worldPoint);
-      this.activeTool.set('select');
-      this.emitDiagramChange();
-      setTimeout(() => {
-        this.suppressNextToolClick = false;
-      }, 100);
+      const dockEl = (this.elementRef.nativeElement as HTMLElement).querySelector(
+        '.canvas-tools-dock',
+      );
+      const dockRect = dockEl?.getBoundingClientRect();
+      const isReleasedOverDock =
+        dockRect &&
+        dockRect.width > 0 &&
+        event.clientX >= dockRect.left &&
+        event.clientX <= dockRect.right &&
+        event.clientY >= dockRect.top &&
+        event.clientY <= dockRect.bottom;
+
+      if (!isReleasedOverDock) {
+        this.suppressNextToolClick = true;
+        const worldPoint = this.screenToWorld({ x: event.clientX, y: event.clientY });
+        this.createShape(tool, worldPoint);
+        this.activeTool.set('select');
+        this.emitDiagramChange();
+        setTimeout(() => {
+          this.suppressNextToolClick = false;
+        }, 100);
+      }
     }
     this.draggingTool.set(null);
     this.toolDragStartPos = null;

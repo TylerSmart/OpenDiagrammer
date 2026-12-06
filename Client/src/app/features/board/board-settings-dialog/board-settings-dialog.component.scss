@@ -320,6 +320,24 @@
   }
 }
 
+@media (max-width: 380px) {
+  .bg-options-grid {
+    gap: 0.3rem;
+  }
+
+  .bg-swatch {
+    height: 34px;
+  }
+
+  .bg-option-footer {
+    padding: 0.3rem 0.3rem;
+  }
+
+  .bg-option-label {
+    font-size: 0.68rem;
+  }
+}
+
 @media (max-width: 480px) {
   .transfer-row {
     flex-direction: column;

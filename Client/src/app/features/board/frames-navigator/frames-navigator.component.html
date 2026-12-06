@@ -25,7 +25,7 @@
       <button
         mat-flat-button
         color="primary"
-        class="add-frame-btn"
+        class="compact-btn add-frame-btn"
         [matMenuTriggerFor]="presetsMenu"
         aria-label="Add Frame"
       >
@@ -51,7 +51,7 @@
     @if (frames().length > 0) {
       <button
         mat-stroked-button
-        class="present-btn"
+        class="compact-btn present-btn"
         (click)="handlePresent()"
         matTooltip="Present fullscreen starting from current frame"
         aria-label="Present frames"
@@ -167,7 +167,7 @@
 
               <button
                 mat-icon-button
-                class="compact-icon-btn action-icon-btn delete-btn"
+                class="compact-icon-btn action-icon-btn delete-btn btn-destructive-icon"
                 (click)="handleDelete($event, frame.id)"
                 matTooltip="Delete frame"
                 aria-label="Delete frame"

@@ -13,7 +13,6 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { Router } from '@angular/router';
-import { APP_BRAND_ICON, APP_BRAND_MARK_SRC, APP_NAME } from '../../app.branding';
 import {
   BoardBackgroundType,
   BoardMode,
@@ -24,35 +23,20 @@ import {
   canManageBoardSettings,
   canManageMembers,
   getRoleName,
-} from '../../core/models/board.models';
-import { AccountService } from '../../core/services/account/account.service';
-import { AuthService } from '../../core/services/auth/auth.service';
-import { BoardService } from '../../core/services/board/board.service';
-import { PwaService } from '../../core/services/pwa/pwa.service';
-import { ThemeMode, ThemeService } from '../../core/services/theme/theme.service';
+} from '../../../core/models/board.models';
+import { AuthService } from '../../../core/services/auth/auth.service';
+import { BoardService } from '../../../core/services/board/board.service';
+import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
 import {
   BoardMembersDialogComponent,
   BoardMembersDialogData,
-} from '../board/board-members-dialog/board-members-dialog.component';
+} from '../../board/board-members-dialog/board-members-dialog.component';
 import {
   BoardSettingsDialogComponent,
   BoardSettingsDialogData,
   BoardSettingsDialogResult,
-} from '../board/board-settings-dialog/board-settings-dialog.component';
-import { ConfirmDialogComponent } from './confirm-delete-dialog/confirm-delete-dialog.component';
-import { CreateBoardDialogComponent } from './create-board-dialog/create-board-dialog.component';
-
-const THEME_ICONS: Record<ThemeMode, string> = {
-  light: 'light_mode',
-  dark: 'dark_mode',
-  system: 'brightness_auto',
-};
-
-const THEME_LABELS: Record<ThemeMode, string> = {
-  light: 'Light',
-  dark: 'Dark',
-  system: 'System',
-};
+} from '../../board/board-settings-dialog/board-settings-dialog.component';
+import { CreateBoardDialogComponent } from '../create-board-dialog/create-board-dialog.component';
 
 export type DashboardSortOption = 'modified' | 'name' | 'created';
 
@@ -81,13 +65,7 @@ export interface RoleFilterOption {
   templateUrl: './dashboard.component.html',
 })
 export class DashboardComponent implements OnInit {
-  protected readonly appName = APP_NAME;
-  protected readonly brandIcon = APP_BRAND_ICON;
-  protected readonly brandMarkSrc = APP_BRAND_MARK_SRC;
-  protected readonly accountService = inject(AccountService);
-  protected readonly authService = inject(AuthService);
-  protected readonly pwaService = inject(PwaService);
-  protected readonly themeService = inject(ThemeService);
+  private readonly authService = inject(AuthService);
   private readonly boardService = inject(BoardService);
   private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);
@@ -161,9 +139,6 @@ export class DashboardComponent implements OnInit {
     });
   });
 
-  protected readonly themeIcon = computed(() => THEME_ICONS[this.themeService.mode()]);
-  protected readonly themeLabel = computed(() => THEME_LABELS[this.themeService.mode()]);
-
   ngOnInit(): void {
     this.loadBoards();
   }
@@ -227,6 +202,7 @@ export class DashboardComponent implements OnInit {
   openCreateBoardDialog(): void {
     const dialogRef = this.dialog.open(CreateBoardDialogComponent, {
       width: '480px',
+      maxWidth: '95vw',
     });
 
     dialogRef.afterClosed().subscribe((result: CreateBoardRequest | undefined) => {
@@ -260,6 +236,7 @@ export class DashboardComponent implements OnInit {
       BoardSettingsDialogResult
     >(BoardSettingsDialogComponent, {
       width: '520px',
+      maxWidth: '95vw',
       data: {
         board,
         isOwner,
@@ -288,6 +265,7 @@ export class DashboardComponent implements OnInit {
       boolean
     >(BoardMembersDialogComponent, {
       width: '560px',
+      maxWidth: '95vw',
       data: {
         boardId: board.id,
         currentUserRole: board.userRole,
@@ -304,6 +282,8 @@ export class DashboardComponent implements OnInit {
 
   deleteBoard(board: BoardSummaryDto): void {
     const confirmRef = this.dialog.open(ConfirmDialogComponent, {
+      width: '420px',
+      maxWidth: '95vw',
       data: {
         title: 'Delete Board',
         message: `Are you sure you want to delete "${board.name}"? This action cannot be undone.`,
@@ -335,9 +315,5 @@ export class DashboardComponent implements OnInit {
 
   navigateToBoard(id: string): void {
     this.router.navigate(['/board', id]);
-  }
-
-  onLogout(): void {
-    this.authService.logout();
   }
 }

@@ -22,7 +22,7 @@ import {
   getRoleName,
 } from '../../../core/models/board.models';
 import { BoardService } from '../../../core/services/board/board.service';
-import { ConfirmDialogComponent } from '../../dashboard/confirm-delete-dialog/confirm-delete-dialog.component';
+import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
 
 export interface BoardMembersDialogData {
   boardId: string;
@@ -182,6 +182,8 @@ export class BoardMembersDialogComponent implements OnInit {
 
   onRemoveMember(member: BoardMemberDto): void {
     const confirmRef = this.dialog.open(ConfirmDialogComponent, {
+      width: '420px',
+      maxWidth: '95vw',
       data: {
         title: 'Remove Member',
         message: `Remove "${member.username}" from this board?`,

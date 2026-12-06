@@ -1,10 +1,8 @@
 <div class="confirm-dialog-container">
   <div class="dialog-header">
     <div class="header-title-group">
-      <div class="header-icon-badge" [class.is-destructive]="data.isDestructive">
-        <mat-icon aria-hidden="true">{{
-          data.isDestructive ? 'warning' : 'help_outline'
-        }}</mat-icon>
+      <div class="header-icon-badge" [class.is-destructive]="data.isDestructive" aria-hidden="true">
+        <mat-icon>{{ data.isDestructive ? 'warning' : 'help_outline' }}</mat-icon>
       </div>
       <div class="header-titles">
         <h2 mat-dialog-title class="dialog-title">{{ data.title }}</h2>

@@ -21,6 +21,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Subject, of } from 'rxjs';
 import { catchError, debounceTime, switchMap, tap } from 'rxjs/operators';
+import { APP_NAME } from '../../../app.branding';
 import {
   BoardBackgroundType,
   BoardDetailDto,
@@ -32,38 +33,40 @@ import {
   canChangeBoardMode,
   canManageBoardSettings,
   getRoleName,
-} from '../../core/models/board.models';
-import { AuthService } from '../../core/services/auth/auth.service';
-import { BoardService } from '../../core/services/board/board.service';
-import { ThemeMode, ThemeService } from '../../core/services/theme/theme.service';
-import { FullscreenService } from '../../core/services/fullscreen/fullscreen.service';
-import { CrdtService, base64ToUint8Array } from '../../core/services/crdt/crdt.service';
-import { BoardRealtimeService } from '../../core/services/realtime/board-realtime.service';
-import { NetworkStatusService } from '../../core/services/network/network-status.service';
-import { CanvasComponent } from './canvas/canvas.component';
-import { CanvasDiagramData, CanvasPoint } from './canvas/canvas.models';
+} from '../../../core/models/board.models';
+import { AccountService } from '../../../core/services/account/account.service';
+import { AuthService } from '../../../core/services/auth/auth.service';
+import { BoardService } from '../../../core/services/board/board.service';
+import { CrdtService, base64ToUint8Array } from '../../../core/services/crdt/crdt.service';
+import { FullscreenService } from '../../../core/services/fullscreen/fullscreen.service';
+import { NetworkStatusService } from '../../../core/services/network/network-status.service';
+import { PwaService } from '../../../core/services/pwa/pwa.service';
+import { BoardRealtimeService } from '../../../core/services/realtime/board-realtime.service';
+import { ThemeMode, ThemeService } from '../../../core/services/theme/theme.service';
 import {
   BoardMembersDialogComponent,
   BoardMembersDialogData,
-} from './board-members-dialog/board-members-dialog.component';
+} from '../board-members-dialog/board-members-dialog.component';
 import {
   BoardSettingsDialogComponent,
   BoardSettingsDialogData,
   BoardSettingsDialogResult,
-} from './board-settings-dialog/board-settings-dialog.component';
-import {
-  ThinkModeDialogComponent,
-  ThinkModeDialogData,
-  ThinkModeDialogResult,
-} from './think-mode-dialog/think-mode-dialog.component';
+} from '../board-settings-dialog/board-settings-dialog.component';
+import { CanvasComponent } from '../canvas/canvas.component';
+import { CanvasDiagramData, CanvasPoint } from '../canvas/canvas.models';
+import { CanvasShape, FramePreset } from '../canvas/shape.models';
+import { ExportDialogComponent, ExportDialogData } from '../export-dialog/export-dialog.component';
+import { FramesNavigatorComponent } from '../frames-navigator/frames-navigator.component';
 import {
   RevisionHistoryDialogComponent,
   RevisionHistoryDialogData,
   RevisionHistoryDialogResult,
-} from './revision-history-dialog/revision-history-dialog.component';
-import { ExportDialogComponent, ExportDialogData } from './export-dialog/export-dialog.component';
-import { FramesNavigatorComponent } from './frames-navigator/frames-navigator.component';
-import { CanvasShape, FramePreset } from './canvas/shape.models';
+} from '../revision-history-dialog/revision-history-dialog.component';
+import {
+  ThinkModeDialogComponent,
+  ThinkModeDialogData,
+  ThinkModeDialogResult,
+} from '../think-mode-dialog/think-mode-dialog.component';
 
 const THEME_ICONS: Record<ThemeMode, string> = {
   light: 'light_mode',
@@ -97,10 +100,13 @@ const THEME_LABELS: Record<ThemeMode, string> = {
   },
 })
 export class BoardViewComponent implements OnInit {
+  protected readonly appName = APP_NAME;
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly boardService = inject(BoardService);
+  protected readonly accountService = inject(AccountService);
   protected readonly authService = inject(AuthService);
+  protected readonly pwaService = inject(PwaService);
   protected readonly themeService = inject(ThemeService);
   protected readonly fullscreenService = inject(FullscreenService);
   protected readonly crdtService = inject(CrdtService);
@@ -395,6 +401,10 @@ export class BoardViewComponent implements OnInit {
     this.router.navigate(['/dashboard']);
   }
 
+  onLogout(): void {
+    this.authService.logout();
+  }
+
   openSettingsDialog(): void {
     const current = this.board();
     if (!current) {
@@ -410,6 +420,7 @@ export class BoardViewComponent implements OnInit {
       BoardSettingsDialogResult
     >(BoardSettingsDialogComponent, {
       width: '520px',
+      maxWidth: '95vw',
       data: {
         board: current,
         isOwner,
@@ -450,7 +461,8 @@ export class BoardViewComponent implements OnInit {
       RevisionHistoryDialogResult
     >(RevisionHistoryDialogComponent, {
       width: '640px',
-      maxHeight: '90vh',
+      maxWidth: '95vw',
+      maxHeight: '90dvh',
       data: {
         boardId: current.id,
         userRole: current.userRole,
@@ -489,7 +501,8 @@ export class BoardViewComponent implements OnInit {
 
     this.dialog.open<ExportDialogComponent, ExportDialogData, boolean>(ExportDialogComponent, {
       width: '560px',
-      maxHeight: '90vh',
+      maxWidth: '95vw',
+      maxHeight: '90dvh',
       data: {
         boardName: current.name,
         shapes,
@@ -513,6 +526,7 @@ export class BoardViewComponent implements OnInit {
       boolean
     >(BoardMembersDialogComponent, {
       width: '560px',
+      maxWidth: '95vw',
       data: {
         boardId: current.id,
         currentUserRole: current.userRole,
@@ -566,6 +580,7 @@ export class BoardViewComponent implements OnInit {
       ThinkModeDialogResult
     >(ThinkModeDialogComponent, {
       width: '540px',
+      maxWidth: '95vw',
       data: {
         boardId: current.id,
         isCurrentlyActive: current.mode === BoardMode.ThinkMode,

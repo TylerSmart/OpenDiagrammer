@@ -723,17 +723,24 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  color: var(--mat-sys-on-surface-variant);
 
   mat-icon {
     font-size: 1.125rem;
     width: 1.125rem;
     height: 1.125rem;
   }
+
+  &.active {
+    background-color: var(--mat-sys-secondary-container);
+    color: var(--mat-sys-on-secondary-container);
+  }
 }
 
 .zoom-level-btn {
   min-width: 56px;
   height: 32px;
+  min-height: 32px !important;
   padding: 0 0.5rem;
   font-size: 0.8125rem;
   font-weight: 500;
@@ -745,6 +752,7 @@
   height: 20px;
   background-color: var(--mat-sys-outline-variant);
   margin: 0 0.25rem;
+  flex-shrink: 0;
 }
 
 .live-cursors-layer {
@@ -891,8 +899,24 @@
   .canvas-controls-dock {
     left: 50%;
     transform: translateX(-50%);
-    bottom: 0.75rem;
+    bottom: max(0.75rem, env(safe-area-inset-bottom));
     max-width: calc(100% - 1rem);
     padding: 0.2rem 0.35rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .canvas-tools-dock {
+    max-width: calc(100vw - 12px);
+    gap: 2px;
+    padding: 0.25rem 0.35rem;
+
+    .tool-btn {
+      --compact-btn-size: 32px;
+    }
+
+    .dock-divider {
+      margin: 0 1px;
+    }
   }
 }
