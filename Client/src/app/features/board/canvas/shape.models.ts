@@ -330,7 +330,7 @@ export interface MarqueeBox {
   currentY: number;
 }
 
-export type ActiveTool = 'select' | 'connection' | ShapeType;
+export type ActiveTool = 'select' | 'pan' | 'connection' | ShapeType;
 
 export interface CanvasColorPreset {
   id: string;

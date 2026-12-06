@@ -252,6 +252,31 @@
     top: calc(50% - 6px);
     left: -15px;
   }
+
+  @media (pointer: coarse) {
+    width: 18px;
+    height: 18px;
+
+    &.anchor-top {
+      top: -18px;
+      left: calc(50% - 9px);
+    }
+
+    &.anchor-right {
+      top: calc(50% - 9px);
+      right: -18px;
+    }
+
+    &.anchor-bottom {
+      bottom: -18px;
+      left: calc(50% - 9px);
+    }
+
+    &.anchor-left {
+      top: calc(50% - 9px);
+      left: -18px;
+    }
+  }
 }
 
 .sticky-author-badge {

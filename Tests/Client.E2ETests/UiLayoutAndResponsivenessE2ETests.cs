@@ -192,6 +192,198 @@ public sealed class UiLayoutAndResponsivenessE2ETests : E2ETestBase
         );
     }
 
+    [TestMethod]
+    [Timeout(DefaultTestTimeoutMs, CooperativeCancellation = true)]
+    public async Task MobileBoardTouchGesturesAndPanTool_SingleFingerPanPinchZoomAndHandTool_WorkSmoothlyAt360px()
+    {
+        await RegisterAndLoginAsync();
+
+        await Page.SetViewportSizeAsync(360, 800);
+        await Page.WaitForTimeoutAsync(150);
+
+        await Page.Locator("button", new() { HasText = "New Board" }).ClickAsync();
+        var createDialog = Page.Locator("app-create-board-dialog");
+        await Expect(createDialog).ToBeVisibleAsync();
+
+        var boardName = $"Touch Pan {Guid.NewGuid():N}"[..18];
+        await createDialog.Locator("input[formcontrolname='name']").FillAsync(boardName);
+        await createDialog.Locator("button", new() { HasText = "Create Board" }).ClickAsync();
+        await Expect(Page).ToHaveURLAsync(new Regex(".*/board/.*"), new() { Timeout = 10000 });
+
+        var panToolBtn = Page.Locator(".canvas-tools-dock button[aria-label='Pan Tool']");
+        await Expect(panToolBtn).ToBeVisibleAsync();
+        await AssertButtonCircularAndCenteredAsync(panToolBtn, 360, "pan tool button");
+        await AssertVisibleIconButtonsCircularAsync(
+            Page.Locator(".canvas-tools-dock .tool-btn"),
+            360,
+            "mobile canvas tools dock with pan tool"
+        );
+        await AssertNoHorizontalOverflowAsync("mobile board with pan tool at 360x800");
+
+        // Stamp a rectangle at viewport center via Add Rectangle double-click
+        var addRectBtn = Page.Locator(".canvas-tools-dock button[aria-label='Add Rectangle']");
+        await addRectBtn.ClickAsync();
+        await addRectBtn.ClickAsync();
+
+        var shapeLocator = Page.Locator("app-canvas-shape .shape-container").First;
+        await Expect(shapeLocator).ToBeVisibleAsync();
+
+        // 1. Single-finger touch swipe on empty canvas in Select mode should pan the board (no marquee)
+        var initialTransform = await GetCanvasTransformAsync();
+        await Page.EvaluateAsync(
+            @"() => {
+                const canvas = document.querySelector('app-canvas');
+                const viewport = document.querySelector('.canvas-viewport-area');
+                if (!canvas || !viewport) throw new Error('Missing canvas');
+                const rect = canvas.getBoundingClientRect();
+                const startX = rect.left + 40;
+                const startY = rect.top + 180;
+                viewport.dispatchEvent(new PointerEvent('pointerdown', {
+                    bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch', button: 0,
+                    clientX: startX, clientY: startY
+                }));
+                viewport.dispatchEvent(new PointerEvent('pointermove', {
+                    bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch',
+                    clientX: startX + 75, clientY: startY + 55
+                }));
+                viewport.dispatchEvent(new PointerEvent('pointerup', {
+                    bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch', button: 0,
+                    clientX: startX + 75, clientY: startY + 55
+                }));
+            }"
+        );
+
+        var afterSinglePan = await GetCanvasTransformAsync();
+        Assert.AreEqual(
+            initialTransform.PanX + 75,
+            afterSinglePan.PanX,
+            2.0,
+            "1-finger touch swipe should pan X."
+        );
+        Assert.AreEqual(
+            initialTransform.PanY + 55,
+            afterSinglePan.PanY,
+            2.0,
+            "1-finger touch swipe should pan Y."
+        );
+        await Expect(Page.Locator(".marquee-rectangle")).Not.ToBeVisibleAsync();
+
+        // 2. Two-finger pinch-zoom + pan starting with one finger on the rectangle shape
+        var shapeBox = await shapeLocator.BoundingBoxAsync();
+        Assert.IsNotNull(shapeBox);
+        var shapeStyleBefore = await shapeLocator.GetAttributeAsync("style");
+
+        await Page.EvaluateAsync(
+            @"() => {
+                const shape = document.querySelector('app-canvas-shape .shape-container');
+                const viewport = document.querySelector('.canvas-viewport-area');
+                if (!shape || !viewport) throw new Error('Missing shape or viewport');
+                const rect = shape.getBoundingClientRect();
+                const sx = rect.left + rect.width / 2;
+                const sy = rect.top + rect.height / 2;
+                const p1x = sx;
+                const p1y = sy;
+                const p2x = sx + 60;
+                const p2y = sy;
+
+                shape.dispatchEvent(new PointerEvent('pointerdown', {
+                    bubbles: true, cancelable: true, pointerId: 10, pointerType: 'touch', button: 0,
+                    clientX: p1x, clientY: p1y
+                }));
+                viewport.dispatchEvent(new PointerEvent('pointerdown', {
+                    bubbles: true, cancelable: true, pointerId: 11, pointerType: 'touch', button: 0,
+                    clientX: p2x, clientY: p2y
+                }));
+                // Spread fingers 2x (60 -> 120) and shift midpoint by (+20, +30)
+                viewport.dispatchEvent(new PointerEvent('pointermove', {
+                    bubbles: true, cancelable: true, pointerId: 10, pointerType: 'touch',
+                    clientX: p1x - 10, clientY: p1y + 30
+                }));
+                viewport.dispatchEvent(new PointerEvent('pointermove', {
+                    bubbles: true, cancelable: true, pointerId: 11, pointerType: 'touch',
+                    clientX: p2x + 50, clientY: p2y + 30
+                }));
+                viewport.dispatchEvent(new PointerEvent('pointerup', {
+                    bubbles: true, cancelable: true, pointerId: 10, pointerType: 'touch', button: 0,
+                    clientX: p1x - 10, clientY: p1y + 30
+                }));
+                viewport.dispatchEvent(new PointerEvent('pointerup', {
+                    bubbles: true, cancelable: true, pointerId: 11, pointerType: 'touch', button: 0,
+                    clientX: p2x + 50, clientY: p2y + 30
+                }));
+            }"
+        );
+
+        var afterPinch = await GetCanvasTransformAsync();
+        Assert.IsGreaterThan(
+            afterSinglePan.Zoom + 0.4,
+            afterPinch.Zoom,
+            "2-finger pinch should zoom in."
+        );
+        var shapeStyleAfterPinch = await shapeLocator.GetAttributeAsync("style");
+        Assert.AreEqual(
+            shapeStyleBefore,
+            shapeStyleAfterPinch,
+            "2-finger gesture should not move the underlying shape."
+        );
+
+        // 3. Activate Pan Tool and drag directly across the shape -> pans canvas without moving shape
+        await panToolBtn.ClickAsync();
+        await Expect(Page.Locator(".canvas-viewport-area.is-pan-tool")).ToBeVisibleAsync();
+
+        var shapeBoxForHand = await shapeLocator.BoundingBoxAsync();
+        Assert.IsNotNull(shapeBoxForHand);
+        var beforeHandPan = await GetCanvasTransformAsync();
+
+        await Page.Mouse.MoveAsync(
+            shapeBoxForHand.X + shapeBoxForHand.Width / 2,
+            shapeBoxForHand.Y + shapeBoxForHand.Height / 2
+        );
+        await Page.Mouse.DownAsync();
+        await Page.Mouse.MoveAsync(
+            shapeBoxForHand.X + shapeBoxForHand.Width / 2 - 40,
+            shapeBoxForHand.Y + shapeBoxForHand.Height / 2 - 30,
+            new() { Steps = 4 }
+        );
+        await Page.Mouse.UpAsync();
+
+        var afterHandPan = await GetCanvasTransformAsync();
+        Assert.AreEqual(
+            beforeHandPan.PanX - 40,
+            afterHandPan.PanX,
+            2.0,
+            "Pan tool drag should pan X even over shapes."
+        );
+        Assert.AreEqual(
+            beforeHandPan.PanY - 30,
+            afterHandPan.PanY,
+            2.0,
+            "Pan tool drag should pan Y even over shapes."
+        );
+        var shapeStyleAfterHand = await shapeLocator.GetAttributeAsync("style");
+        Assert.AreEqual(
+            shapeStyleBefore,
+            shapeStyleAfterHand,
+            "Pan tool drag should not move the shape."
+        );
+    }
+
+    private async Task<(double Zoom, double PanX, double PanY)> GetCanvasTransformAsync()
+    {
+        var values = await Page.EvaluateAsync<double[]>(
+            @"() => {
+                const layer = document.querySelector('.canvas-content-layer');
+                if (!layer) throw new Error('Missing canvas-content-layer');
+                const transform = getComputedStyle(layer).transform;
+                const match = transform.match(/matrix\(([^)]+)\)/);
+                if (!match) return [1, 0, 0];
+                const parts = match[1].split(',').map(v => parseFloat(v.trim()));
+                return [parts[0], parts[4], parts[5]];
+            }"
+        );
+        return (values[0], values[1], values[2]);
+    }
+
     private async Task AssertNoHorizontalOverflowAsync(string context)
     {
         var hasOverflow = await Page.EvaluateAsync<bool>(

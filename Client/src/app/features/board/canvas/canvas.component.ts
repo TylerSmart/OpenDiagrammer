@@ -1426,6 +1426,12 @@ export class CanvasComponent {
   private activePointers = new Map<number, CanvasPoint>();
   private initialPinchDistance: number | null = null;
   private initialPinchZoom = 1.0;
+  private pinchStartWorldPoint: CanvasPoint | null = null;
+  private isTwoFingerGesture = false;
+  private touchPanStartScreenPos: CanvasPoint | null = null;
+  private lastTouchWasDrag = false;
+  private shapeMoveStartScreenPos: CanvasPoint | null = null;
+  private hasCrossedShapeMoveThreshold = false;
 
   // View child references
   private readonly elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -1877,6 +1883,7 @@ export class CanvasComponent {
     const tool = this.activeTool();
     const mainDockTools: ActiveTool[] = [
       'select',
+      'pan',
       'connection',
       'rectangle',
       'rounded-rectangle',
@@ -1906,7 +1913,7 @@ export class CanvasComponent {
       this.suppressNextToolClick = false;
       return;
     }
-    if (this.readOnly() && tool !== 'select') {
+    if (this.readOnly() && tool !== 'select' && tool !== 'pan') {
       if (!this.thinkMode() || !this.canViewerParticipate() || tool !== 'sticky-note') {
         return;
       }
@@ -1916,7 +1923,12 @@ export class CanvasComponent {
       this.connectionStartScreenPos = null;
     }
     // If user clicks an already-active shape creation tool, directly insert one into center of viewport
-    if (tool !== 'select' && tool !== 'connection' && this.activeTool() === tool) {
+    if (
+      tool !== 'select' &&
+      tool !== 'pan' &&
+      tool !== 'connection' &&
+      this.activeTool() === tool
+    ) {
       this.createShapeAtCenter(tool as ShapeType);
       return;
     }
@@ -3042,11 +3054,180 @@ export class CanvasComponent {
     return newConn;
   }
 
+  private isPanModeActive(): boolean {
+    return this.activeTool() === 'pan' || this.isSpacePressed;
+  }
+
+  private isUiControlTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof Element)) {
+      return false;
+    }
+    return Boolean(
+      target.closest('.canvas-tools-dock') ||
+      target.closest('.canvas-controls-dock') ||
+      target.closest('.selection-tools-dock') ||
+      target.closest('.selection-toolbar-dock') ||
+      target.closest('.connection-tools-dock') ||
+      target.closest('.connection-toolbar-dock') ||
+      target.closest('.connection-text-editor') ||
+      target.closest('.shape-text-inline-editor-wrapper') ||
+      target.closest('.welcome-card') ||
+      target.closest('.frames-navigator-sidebar') ||
+      target.closest('.sticky-pad-pull-button') ||
+      target.closest('button') ||
+      target.closest('[role="toolbar"]') ||
+      target.closest('[role="menu"]') ||
+      target.closest('[role="dialog"]') ||
+      target.closest('.cdk-overlay-container'),
+    );
+  }
+
+  private isNearFrameBorder(event: PointerEvent, frame: CanvasShape): boolean {
+    const worldPt = this.screenToWorld({ x: event.clientX, y: event.clientY });
+    const threshold = Math.max(14 / this.zoom(), 8);
+    const nearLeft = Math.abs(worldPt.x - frame.x) <= threshold;
+    const nearRight = Math.abs(worldPt.x - (frame.x + frame.width)) <= threshold;
+    const nearTop = Math.abs(worldPt.y - frame.y) <= threshold;
+    const nearBottom = Math.abs(worldPt.y - (frame.y + frame.height)) <= threshold;
+    return nearLeft || nearRight || nearTop || nearBottom;
+  }
+
+  private cancelActiveSinglePointerInteractions(): void {
+    if (this.isMovingShapes) {
+      if (!this.hasClonedForAltDrag && this.shapeInitialPositions.size > 0) {
+        this.shapes.update((list) =>
+          list.map((shape) => {
+            const initial = this.shapeInitialPositions.get(shape.id);
+            return initial ? { ...shape, x: initial.x, y: initial.y } : shape;
+          }),
+        );
+      }
+      if (this.connectionInitialWaypoints.size > 0) {
+        this.connections.update((list) =>
+          list.map((conn) => {
+            const initialWps = this.connectionInitialWaypoints.get(conn.id);
+            return initialWps
+              ? { ...conn, waypoints: initialWps.map((p) => ({ x: p.x, y: p.y })) }
+              : conn;
+          }),
+        );
+      }
+      this.isMovingShapes = false;
+      this.hasCrossedShapeMoveThreshold = false;
+      this.shapeMoveStartScreenPos = null;
+      this.hasPointerCaptureForMove = false;
+      this.moveStartPoint = null;
+      this.initialMovingBounds = null;
+      this.alignmentGuides.set([]);
+      this.shapeInitialPositions.clear();
+      this.connectionInitialWaypoints.clear();
+      this.isAltDragPending = false;
+      this.hasClonedForAltDrag = false;
+    }
+
+    if (this.isResizing) {
+      if (this.resizeInitialShape) {
+        const initial = this.resizeInitialShape;
+        this.shapes.update((list) => list.map((s) => (s.id === initial.id ? { ...initial } : s)));
+      }
+      this.isResizing = false;
+      this.activeResizeHandle = null;
+      this.resizeStartPoint = null;
+      this.resizeInitialShape = null;
+      this.alignmentGuides.set([]);
+    }
+
+    if (this.marqueeStart) {
+      this.marqueeStart = null;
+      this.marqueeBox.set(null);
+      this.hasPointerCaptureForMarquee = false;
+    }
+
+    if (this.inProgressConnection()) {
+      this.inProgressConnection.set(null);
+      this.connectionStartScreenPos = null;
+    }
+
+    if (this.isDraggingSegment) {
+      this.isDraggingSegment = false;
+      this.activeSegmentConnId = null;
+      this.activeSegmentIndex = null;
+      this.activeSegmentOrientation = null;
+      this.segmentDragInitialPoints = [];
+    }
+
+    if (this.isDraggingWaypoint) {
+      this.isDraggingWaypoint = false;
+      this.activeWaypointConnId = null;
+      this.activeWaypointIndex = null;
+      this.isNewWaypoint = false;
+    }
+
+    if (this.draggingEndpoint()) {
+      if (this.initialReconnectingConn) {
+        this.updateConnection(this.initialReconnectingConn.id, {
+          sourceShapeId: this.initialReconnectingConn.sourceShapeId,
+          sourceAnchor: this.initialReconnectingConn.sourceAnchor,
+          targetShapeId: this.initialReconnectingConn.targetShapeId,
+          targetAnchor: this.initialReconnectingConn.targetAnchor,
+          targetPoint: this.initialReconnectingConn.targetPoint,
+          waypoints: this.initialReconnectingConn.waypoints,
+        });
+      }
+      this.draggingEndpoint.set(null);
+      this.reconnectingPreview.set(null);
+      this.initialReconnectingConn = null;
+    }
+  }
+
+  private anchorTwoFingerPinchState(): void {
+    if (this.activePointers.size < 2) {
+      return;
+    }
+    const [p1, p2] = Array.from(this.activePointers.values());
+    const rect = this.elementRef.nativeElement.getBoundingClientRect();
+    const midX = (p1.x + p2.x) / 2 - rect.left;
+    const midY = (p1.y + p2.y) / 2 - rect.top;
+    const currentZoom = this.zoom();
+    this.initialPinchDistance = Math.max(1, Math.hypot(p2.x - p1.x, p2.y - p1.y));
+    this.initialPinchZoom = currentZoom;
+    this.pinchStartWorldPoint = {
+      x: (midX - this.panX()) / currentZoom,
+      y: (midY - this.panY()) / currentZoom,
+    };
+  }
+
+  private registerCanvasPointerDown(event: PointerEvent): boolean {
+    this.activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (this.activePointers.size >= 2) {
+      this.cancelActiveSinglePointerInteractions();
+      this.anchorTwoFingerPinchState();
+      this.isTwoFingerGesture = true;
+      this.hasDraggedDuringPan = true;
+      this.lastCanvasPointerDownTime = 0;
+      this.lastShapePointerDownTime = 0;
+      this.isPanning.set(true);
+      try {
+        (this.elementRef.nativeElement as HTMLElement)?.setPointerCapture(event.pointerId);
+      } catch {
+        // Ignored
+      }
+      return true;
+    }
+    return false;
+  }
+
   handleConnectionPointerDown(event: PointerEvent, connId: string): void {
-    if (event.button !== 0 || this.isSpacePressed) {
+    if (this.isPanModeActive()) {
+      return;
+    }
+    if (event.button !== 0) {
       return;
     }
     event.stopPropagation();
+    if (this.registerCanvasPointerDown(event)) {
+      return;
+    }
     const isMultiSelect = event.shiftKey || event.ctrlKey || event.metaKey;
     this.selectConnection(connId, isMultiSelect);
   }
@@ -3056,10 +3237,16 @@ export class CanvasComponent {
     connId: string,
     endpoint: 'source' | 'target',
   ): void {
+    if (this.isPanModeActive()) {
+      return;
+    }
     if (event.button !== 0) {
       return;
     }
     event.stopPropagation();
+    if (this.registerCanvasPointerDown(event)) {
+      return;
+    }
 
     const conn = this.connections().find((c) => c.id === connId);
     if (!conn) {
@@ -3105,10 +3292,16 @@ export class CanvasComponent {
   } | null = null;
 
   handleWaypointPointerDown(event: PointerEvent, connId: string, waypointIndex: number): void {
+    if (this.isPanModeActive()) {
+      return;
+    }
     if (event.button !== 0) {
       return;
     }
     event.stopPropagation();
+    if (this.registerCanvasPointerDown(event)) {
+      return;
+    }
 
     const now = Date.now();
     const handleKey = `waypoint_${connId}_${waypointIndex}`;
@@ -3149,10 +3342,16 @@ export class CanvasComponent {
   }
 
   handleMidpointPointerDown(event: PointerEvent, connId: string, segmentIndex: number): void {
+    if (this.isPanModeActive()) {
+      return;
+    }
     if (event.button !== 0) {
       return;
     }
     event.stopPropagation();
+    if (this.registerCanvasPointerDown(event)) {
+      return;
+    }
     const conn = this.connections().find((c) => c.id === connId);
     if (!conn) {
       return;
@@ -3177,10 +3376,16 @@ export class CanvasComponent {
   }
 
   handleSegmentPointerDown(event: PointerEvent, connId: string, segment: ConnectionSegment): void {
+    if (this.isPanModeActive()) {
+      return;
+    }
     if (event.button !== 0) {
       return;
     }
     event.stopPropagation();
+    if (this.registerCanvasPointerDown(event)) {
+      return;
+    }
     const rendered = this.renderedConnections().find((c) => c.id === connId);
     if (!rendered) {
       return;
@@ -3245,11 +3450,17 @@ export class CanvasComponent {
     shape: CanvasShape;
     anchor: AnchorPosition;
   }): void {
-    if (payload.event.button !== 0 || this.isSpacePressed) {
+    if (this.isPanModeActive()) {
+      return;
+    }
+    if (payload.event.button !== 0) {
       return;
     }
 
     payload.event.stopPropagation();
+    if (this.registerCanvasPointerDown(payload.event)) {
+      return;
+    }
 
     const inProg = this.inProgressConnection();
 
@@ -3336,11 +3547,42 @@ export class CanvasComponent {
 
   // Pointer event handlers on shapes
   handleShapePointerDown(event: PointerEvent, shape: CanvasShape): void {
-    if (event.button !== 0 || this.isSpacePressed) {
+    if (this.isPanModeActive()) {
+      return;
+    }
+    if (event.button !== 0) {
       return;
     }
 
+    if (event.pointerType === 'touch') {
+      if (this.readOnly()) {
+        const canTouchEditThinkNote =
+          this.thinkMode() &&
+          this.canViewerParticipate() &&
+          shape.type === 'sticky-note' &&
+          shape.authorName === this.currentUsername();
+        if (!canTouchEditThinkNote) {
+          return;
+        }
+      }
+
+      if (
+        shape.type === 'frame' &&
+        !this.isShapeSelected(shape.id) &&
+        this.activeTool() === 'select' &&
+        !this.inProgressConnection()
+      ) {
+        const targetEl = event.target as HTMLElement | null;
+        if (!targetEl?.closest('.frame-header-tab') && !this.isNearFrameBorder(event, shape)) {
+          return;
+        }
+      }
+    }
+
     event.stopPropagation();
+    if (this.registerCanvasPointerDown(event)) {
+      return;
+    }
 
     if (!this.editingShapeId() && !this.editingConnectionId()) {
       this.elementRef.nativeElement.focus({ preventScroll: true });
@@ -3449,6 +3691,8 @@ export class CanvasComponent {
     }
 
     this.isMovingShapes = true;
+    this.shapeMoveStartScreenPos = { x: event.clientX, y: event.clientY };
+    this.hasCrossedShapeMoveThreshold = event.pointerType !== 'touch';
     this.moveStartPoint = this.screenToWorld({ x: event.clientX, y: event.clientY });
     this.shapeInitialPositions.clear();
     this.isAltDragPending = event.altKey;
@@ -3505,11 +3749,17 @@ export class CanvasComponent {
 
   // Pointer event handlers on resize handles
   handleResizePointerDown(event: PointerEvent, handle: ResizeHandlePosition): void {
+    if (this.isPanModeActive()) {
+      return;
+    }
     if (event.button !== 0) {
       return;
     }
 
     event.stopPropagation();
+    if (this.registerCanvasPointerDown(event)) {
+      return;
+    }
 
     const selectedIds = this.selectedShapeIds();
     if (selectedIds.size !== 1) {
@@ -3552,54 +3802,36 @@ export class CanvasComponent {
   }
 
   handlePointerDown(event: PointerEvent): void {
-    this.activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    // Prevent canvas interactions if clicking inside floating docks or UI controls
+    if (this.isUiControlTarget(event.target)) {
+      return;
+    }
 
-    // Handle touch pinch gesture start if 2 pointers
-    if (this.activePointers.size === 2) {
-      const [p1, p2] = Array.from(this.activePointers.values());
-      this.initialPinchDistance = Math.hypot(p2.x - p1.x, p2.y - p1.y);
-      this.initialPinchZoom = this.zoom();
-      this.isPanning.set(true);
+    if (this.registerCanvasPointerDown(event)) {
       return;
     }
 
     const isMiddleClick = event.button === 1;
     const isRightClick = event.button === 2;
-    const isSpaceLeftDrag = event.button === 0 && this.isSpacePressed;
+    const isPanToolOrSpaceDrag = event.button === 0 && this.isPanModeActive();
 
-    if (isMiddleClick || isRightClick || isSpaceLeftDrag) {
+    if (isMiddleClick || isRightClick || isPanToolOrSpaceDrag) {
+      if (this.editingShapeId()) {
+        this.commitActiveEditingText();
+      }
       this.isPanning.set(true);
       this.hasDraggedDuringPan = false;
+      this.touchPanStartScreenPos = { x: event.clientX, y: event.clientY };
       this.lastPointerPos = { x: event.clientX, y: event.clientY };
       try {
-        (event.currentTarget as HTMLElement)?.setPointerCapture(event.pointerId);
+        (this.elementRef.nativeElement as HTMLElement)?.setPointerCapture(event.pointerId);
       } catch {
         // Ignored if capture unsupported
       }
       return;
     }
 
-    // Prevent canvas interactions if clicking inside floating docks or UI controls
     const target = event.target as HTMLElement | null;
-    if (
-      target &&
-      (target.closest('.canvas-tools-dock') ||
-        target.closest('.canvas-controls-dock') ||
-        target.closest('.selection-tools-dock') ||
-        target.closest('.selection-toolbar-dock') ||
-        target.closest('.connection-tools-dock') ||
-        target.closest('.connection-toolbar-dock') ||
-        target.closest('.welcome-card') ||
-        target.closest('.frames-navigator-sidebar') ||
-        target.closest('button') ||
-        target.closest('[role="toolbar"]') ||
-        target.closest('[role="menu"]') ||
-        target.closest('[role="dialog"]') ||
-        target.closest('.cdk-overlay-container'))
-    ) {
-      return;
-    }
-
     if (
       !target?.closest('input, textarea, [contenteditable="true"]') &&
       !this.editingShapeId() &&
@@ -3628,7 +3860,7 @@ export class CanvasComponent {
         return;
       }
 
-      if (currentTool !== 'select' && currentTool !== 'connection') {
+      if (currentTool !== 'select' && currentTool !== 'pan' && currentTool !== 'connection') {
         if (this.readOnly()) {
           if (!this.thinkMode() || !this.canViewerParticipate() || currentTool !== 'sticky-note') {
             return;
@@ -3636,6 +3868,8 @@ export class CanvasComponent {
         }
         const newShape = this.createShape(currentTool as ShapeType, worldPoint);
         this.isMovingShapes = true;
+        this.shapeMoveStartScreenPos = { x: event.clientX, y: event.clientY };
+        this.hasCrossedShapeMoveThreshold = true;
         this.moveStartPoint = worldPoint;
         this.shapeInitialPositions.clear();
         this.shapeInitialPositions.set(newShape.id, { x: newShape.x, y: newShape.y });
@@ -3649,6 +3883,57 @@ export class CanvasComponent {
           width: newShape.width,
           height: newShape.height,
         };
+        try {
+          (this.elementRef.nativeElement as HTMLElement)?.setPointerCapture(event.pointerId);
+        } catch {
+          // Ignored
+        }
+        return;
+      }
+
+      if (event.pointerType === 'touch') {
+        if (this.editingShapeId()) {
+          this.commitActiveEditingText();
+        }
+        if (this.editingConnectionId()) {
+          const connId = this.editingConnectionId()!;
+          const inputEl = this.connTextInput()?.nativeElement;
+          if (inputEl) {
+            this.finishEditingConnectionText(connId, inputEl.value);
+          } else {
+            this.editingConnectionId.set(null);
+          }
+        }
+
+        if (!this.readOnly() && currentTool === 'select') {
+          const now = performance.now();
+          const isCanvasDoubleTap =
+            !this.lastTouchWasDrag &&
+            now - this.lastCanvasPointerDownTime < 450 &&
+            this.lastCanvasPointerDownPos &&
+            Math.hypot(
+              event.clientX - this.lastCanvasPointerDownPos.x,
+              event.clientY - this.lastCanvasPointerDownPos.y,
+            ) < 18;
+
+          if (isCanvasDoubleTap) {
+            this.lastCanvasPointerDownTime = 0;
+            this.lastCanvasPointerDownPos = null;
+            this.activePointers.delete(event.pointerId);
+            this.isPanning.set(false);
+            this.handleDoubleClick(event);
+            return;
+          }
+
+          this.lastCanvasPointerDownTime = now;
+          this.lastCanvasPointerDownPos = { x: event.clientX, y: event.clientY };
+          this.lastTouchWasDrag = false;
+        }
+
+        this.isPanning.set(true);
+        this.hasDraggedDuringPan = false;
+        this.touchPanStartScreenPos = { x: event.clientX, y: event.clientY };
+        this.lastPointerPos = { x: event.clientX, y: event.clientY };
         try {
           (this.elementRef.nativeElement as HTMLElement)?.setPointerCapture(event.pointerId);
         } catch {
@@ -3715,26 +4000,47 @@ export class CanvasComponent {
     }
 
     // Two finger pinch zoom & pan
-    if (this.activePointers.size === 2 && this.initialPinchDistance) {
+    if (this.activePointers.size >= 2 && this.initialPinchDistance && this.pinchStartWorldPoint) {
       const [p1, p2] = Array.from(this.activePointers.values());
-      const currentDistance = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      const currentDistance = Math.max(1, Math.hypot(p2.x - p1.x, p2.y - p1.y));
       const rect = this.elementRef.nativeElement.getBoundingClientRect();
-      const focal: CanvasPoint = {
-        x: (p1.x + p2.x) / 2 - rect.left,
-        y: (p1.y + p2.y) / 2 - rect.top,
-      };
+      const curMidX = (p1.x + p2.x) / 2 - rect.left;
+      const curMidY = (p1.y + p2.y) / 2 - rect.top;
 
-      const scale = currentDistance / this.initialPinchDistance;
-      this.zoomTo(this.initialPinchZoom * scale, focal);
+      const rawZoom = this.initialPinchZoom * (currentDistance / this.initialPinchDistance);
+      const clampedZoom = Math.min(
+        CANVAS_CONSTANTS.MAX_ZOOM,
+        Math.max(CANVAS_CONSTANTS.MIN_ZOOM, rawZoom),
+      );
+
+      const newPanX = curMidX - this.pinchStartWorldPoint.x * clampedZoom;
+      const newPanY = curMidY - this.pinchStartWorldPoint.y * clampedZoom;
+
+      this.zoom.set(clampedZoom);
+      this.panX.set(newPanX);
+      this.panY.set(newPanY);
+      this.hasDraggedDuringPan = true;
+      this.emitTransformChange();
       return;
     }
 
     // Canvas Panning
     if (this.isPanning() && this.lastPointerPos) {
+      if (this.activePointers.size === 1 && !this.activePointers.has(event.pointerId)) {
+        return;
+      }
+
       const deltaX = event.clientX - this.lastPointerPos.x;
       const deltaY = event.clientY - this.lastPointerPos.y;
 
-      if (Math.abs(deltaX) > 1 || Math.abs(deltaY) > 1) {
+      if (event.pointerType === 'touch') {
+        const startPos = this.touchPanStartScreenPos ?? this.lastPointerPos;
+        if (Math.hypot(event.clientX - startPos.x, event.clientY - startPos.y) > 5) {
+          this.hasDraggedDuringPan = true;
+          this.lastTouchWasDrag = true;
+          this.lastCanvasPointerDownTime = 0;
+        }
+      } else if (Math.abs(deltaX) > 1 || Math.abs(deltaY) > 1) {
         this.hasDraggedDuringPan = true;
       }
 
@@ -3766,11 +4072,11 @@ export class CanvasComponent {
           targetShapeId = this.hoveredAnchor.shape.id;
           targetAnchor = this.hoveredAnchor.anchor;
         } else {
-          // 2. Proximity geometric snapping (within 24px)
+          // 2. Proximity geometric snapping (within 24px desktop / 36px touch)
           const snapped = this.findNearestAnchor(
             currentWorld,
             inProg.sourceShapeId,
-            24,
+            event.pointerType === 'touch' ? 36 : 24,
             inProg.sourceAnchor,
           );
           if (snapped) {
@@ -3933,11 +4239,11 @@ export class CanvasComponent {
               targetShapeId = this.hoveredAnchor.shape.id;
               targetAnchor = this.hoveredAnchor.anchor;
             } else {
-              // 2. Proximity geometric snapping (within 24px)
+              // 2. Proximity geometric snapping (within 24px desktop / 36px touch)
               const snapped = this.findNearestAnchor(
                 currentWorld,
                 conn.sourceShapeId,
-                24,
+                event.pointerType === 'touch' ? 36 : 24,
                 conn.sourceAnchor,
               );
               if (snapped) {
@@ -4021,7 +4327,7 @@ export class CanvasComponent {
             const snapped = this.findNearestAnchor(
               currentWorld,
               conn.targetShapeId ?? '',
-              24,
+              event.pointerType === 'touch' ? 36 : 24,
               conn.targetAnchor,
             );
             if (snapped) {
@@ -4079,6 +4385,17 @@ export class CanvasComponent {
 
     // Moving shapes
     if (this.isMovingShapes && this.moveStartPoint) {
+      if (!this.hasCrossedShapeMoveThreshold && this.shapeMoveStartScreenPos) {
+        const screenDist = Math.hypot(
+          event.clientX - this.shapeMoveStartScreenPos.x,
+          event.clientY - this.shapeMoveStartScreenPos.y,
+        );
+        if (screenDist < 5) {
+          return;
+        }
+        this.hasCrossedShapeMoveThreshold = true;
+      }
+
       const rawDeltaX = currentWorld.x - this.moveStartPoint.x;
       const rawDeltaY = currentWorld.y - this.moveStartPoint.y;
 
@@ -4211,18 +4528,45 @@ export class CanvasComponent {
   }
 
   handlePointerUp(event: PointerEvent): void {
+    const wasTwoFinger = this.isTwoFingerGesture;
+    const wasPanningWithoutDrag = this.isPanning() && !this.hasDraggedDuringPan && !wasTwoFinger;
+    const didMoveShapes = this.isMovingShapes && this.hasCrossedShapeMoveThreshold;
     const wasDraggingInteraction =
-      this.isMovingShapes || this.isResizing || this.isDraggingSegment || this.isDraggingWaypoint;
+      didMoveShapes || this.isResizing || this.isDraggingSegment || this.isDraggingWaypoint;
 
     this.activePointers.delete(event.pointerId);
 
-    if (this.activePointers.size < 2) {
+    if (this.activePointers.size >= 2) {
+      this.anchorTwoFingerPinchState();
+      return;
+    }
+
+    if (this.activePointers.size === 1 && wasTwoFinger) {
+      const remaining = Array.from(this.activePointers.values())[0];
       this.initialPinchDistance = null;
+      this.pinchStartWorldPoint = null;
+      this.lastPointerPos = { x: remaining.x, y: remaining.y };
+      this.isPanning.set(true);
+      return;
     }
 
     if (this.activePointers.size === 0) {
+      this.initialPinchDistance = null;
+      this.pinchStartWorldPoint = null;
+      this.isTwoFingerGesture = false;
+      this.touchPanStartScreenPos = null;
       if (this.hasDraggedDuringPan && event.button === 2) {
         this.preventContextMenuUntil = Date.now() + 400;
+      }
+      if (
+        event.pointerType === 'touch' &&
+        wasPanningWithoutDrag &&
+        this.activeTool() === 'select' &&
+        !event.shiftKey &&
+        !event.ctrlKey &&
+        !event.metaKey
+      ) {
+        this.clearSelection();
       }
       this.isPanning.set(false);
       this.lastPointerPos = null;
@@ -4341,6 +4685,8 @@ export class CanvasComponent {
 
     if (this.isMovingShapes) {
       this.isMovingShapes = false;
+      this.hasCrossedShapeMoveThreshold = false;
+      this.shapeMoveStartScreenPos = null;
       this.hasPointerCaptureForMove = false;
       this.moveStartPoint = null;
       this.initialMovingBounds = null;
@@ -4562,6 +4908,10 @@ export class CanvasComponent {
       }
       if (event.key === 'v' || event.key === 'V') {
         this.setActiveTool('select');
+        return;
+      }
+      if (event.key === 'h' || event.key === 'H') {
+        this.setActiveTool('pan');
         return;
       }
       if (event.key === 'c' || event.key === 'C') {
@@ -4881,6 +5231,13 @@ export class CanvasComponent {
 
   handleBlur(): void {
     this.isSpacePressed = false;
+    this.activePointers.clear();
+    this.initialPinchDistance = null;
+    this.pinchStartWorldPoint = null;
+    this.isTwoFingerGesture = false;
+    this.isPanning.set(false);
+    this.lastPointerPos = null;
+    this.touchPanStartScreenPos = null;
     this.alignmentGuides.set([]);
   }
 

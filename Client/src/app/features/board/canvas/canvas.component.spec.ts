@@ -3991,4 +3991,462 @@ describe('CanvasComponent', () => {
       expect(posLower?.y).toBe(lowerShape.y);
     });
   });
+
+  describe('Mobile Touch Gestures & Pan Tool', () => {
+    it('should pan with 1-finger touch swipe on empty canvas without creating marquee, preserve selection on drag, and clear selection on tap', () => {
+      const shape = component.createShape('rectangle', { x: 200, y: 200 });
+      component.selectShape(shape.id);
+      expect(component.isShapeSelected(shape.id)).toBe(true);
+      expect(component.activeTool()).toBe('select');
+
+      const startPanX = component.panX();
+      const startPanY = component.panY();
+
+      // 1-finger touch swipe on empty canvas
+      component.handlePointerDown(
+        new PointerEvent('pointerdown', {
+          pointerId: 1,
+          pointerType: 'touch',
+          button: 0,
+          clientX: 400,
+          clientY: 400,
+          bubbles: true,
+        }),
+      );
+      expect(component.isPanning()).toBe(true);
+      expect(component.marqueeBox()).toBeNull();
+
+      component.handlePointerMove(
+        new PointerEvent('pointermove', {
+          pointerId: 1,
+          pointerType: 'touch',
+          clientX: 460,
+          clientY: 445,
+          bubbles: true,
+        }),
+      );
+      expect(component.panX()).toBe(startPanX + 60);
+      expect(component.panY()).toBe(startPanY + 45);
+      expect(component.marqueeBox()).toBeNull();
+
+      component.handlePointerUp(
+        new PointerEvent('pointerup', {
+          pointerId: 1,
+          pointerType: 'touch',
+          button: 0,
+          clientX: 460,
+          clientY: 445,
+          bubbles: true,
+        }),
+      );
+      expect(component.isPanning()).toBe(false);
+      // Selection should be preserved after panning swipe
+      expect(component.isShapeSelected(shape.id)).toBe(true);
+
+      // Clean 1-finger touch tap on empty canvas should clear selection
+      component.handlePointerDown(
+        new PointerEvent('pointerdown', {
+          pointerId: 2,
+          pointerType: 'touch',
+          button: 0,
+          clientX: 460,
+          clientY: 445,
+          bubbles: true,
+        }),
+      );
+      component.handlePointerUp(
+        new PointerEvent('pointerup', {
+          pointerId: 2,
+          pointerType: 'touch',
+          button: 0,
+          clientX: 460,
+          clientY: 445,
+          bubbles: true,
+        }),
+      );
+      expect(component.selectedShapeIds().size).toBe(0);
+    });
+
+    it('should not create a rectangle on consecutive 1-finger touch pan swipes, while stationary double-tap still creates one', () => {
+      const countBefore = component.shapes().length;
+
+      // Swipe 1
+      component.handlePointerDown(
+        new PointerEvent('pointerdown', {
+          pointerId: 1,
+          pointerType: 'touch',
+          button: 0,
+          clientX: 300,
+          clientY: 300,
+          bubbles: true,
+        }),
+      );
+      component.handlePointerMove(
+        new PointerEvent('pointermove', {
+          pointerId: 1,
+          pointerType: 'touch',
+          clientX: 340,
+          clientY: 320,
+          bubbles: true,
+        }),
+      );
+      component.handlePointerUp(
+        new PointerEvent('pointerup', {
+          pointerId: 1,
+          pointerType: 'touch',
+          button: 0,
+          clientX: 340,
+          clientY: 320,
+          bubbles: true,
+        }),
+      );
+
+      // Swipe 2 immediately at same spot should NOT trigger double-tap creation
+      component.handlePointerDown(
+        new PointerEvent('pointerdown', {
+          pointerId: 2,
+          pointerType: 'touch',
+          button: 0,
+          clientX: 302,
+          clientY: 302,
+          bubbles: true,
+        }),
+      );
+      component.handlePointerUp(
+        new PointerEvent('pointerup', {
+          pointerId: 2,
+          pointerType: 'touch',
+          button: 0,
+          clientX: 302,
+          clientY: 302,
+          bubbles: true,
+        }),
+      );
+      expect(component.shapes().length).toBe(countBefore);
+
+      // Stationary double-tap at empty spot creates rectangle
+      component.handlePointerDown(
+        new PointerEvent('pointerdown', {
+          pointerId: 3,
+          pointerType: 'touch',
+          button: 0,
+          clientX: 500,
+          clientY: 420,
+          bubbles: true,
+        }),
+      );
+      component.handlePointerUp(
+        new PointerEvent('pointerup', {
+          pointerId: 3,
+          pointerType: 'touch',
+          button: 0,
+          clientX: 500,
+          clientY: 420,
+          bubbles: true,
+        }),
+      );
+      component.handlePointerDown(
+        new PointerEvent('pointerdown', {
+          pointerId: 4,
+          pointerType: 'touch',
+          button: 0,
+          clientX: 502,
+          clientY: 421,
+          bubbles: true,
+        }),
+      );
+      component.handlePointerUp(
+        new PointerEvent('pointerup', {
+          pointerId: 4,
+          pointerType: 'touch',
+          button: 0,
+          clientX: 502,
+          clientY: 421,
+          bubbles: true,
+        }),
+      );
+
+      expect(component.shapes().length).toBe(countBefore + 1);
+      expect(component.shapes()[component.shapes().length - 1].type).toBe('rectangle');
+    });
+
+    it('should allow 1-finger touch swipe inside an unselected frame interior to pan the board instead of dragging the frame', () => {
+      const frame = component.createFrame(undefined, { x: 500, y: 500 });
+      const initialFrameX = frame.x;
+      const initialFrameY = frame.y;
+      component.clearSelection();
+      fixture.detectChanges();
+
+      const centerScreen = component.worldToScreen({
+        x: frame.x + frame.width / 2,
+        y: frame.y + frame.height / 2,
+      });
+
+      const hostEl = fixture.nativeElement as HTMLElement;
+      const frameShapeEl = hostEl.querySelector(
+        `app-canvas-shape[data-shape-id="${frame.id}"] .shape-container`,
+      ) as HTMLElement | null;
+
+      if (frameShapeEl) {
+        frameShapeEl.dispatchEvent(
+          new PointerEvent('pointerdown', {
+            pointerId: 1,
+            pointerType: 'touch',
+            button: 0,
+            clientX: centerScreen.x,
+            clientY: centerScreen.y,
+            bubbles: true,
+          }),
+        );
+      } else {
+        component.handleShapePointerDown(
+          new PointerEvent('pointerdown', {
+            pointerId: 1,
+            pointerType: 'touch',
+            button: 0,
+            clientX: centerScreen.x,
+            clientY: centerScreen.y,
+            bubbles: true,
+          }),
+          frame,
+        );
+        component.handlePointerDown(
+          new PointerEvent('pointerdown', {
+            pointerId: 1,
+            pointerType: 'touch',
+            button: 0,
+            clientX: centerScreen.x,
+            clientY: centerScreen.y,
+            bubbles: true,
+          }),
+        );
+      }
+
+      expect(component.isPanning()).toBe(true);
+
+      component.handlePointerMove(
+        new PointerEvent('pointermove', {
+          pointerId: 1,
+          pointerType: 'touch',
+          clientX: centerScreen.x + 80,
+          clientY: centerScreen.y + 40,
+          bubbles: true,
+        }),
+      );
+      component.handlePointerUp(
+        new PointerEvent('pointerup', {
+          pointerId: 1,
+          pointerType: 'touch',
+          button: 0,
+          clientX: centerScreen.x + 80,
+          clientY: centerScreen.y + 40,
+          bubbles: true,
+        }),
+      );
+
+      expect(component.panX()).toBeCloseTo(80, 1);
+      expect(component.panY()).toBeCloseTo(40, 1);
+      const updatedFrame = component.shapes().find((s) => s.id === frame.id)!;
+      expect(updatedFrame.x).toBe(initialFrameX);
+      expect(updatedFrame.y).toBe(initialFrameY);
+    });
+
+    it('should perform simultaneous 2-finger pinch-zoom and 2-finger pan, cancel 1-finger shape drag, and transition smoothly when lifting one finger', () => {
+      const shape = component.createShape('rectangle', { x: 200, y: 200 });
+      const initialShapeX = shape.x;
+      const initialShapeY = shape.y;
+      component.clearSelection();
+      component.zoom.set(1);
+      component.panX.set(0);
+      component.panY.set(0);
+
+      // Start pointer 1 on the shape and begin dragging it slightly
+      component.handleShapePointerDown(
+        new PointerEvent('pointerdown', {
+          pointerId: 1,
+          pointerType: 'touch',
+          button: 0,
+          clientX: 200,
+          clientY: 200,
+          bubbles: true,
+        }),
+        shape,
+      );
+      component.handlePointerMove(
+        new PointerEvent('pointermove', {
+          pointerId: 1,
+          pointerType: 'touch',
+          clientX: 210,
+          clientY: 200,
+          bubbles: true,
+        }),
+      );
+
+      // Second finger touches down -> cancels shape drag and restores shape position
+      component.handlePointerDown(
+        new PointerEvent('pointerdown', {
+          pointerId: 2,
+          pointerType: 'touch',
+          button: 0,
+          clientX: 310,
+          clientY: 200,
+          bubbles: true,
+        }),
+      );
+
+      const restoredShape = component.shapes().find((s) => s.id === shape.id)!;
+      expect(restoredShape.x).toBe(initialShapeX);
+      expect(restoredShape.y).toBe(initialShapeY);
+      expect(component.isPanning()).toBe(true);
+
+      // Pure 2-finger pan at constant finger separation (distance = 100) shifted by (+50, +30)
+      component.handlePointerMove(
+        new PointerEvent('pointermove', {
+          pointerId: 1,
+          pointerType: 'touch',
+          clientX: 260,
+          clientY: 230,
+          bubbles: true,
+        }),
+      );
+      component.handlePointerMove(
+        new PointerEvent('pointermove', {
+          pointerId: 2,
+          pointerType: 'touch',
+          clientX: 360,
+          clientY: 230,
+          bubbles: true,
+        }),
+      );
+      expect(component.zoom()).toBeCloseTo(1, 3);
+      expect(component.panX()).toBeCloseTo(50, 1);
+      expect(component.panY()).toBeCloseTo(30, 1);
+
+      // Now spread fingers to 2x distance (200px) while keeping midpoint -> zoom becomes 2.0
+      component.handlePointerMove(
+        new PointerEvent('pointermove', {
+          pointerId: 1,
+          pointerType: 'touch',
+          clientX: 210,
+          clientY: 230,
+          bubbles: true,
+        }),
+      );
+      component.handlePointerMove(
+        new PointerEvent('pointermove', {
+          pointerId: 2,
+          pointerType: 'touch',
+          clientX: 410,
+          clientY: 230,
+          bubbles: true,
+        }),
+      );
+      expect(component.zoom()).toBeCloseTo(2, 2);
+
+      // Lift finger 2 -> should stay in panning mode anchored on finger 1 without jump
+      component.handlePointerUp(
+        new PointerEvent('pointerup', {
+          pointerId: 2,
+          pointerType: 'touch',
+          button: 0,
+          clientX: 410,
+          clientY: 230,
+          bubbles: true,
+        }),
+      );
+      expect(component.isPanning()).toBe(true);
+
+      const panXBeforeSingleMove = component.panX();
+      const panYBeforeSingleMove = component.panY();
+      component.handlePointerMove(
+        new PointerEvent('pointermove', {
+          pointerId: 1,
+          pointerType: 'touch',
+          clientX: 235,
+          clientY: 250,
+          bubbles: true,
+        }),
+      );
+      expect(component.panX()).toBeCloseTo(panXBeforeSingleMove + 25, 1);
+      expect(component.panY()).toBeCloseTo(panYBeforeSingleMove + 20, 1);
+
+      // Blur clears remaining pointer state
+      component.handleBlur();
+      expect(component.isPanning()).toBe(false);
+    });
+
+    it('should pan over shapes when Pan Tool is active via H key or setActiveTool, and return to select on V or Escape', () => {
+      const shape = component.createShape('rectangle', { x: 200, y: 200 });
+      const initialX = shape.x;
+      const initialY = shape.y;
+
+      component.handleKeyDown(new KeyboardEvent('keydown', { key: 'h' }));
+      expect(component.activeTool()).toBe('pan');
+
+      const hostEl = fixture.nativeElement as HTMLElement;
+      const shapeEl = hostEl.querySelector(
+        `app-canvas-shape[data-shape-id="${shape.id}"] .shape-container`,
+      ) as HTMLElement | null;
+
+      if (shapeEl) {
+        shapeEl.dispatchEvent(
+          new PointerEvent('pointerdown', {
+            pointerId: 1,
+            button: 0,
+            clientX: 200,
+            clientY: 200,
+            bubbles: true,
+          }),
+        );
+      } else {
+        component.handleShapePointerDown(
+          new PointerEvent('pointerdown', {
+            pointerId: 1,
+            button: 0,
+            clientX: 200,
+            clientY: 200,
+            bubbles: true,
+          }),
+          shape,
+        );
+        component.handlePointerDown(
+          new PointerEvent('pointerdown', {
+            pointerId: 1,
+            button: 0,
+            clientX: 200,
+            clientY: 200,
+            bubbles: true,
+          }),
+        );
+      }
+
+      expect(component.isPanning()).toBe(true);
+      component.handlePointerMove(
+        new PointerEvent('pointermove', {
+          pointerId: 1,
+          clientX: 270,
+          clientY: 250,
+          bubbles: true,
+        }),
+      );
+      component.handlePointerUp(
+        new PointerEvent('pointerup', {
+          pointerId: 1,
+          button: 0,
+          clientX: 270,
+          clientY: 250,
+          bubbles: true,
+        }),
+      );
+
+      expect(component.panX()).toBe(70);
+      expect(component.panY()).toBe(50);
+      const updatedShape = component.shapes().find((s) => s.id === shape.id)!;
+      expect(updatedShape.x).toBe(initialX);
+      expect(updatedShape.y).toBe(initialY);
+
+      component.handleKeyDown(new KeyboardEvent('keydown', { key: 'Escape' }));
+      expect(component.activeTool()).toBe('select');
+    });
+  });
 });

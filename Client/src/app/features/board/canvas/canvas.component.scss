@@ -16,7 +16,8 @@
   overflow: hidden;
   cursor: default;
 
-  &.is-space-pressed {
+  &.is-space-pressed,
+  &.is-pan-tool {
     cursor: grab;
   }
 
@@ -915,8 +916,73 @@
       --compact-btn-size: 32px;
     }
 
+    .mobile-secondary-tool {
+      display: none !important;
+    }
+
     .dock-divider {
       margin: 0 1px;
     }
+  }
+
+  .viewer-participation-pill {
+    font-size: 0.6875rem;
+    padding: 0.2rem 0.5rem;
+  }
+}
+
+@media (pointer: coarse) {
+  .resize-handle {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+
+    &.handle-nw {
+      top: -8px;
+      left: -8px;
+    }
+    &.handle-ne {
+      top: -8px;
+      right: -8px;
+    }
+    &.handle-se {
+      bottom: -8px;
+      right: -8px;
+    }
+    &.handle-sw {
+      bottom: -8px;
+      left: -8px;
+    }
+    &.handle-w {
+      top: calc(50% - 8px);
+      left: -8px;
+    }
+    &.handle-e {
+      top: calc(50% - 8px);
+      right: -8px;
+    }
+  }
+
+  .resize-edge {
+    &.edge-n {
+      top: -9px;
+      height: 18px;
+    }
+    &.edge-s {
+      bottom: -9px;
+      height: 18px;
+    }
+    &.edge-w {
+      left: -9px;
+      width: 18px;
+    }
+    &.edge-e {
+      right: -9px;
+      width: 18px;
+    }
+  }
+
+  .connection-hit-area {
+    stroke-width: 24px;
   }
 }

@@ -2,7 +2,8 @@
   class="canvas-viewport-area"
   [class.is-panning]="isPanning()"
   [class.is-space-pressed]="isSpacePressed"
-  [class.is-creation-tool]="activeTool() !== 'select'"
+  [class.is-pan-tool]="activeTool() === 'pan'"
+  [class.is-creation-tool]="activeTool() !== 'select' && activeTool() !== 'pan'"
 >
   <!-- Infinite Grid/Dot background layer -->
   <div
@@ -148,7 +149,7 @@
             isShapeSelected(shape.id) ||
             draggingEndpoint() !== null)
         "
-        [allowHoverAnchors]="!readOnly() && !hasSelectedConnection()"
+        [allowHoverAnchors]="!readOnly() && activeTool() !== 'pan' && !hasSelectedConnection()"
         (pointerdown)="handleShapePointerDown($event, shape)"
         (shapeDoubleClick)="startEditingShapeText(shape.id, $event.section)"
         (pullStickyNote)="pullStickyNoteFromPad($event)"
@@ -1179,6 +1180,17 @@
         <mat-icon>near_me</mat-icon>
       </button>
 
+      <button
+        mat-icon-button
+        class="tool-btn compact-icon-btn"
+        [class.active]="activeTool() === 'pan'"
+        (click)="setActiveTool('pan')"
+        aria-label="Pan Tool"
+        matTooltip="Pan / Hand tool (H)"
+      >
+        <mat-icon>pan_tool</mat-icon>
+      </button>
+
       <div class="dock-divider"></div>
 
       <button
@@ -1210,7 +1222,7 @@
 
       <button
         mat-icon-button
-        class="tool-btn compact-icon-btn"
+        class="tool-btn compact-icon-btn mobile-secondary-tool"
         [class.active]="activeTool() === 'rounded-rectangle'"
         (click)="handleToolButtonClick('rounded-rectangle')"
         (pointerdown)="handleToolPointerDown($event, 'rounded-rectangle')"
@@ -1238,7 +1250,7 @@
 
       <button
         mat-icon-button
-        class="tool-btn compact-icon-btn"
+        class="tool-btn compact-icon-btn mobile-secondary-tool"
         [class.active]="activeTool() === 'diamond'"
         (click)="handleToolButtonClick('diamond')"
         (pointerdown)="handleToolPointerDown($event, 'diamond')"
@@ -1406,6 +1418,17 @@
         matTooltip="Select tool (V)"
       >
         <mat-icon>near_me</mat-icon>
+      </button>
+
+      <button
+        mat-icon-button
+        class="tool-btn compact-icon-btn"
+        [class.active]="activeTool() === 'pan'"
+        (click)="setActiveTool('pan')"
+        aria-label="Pan Tool"
+        matTooltip="Pan / Hand tool (H)"
+      >
+        <mat-icon>pan_tool</mat-icon>
       </button>
 
       <div class="dock-divider"></div>
