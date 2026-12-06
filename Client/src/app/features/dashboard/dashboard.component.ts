@@ -13,7 +13,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { Router } from '@angular/router';
-import { APP_BRAND_ICON, APP_NAME } from '../../app.branding';
+import { APP_BRAND_ICON, APP_BRAND_MARK_SRC, APP_NAME } from '../../app.branding';
 import {
   BoardBackgroundType,
   BoardMode,
@@ -83,6 +83,7 @@ export interface RoleFilterOption {
 export class DashboardComponent implements OnInit {
   protected readonly appName = APP_NAME;
   protected readonly brandIcon = APP_BRAND_ICON;
+  protected readonly brandMarkSrc = APP_BRAND_MARK_SRC;
   protected readonly accountService = inject(AccountService);
   protected readonly authService = inject(AuthService);
   protected readonly pwaService = inject(PwaService);

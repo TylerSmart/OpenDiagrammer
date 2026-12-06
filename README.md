@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/branding/social-banner-1280x640.svg" alt="OpenDiagrammer — Real-time collaborative canvas, offline CRDT sync &amp; structured ideation" width="100%" />
+</p>
+
 # OpenDiagrammer
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -99,6 +103,7 @@ For comprehensive guides on deployment, configuration, backups, and development,
 - 🔐 **[OIDC & SSO Authentication Guide](docs/deployment/oidc-authentication.md)** — Configure Single Sign-On with Google OAuth 2.0, Authentik, Keycloak, or Microsoft Entra ID.
 - 🛠️ **[Contributing & Development Guide](docs/contributing.md)** — Workstation setup (.NET 10 & Angular 22), database migrations (EF Core), code styling, test execution, and pull request guidelines.
 - 🏷️ **[Versioning & Release Guide](docs/releasing.md)** — Cutting versioned `v*.*.*` releases via Git tags or GitHub Releases to publish GHCR images.
+- 🎨 **[Brand Assets & Monochrome Guidelines](docs/branding/README.md)** — VectorCraft master brand suite, monochrome SVG/PNG assets, and Material 3 adaptive tokens.
 
 ---
 
