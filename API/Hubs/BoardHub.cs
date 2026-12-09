@@ -149,13 +149,15 @@ public sealed class BoardHub(IBoardService boardService, ICrdtMergeService crdtM
             return;
         }
 
+        if (update.Length > 192 * 1024)
+        {
+            throw new HubException("CRDT update exceeds maximum payload size.");
+        }
+
         var userId = CurrentUserId;
         var groupName = GetGroupName(boardId);
 
-        // Broadcast to other collaborators immediately for ultra-low latency
-        await Clients.OthersInGroup(groupName).ReceiveCrdtUpdate(update);
-
-        // Persist merged update in database
+        // Authorize, merge, and persist BEFORE broadcasting so unauthorized viewers/malformed updates never fan out
         try
         {
             var currentState = await boardService.GetCrdtStateAsync(
@@ -175,10 +177,29 @@ public sealed class BoardHub(IBoardService boardService, ICrdtMergeService crdtM
         {
             throw new HubException("You do not have permission to edit this board.");
         }
+        catch (DomainValidationException ex)
+        {
+            throw new HubException(ex.Message);
+        }
+
+        await Clients.OthersInGroup(groupName).ReceiveCrdtUpdate(update);
     }
 
     public async Task SendCursor(Guid boardId, double x, double y)
     {
+        if (!double.IsFinite(x) || !double.IsFinite(y))
+        {
+            return;
+        }
+
+        if (
+            !ActivePresences.TryGetValue(boardId, out var roomPresences)
+            || !roomPresences.ContainsKey(Context.ConnectionId)
+        )
+        {
+            return;
+        }
+
         var userId = CurrentUserId;
         var color = GetDeterministicColor(userId);
         var cursor = new CanvasCursorDto(
@@ -195,6 +216,11 @@ public sealed class BoardHub(IBoardService boardService, ICrdtMergeService crdtM
 
     public async Task UpdatePresence(Guid boardId, bool isTyping, string? activeSelectionId = null)
     {
+        if (activeSelectionId is { Length: > 128 })
+        {
+            throw new HubException("Invalid selection ID.");
+        }
+
         var userId = CurrentUserId;
         var color = GetDeterministicColor(userId);
 
@@ -281,6 +307,69 @@ public sealed class BoardHub(IBoardService boardService, ICrdtMergeService crdtM
         }
 
         await base.OnDisconnectedAsync(exception);
+    }
+
+    public static async Task EvictUserFromBoardAsync(
+        IHubContext<BoardHub, IBoardClient> hubContext,
+        Guid boardId,
+        Guid userId,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (!ActivePresences.TryGetValue(boardId, out var roomPresences))
+        {
+            return;
+        }
+
+        var groupName = GetGroupName(boardId);
+        var evictedAny = false;
+        foreach (var (connectionId, entry) in roomPresences)
+        {
+            if (entry.UserId == userId && roomPresences.TryRemove(connectionId, out _))
+            {
+                evictedAny = true;
+                await hubContext.Groups.RemoveFromGroupAsync(
+                    connectionId,
+                    groupName,
+                    cancellationToken
+                );
+            }
+        }
+
+        if (evictedAny && !roomPresences.Values.Any(v => v.UserId == userId))
+        {
+            await hubContext.Clients.Group(groupName).UserLeft(userId);
+        }
+    }
+
+    public static async Task UpdateUserRoleInBoardAsync(
+        IHubContext<BoardHub, IBoardClient> hubContext,
+        Guid boardId,
+        Guid userId,
+        BoardRole newRole
+    )
+    {
+        if (!ActivePresences.TryGetValue(boardId, out var roomPresences))
+        {
+            return;
+        }
+
+        UserPresenceDto? updatedPresence = null;
+        foreach (var (connectionId, entry) in roomPresences)
+        {
+            if (entry.UserId == userId)
+            {
+                updatedPresence = entry.Presence with { Role = newRole };
+                roomPresences[connectionId] = (userId, updatedPresence);
+            }
+        }
+
+        if (updatedPresence is not null)
+        {
+            await hubContext
+                .Clients.Group(GetGroupName(boardId))
+                .ReceivePresenceUpdate(updatedPresence);
+        }
     }
 
     private static string GetGroupName(Guid boardId) => $"board_{boardId}";

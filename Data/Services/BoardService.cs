@@ -1,3 +1,4 @@
+using System.Text.Json;
 using App.Core.Boards;
 using App.Core.Exceptions;
 using App.Data.Entities;
@@ -200,12 +201,27 @@ public sealed class BoardService(AppDbContext dbContext) : IBoardService
             throw new ForbiddenException("You do not have permission to edit this board.");
         }
 
-        // Mode changes require at least Admin role per PRD
-        if (board.Mode != request.Mode && !userRole.CanChangeBoardMode())
+        // Mode & Think Mode config changes require at least Admin role per PRD
+        var thinkConfigChanged = !string.Equals(
+            board.ThinkModeConfigJson,
+            request.ThinkModeConfigJson,
+            StringComparison.Ordinal
+        );
+        if ((board.Mode != request.Mode || thinkConfigChanged) && !userRole.CanChangeBoardMode())
         {
             throw new ForbiddenException(
                 "Only board owners and administrators can change the board mode."
             );
+        }
+
+        if (request.ThinkModeConfigJson is { Length: > 16_384 })
+        {
+            throw new DomainValidationException("Think Mode configuration is too large.");
+        }
+
+        if (request.CanvasDataJson is { Length: > 5 * 1024 * 1024 })
+        {
+            throw new DomainValidationException("Canvas data exceeds maximum size of 5 MB.");
         }
 
         board.Name = request.Name.Trim();
@@ -280,9 +296,21 @@ public sealed class BoardService(AppDbContext dbContext) : IBoardService
 
         var userRole = board.OwnerId == userId ? BoardRole.Owner : member!.Role;
 
-        if (!userRole.CanEditBoard())
+        if (
+            !userRole.CanEditBoard()
+            && !(
+                userRole == BoardRole.Viewer
+                && board.Mode == BoardMode.ThinkMode
+                && IsViewerParticipationEnabled(board.ThinkModeConfigJson)
+            )
+        )
         {
             throw new ForbiddenException("You do not have permission to edit this board.");
+        }
+
+        if (request.CanvasDataJson is { Length: > 5 * 1024 * 1024 })
+        {
+            throw new DomainValidationException("Canvas data exceeds maximum size of 5 MB.");
         }
 
         board.CanvasDataJson = request.CanvasDataJson;
@@ -347,9 +375,21 @@ public sealed class BoardService(AppDbContext dbContext) : IBoardService
 
         var userRole = board.OwnerId == userId ? BoardRole.Owner : member!.Role;
 
-        if (!userRole.CanEditBoard())
+        if (
+            !userRole.CanEditBoard()
+            && !(
+                userRole == BoardRole.Viewer
+                && board.Mode == BoardMode.ThinkMode
+                && IsViewerParticipationEnabled(board.ThinkModeConfigJson)
+            )
+        )
         {
             throw new ForbiddenException("You do not have permission to edit this board.");
+        }
+
+        if (request.CrdtState is { Length: > 5 * 1024 * 1024 })
+        {
+            throw new DomainValidationException("CRDT state exceeds maximum size of 5 MB.");
         }
 
         board.CrdtState = request.CrdtState;
@@ -776,5 +816,32 @@ public sealed class BoardService(AppDbContext dbContext) : IBoardService
             Members: memberDtos,
             CrdtState: board.CrdtState
         );
+    }
+
+    private static bool IsViewerParticipationEnabled(string? thinkModeConfigJson)
+    {
+        if (string.IsNullOrWhiteSpace(thinkModeConfigJson))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(thinkModeConfigJson);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            return (
+                    doc.RootElement.TryGetProperty("viewerParticipation", out var prop)
+                    || doc.RootElement.TryGetProperty("ViewerParticipation", out prop)
+                )
+                && prop.ValueKind == JsonValueKind.True;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 }

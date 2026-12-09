@@ -1,9 +1,11 @@
 using System.Security.Claims;
+using App.API.Http;
 using App.API.Hubs;
 using App.Core.Boards;
 using App.Core.Exceptions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.SignalR;
 
 namespace App.API.Controllers;
@@ -50,6 +52,7 @@ public sealed class BoardsController(
     }
 
     [HttpPost]
+    [EnableRateLimiting(RateLimitPolicies.SensitiveWrite)]
     [ProducesResponseType(typeof(BoardDetailDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> CreateBoard(
@@ -62,7 +65,9 @@ public sealed class BoardsController(
     }
 
     [HttpPut("{id:guid}")]
+    [RequestSizeLimit(6 * 1024 * 1024)]
     [ProducesResponseType(typeof(BoardDetailDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> UpdateBoard(
@@ -88,6 +93,17 @@ public sealed class BoardsController(
             }
             return NotFound();
         }
+        catch (DomainValidationException ex)
+        {
+            return BadRequest(
+                new ProblemDetails
+                {
+                    Status = StatusCodes.Status400BadRequest,
+                    Title = ex.Title,
+                    Detail = ex.Message,
+                }
+            );
+        }
         catch (ForbiddenException)
         {
             return Forbid();
@@ -95,7 +111,9 @@ public sealed class BoardsController(
     }
 
     [HttpPut("{id:guid}/canvas")]
+    [RequestSizeLimit(6 * 1024 * 1024)]
     [ProducesResponseType(typeof(BoardDetailDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> UpdateCanvasData(
@@ -113,6 +131,17 @@ public sealed class BoardsController(
                 cancellationToken
             );
             return board is not null ? Ok(board) : NotFound();
+        }
+        catch (DomainValidationException ex)
+        {
+            return BadRequest(
+                new ProblemDetails
+                {
+                    Status = StatusCodes.Status400BadRequest,
+                    Title = ex.Title,
+                    Detail = ex.Message,
+                }
+            );
         }
         catch (ForbiddenException)
         {
@@ -138,7 +167,9 @@ public sealed class BoardsController(
     }
 
     [HttpPut("{id:guid}/crdt")]
+    [RequestSizeLimit(6 * 1024 * 1024)]
     [ProducesResponseType(typeof(BoardDetailDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> UpdateCrdtState(
@@ -157,6 +188,17 @@ public sealed class BoardsController(
             );
             return board is not null ? Ok(board) : NotFound();
         }
+        catch (DomainValidationException ex)
+        {
+            return BadRequest(
+                new ProblemDetails
+                {
+                    Status = StatusCodes.Status400BadRequest,
+                    Title = ex.Title,
+                    Detail = ex.Message,
+                }
+            );
+        }
         catch (ForbiddenException)
         {
             return Forbid();
@@ -164,6 +206,7 @@ public sealed class BoardsController(
     }
 
     [HttpDelete("{id:guid}")]
+    [EnableRateLimiting(RateLimitPolicies.SensitiveWrite)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -181,6 +224,7 @@ public sealed class BoardsController(
     }
 
     [HttpPost("{id:guid}/transfer-ownership")]
+    [EnableRateLimiting(RateLimitPolicies.SensitiveWrite)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -284,6 +328,7 @@ public sealed class BoardsController(
     }
 
     [HttpPost("{id:guid}/revisions")]
+    [EnableRateLimiting(RateLimitPolicies.SensitiveWrite)]
     [ProducesResponseType(typeof(BoardRevisionDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -318,6 +363,7 @@ public sealed class BoardsController(
     }
 
     [HttpPost("{id:guid}/revisions/{revisionId:guid}/restore")]
+    [EnableRateLimiting(RateLimitPolicies.SensitiveWrite)]
     [ProducesResponseType(typeof(BoardDetailDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]

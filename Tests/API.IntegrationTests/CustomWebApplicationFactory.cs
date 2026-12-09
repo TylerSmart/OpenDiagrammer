@@ -18,7 +18,10 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
         );
         builder.UseSetting("Authentication:Jwt:Issuer", "OpenDiagrammer");
         builder.UseSetting("Authentication:Jwt:Audience", "OpenDiagrammer");
+        builder.UseSetting("Authentication:Registration:Mode", "Open");
         builder.UseSetting("Authentication:Oidc:Enabled", "true");
         builder.UseSetting("Authentication:Oidc:ProviderName", "TestOIDC");
     }
 }
+
+public class AppWebApplicationFactory : CustomWebApplicationFactory;

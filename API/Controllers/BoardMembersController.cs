@@ -1,15 +1,22 @@
 using System.Security.Claims;
+using App.API.Http;
+using App.API.Hubs;
 using App.Core.Boards;
 using App.Core.Exceptions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.SignalR;
 
 namespace App.API.Controllers;
 
 [ApiController]
 [Route("boards/{boardId:guid}/members")]
 [Authorize]
-public sealed class BoardMembersController(IBoardMemberService memberService) : ControllerBase
+public sealed class BoardMembersController(
+    IBoardMemberService memberService,
+    IHubContext<BoardHub, IBoardClient> hubContext
+) : ControllerBase
 {
     private Guid CurrentUserId =>
         Guid.TryParse(
@@ -41,6 +48,7 @@ public sealed class BoardMembersController(IBoardMemberService memberService) : 
     }
 
     [HttpPost]
+    [EnableRateLimiting(RateLimitPolicies.AuthStrict)]
     [ProducesResponseType(typeof(BoardMemberDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -92,6 +100,7 @@ public sealed class BoardMembersController(IBoardMemberService memberService) : 
     }
 
     [HttpPut("{userId:guid}")]
+    [EnableRateLimiting(RateLimitPolicies.SensitiveWrite)]
     [ProducesResponseType(typeof(BoardMemberDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -112,7 +121,13 @@ public sealed class BoardMembersController(IBoardMemberService memberService) : 
                 request,
                 cancellationToken
             );
-            return member is not null ? Ok(member) : NotFound();
+            if (member is null)
+            {
+                return NotFound();
+            }
+
+            await BoardHub.UpdateUserRoleInBoardAsync(hubContext, boardId, userId, member.Role);
+            return Ok(member);
         }
         catch (ForbiddenException)
         {
@@ -143,6 +158,7 @@ public sealed class BoardMembersController(IBoardMemberService memberService) : 
     }
 
     [HttpDelete("{userId:guid}")]
+    [EnableRateLimiting(RateLimitPolicies.SensitiveWrite)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -161,7 +177,13 @@ public sealed class BoardMembersController(IBoardMemberService memberService) : 
                 userId,
                 cancellationToken
             );
-            return removed ? NoContent() : NotFound();
+            if (!removed)
+            {
+                return NotFound();
+            }
+
+            await BoardHub.EvictUserFromBoardAsync(hubContext, boardId, userId, cancellationToken);
+            return NoContent();
         }
         catch (ForbiddenException)
         {

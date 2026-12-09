@@ -6,11 +6,16 @@
 
 ## 1. Core Domain Entities & Lifecycle
 
-- **`User` (`AppUser` / `Users`):** Authenticated account entity with `Email`, `Username`, optional `PasswordHash`, `OidcSubject`, `OidcProvider`, plus server-synced theme preferences (`ThemeMode`, `ThemeSeedColor`, `ThemeStyle`) and `PersonalAccessTokens`.
+- **`User` (`IAuditable`):**
+  - Stores local credentials (`Email`, `NormalizedEmail`, `Username`, `NormalizedUsername`, `PasswordHash`), `IsAdmin` privilege flag (granted automatically to the first registered user), and optional external OIDC identity (`ExternalProvider`, `ExternalSubjectId`).
+  - Persists user-level UI preferences in `ThemeSettings` via `AccountController` (`/api/account/theme`).
+- **`UserInvite` (`IAuditable`):**
+  - Stores single-use, expiring, SHA-256 hashed invitation tokens (`inv_...` prefix, `TokenPrefix`, `TokenHash`, optional `Email`/`NormalizedEmail`, `ExpiresAt`, `RedeemedAt`, `RedeemedByUserId`, `RevokedAt`) created by Admin users via `/api/account/invites`.
+  - Controls account onboarding when `Authentication:Registration:Mode` is `FirstUserOnly` (Production default) or `InviteOnly`.
 - **`Board`:** Collaborative infinite-canvas diagram board owning metadata (`Name`, `Description`, `BackgroundType`, `BackgroundColor`, `BackgroundOpacity`, `Mode` (`Normal` / `Think`), `ThinkModeConfigJson`), `CrdtState` (`byte[]` Yjs state), and timestamps (`CreatedAt`, `ModifiedAt`, `LastOpenedAt`).
-- **`BoardMember`:** Per-board RBAC membership joining `BoardId` + `UserId` with `BoardRole` (`Owner`, `Editor`, `Viewer`).
+- **`BoardMember`:** Per-board RBAC membership joining `BoardId` + `UserId` with `BoardRole` (`Owner`, `Admin`, `Editor`, `Viewer`).
 - **`BoardRevision`:** Point-in-time snapshot of a board's CRDT state/label for revision history browsing and restoration.
-- **`PersonalAccessToken` (`pat_` prefix):** Scoped, revocable, SHA-256 hashed credentials managed in `/api/account/tokens` for embedded Streamable HTTP MCP (`/api/mcp`). Never accepted on standard REST or SignalR endpoints.
+- **`PersonalAccessToken` (`IAuditable`, `pat_` prefix):** Scoped, revocable, SHA-256 hashed credentials managed in `/api/account/tokens` for embedded Streamable HTTP MCP (`/api/mcp`). Never accepted on standard REST or SignalR endpoints.
 
 ---
 

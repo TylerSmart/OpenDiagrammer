@@ -22,6 +22,8 @@ public sealed class User : IAuditable
 
     public string? ThemeSettings { get; set; }
 
+    public bool IsAdmin { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
 
     public string CreatedBy { get; set; } = "System";
@@ -36,4 +38,6 @@ public sealed class User : IAuditable
     public ICollection<Board> OwnedBoards { get; set; } = new List<Board>();
 
     public ICollection<BoardMember> BoardMemberships { get; set; } = new List<BoardMember>();
+
+    public ICollection<UserInvite> CreatedInvites { get; set; } = new List<UserInvite>();
 }
