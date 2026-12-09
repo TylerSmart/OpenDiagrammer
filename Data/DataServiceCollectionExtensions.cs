@@ -57,6 +57,8 @@ public static class DataServiceCollectionExtensions
         services.AddScoped<IBoardService, BoardService>();
         services.AddScoped<IBoardMemberService, BoardMemberService>();
         services.AddScoped<IUserInviteService, UserInviteService>();
+        services.AddScoped<IUserManagementService, UserManagementService>();
+        services.AddScoped<IUserDeletionHandler, OpenDiagrammerUserDeletionHandler>();
 
         if (
             string.Equals(

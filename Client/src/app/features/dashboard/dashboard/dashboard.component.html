@@ -13,15 +13,31 @@
     </div>
 
     <div class="header-actions">
-      <button
-        mat-flat-button
-        color="primary"
-        class="new-board-btn"
-        (click)="openCreateBoardDialog()"
-      >
-        <mat-icon>add</mat-icon>
-        <span>New Board</span>
-      </button>
+      @if (isAdmin()) {
+        <button
+          type="button"
+          mat-stroked-button
+          data-testid="toggle-all-boards-btn"
+          [color]="showAllInstanceBoards() ? 'primary' : undefined"
+          (click)="toggleAllInstanceBoards()"
+        >
+          <mat-icon>{{
+            showAllInstanceBoards() ? 'admin_panel_settings' : 'folder_shared'
+          }}</mat-icon>
+          <span>{{ showAllInstanceBoards() ? 'All Instance Boards' : 'Show All Boards' }}</span>
+        </button>
+      }
+      @if (canCreateBoard()) {
+        <button
+          mat-flat-button
+          color="primary"
+          class="new-board-btn"
+          (click)="openCreateBoardDialog()"
+        >
+          <mat-icon>add</mat-icon>
+          <span>New Board</span>
+        </button>
+      }
     </div>
   </div>
 
@@ -130,12 +146,18 @@
         } @else {
           <h2>No boards yet</h2>
           <p>
-            Create your first board to start drawing diagrams and collaborating with team members.
+            @if (canCreateBoard()) {
+              Create your first board to start drawing diagrams and collaborating with team members.
+            } @else {
+              Ask a board owner or administrator to share a board with your Guest account.
+            }
           </p>
-          <button mat-flat-button color="primary" (click)="openCreateBoardDialog()">
-            <mat-icon>add</mat-icon>
-            <span>Create Board</span>
-          </button>
+          @if (canCreateBoard()) {
+            <button mat-flat-button color="primary" (click)="openCreateBoardDialog()">
+              <mat-icon>add</mat-icon>
+              <span>Create Board</span>
+            </button>
+          }
         }
       </div>
     } @else {
@@ -202,7 +224,7 @@
                       <span>Manage Members</span>
                     </button>
                   }
-                  @if (canDelete(board.userRole)) {
+                  @if (canDelete(board.userRole) || isAdmin()) {
                     <mat-divider></mat-divider>
                     <button
                       mat-menu-item

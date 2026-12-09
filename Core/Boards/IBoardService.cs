@@ -4,6 +4,7 @@ public interface IBoardService
 {
     Task<IReadOnlyList<BoardSummaryDto>> GetBoardsAsync(
         Guid userId,
+        bool includeAll = false,
         CancellationToken cancellationToken = default
     );
 

@@ -1,5 +1,6 @@
 using App.Core.Authentication;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace App.Core;
 
@@ -11,6 +12,7 @@ public static class CoreServiceCollectionExtensions
 
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddSingleton<Boards.ICrdtMergeService, Boards.YDotNetCrdtMergeService>();
+        services.TryAddSingleton<IRoleCatalog, OpenDiagrammerRoleCatalog>();
 
         return services;
     }

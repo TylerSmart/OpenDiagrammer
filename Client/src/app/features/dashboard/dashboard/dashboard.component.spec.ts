@@ -58,6 +58,7 @@ describe('DashboardComponent', () => {
 
   let mockAuthService: {
     currentUser: ReturnType<typeof vi.fn>;
+    hasRole: ReturnType<typeof vi.fn>;
   };
 
   let mockRouter: {
@@ -101,7 +102,10 @@ describe('DashboardComponent', () => {
         id: 'u-1',
         email: 'alice@example.com',
         username: 'alice',
+        isAdmin: false,
+        role: 'User',
       }),
+      hasRole: vi.fn().mockReturnValue(true),
     };
 
     mockRouter = {

@@ -21,8 +21,9 @@ import {
 export class BoardService {
   private readonly http = inject(HttpClient);
 
-  getBoards(): Observable<BoardSummaryDto[]> {
-    return this.http.get<BoardSummaryDto[]>(apiUrl('/boards'));
+  getBoards(includeAll = false): Observable<BoardSummaryDto[]> {
+    const endpoint = includeAll ? '/boards?includeAll=true' : '/boards';
+    return this.http.get<BoardSummaryDto[]>(apiUrl(endpoint));
   }
 
   getBoardById(id: string): Observable<BoardDetailDto> {

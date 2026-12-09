@@ -22,7 +22,11 @@ public sealed class BoardMcpTools(IBoardService boardService, IUserContext userC
     {
         return McpToolResultHelper.ExecuteAsync(
             user,
-            async () => await boardService.GetBoardsAsync(CurrentUserId, cancellationToken)
+            async () =>
+                await boardService.GetBoardsAsync(
+                    CurrentUserId,
+                    cancellationToken: cancellationToken
+                )
         );
     }
 

@@ -77,6 +77,9 @@ export class DashboardComponent implements OnInit {
   protected readonly sortBy = signal<DashboardSortOption>('modified');
   protected readonly isLoading = signal<boolean>(false);
   protected readonly errorMessage = signal<string | null>(null);
+  protected readonly isAdmin = computed(() => Boolean(this.authService.currentUser()?.isAdmin));
+  protected readonly canCreateBoard = computed(() => this.authService.hasRole('User', 'Admin'));
+  protected readonly showAllInstanceBoards = signal<boolean>(false);
 
   protected readonly BoardBackgroundType = BoardBackgroundType;
   protected readonly BoardMode = BoardMode;
@@ -147,7 +150,7 @@ export class DashboardComponent implements OnInit {
     this.isLoading.set(true);
     this.errorMessage.set(null);
 
-    this.boardService.getBoards().subscribe({
+    this.boardService.getBoards(this.showAllInstanceBoards() && this.isAdmin()).subscribe({
       next: (list) => {
         this.boards.set(list);
         this.isLoading.set(false);
@@ -157,6 +160,11 @@ export class DashboardComponent implements OnInit {
         this.errorMessage.set(err?.error?.detail || err?.error?.title || 'Failed to load boards.');
       },
     });
+  }
+
+  toggleAllInstanceBoards(): void {
+    this.showAllInstanceBoards.update((current) => !current);
+    this.loadBoards();
   }
 
   onSearchChange(event: Event): void {

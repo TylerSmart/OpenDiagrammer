@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using App.Core.Authentication;
 using App.Core.Boards;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace App.API.IntegrationTests;
@@ -257,5 +258,155 @@ public sealed class OpenDiagrammerSecurityHardeningIntegrationTests
         }
 
         return sb.ToString();
+    }
+
+    [TestMethod]
+    public async Task GuestCannotCreateBoards_AdminHasGlobalOversight_AndUserDeletionReassignsBoards()
+    {
+        using var factory = new CustomWebApplicationFactory().WithWebHostBuilder(builder =>
+            builder.UseSetting("Authentication:Registration:Mode", "FirstUserOnly")
+        );
+
+        using var adminClient = factory.CreateClient();
+        var adminReg = await adminClient.PostAsJsonAsync(
+            "/api/auth/register",
+            new RegisterRequest("od_admin@example.com", "od_admin", "Password123!")
+        );
+        adminReg.EnsureSuccessStatusCode();
+        var admin = await adminReg.Content.ReadFromJsonAsync<AuthResponse>();
+        Assert.IsNotNull(admin);
+        Assert.IsTrue(admin.IsAdmin);
+        adminClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            admin.Token
+        );
+
+        // Invite a standard User and a Guest
+        var userInviteResp = await adminClient.PostAsJsonAsync(
+            "/api/account/invites",
+            new CreateUserInviteRequest("Standard User", Role: AppRoles.User)
+        );
+        userInviteResp.EnsureSuccessStatusCode();
+        var userInvite = await userInviteResp.Content.ReadFromJsonAsync<CreatedUserInviteDto>();
+        Assert.IsNotNull(userInvite);
+
+        var guestInviteResp = await adminClient.PostAsJsonAsync(
+            "/api/account/invites",
+            new CreateUserInviteRequest("External Guest", Role: OpenDiagrammerRoleCatalog.GuestRole)
+        );
+        guestInviteResp.EnsureSuccessStatusCode();
+        var guestInvite = await guestInviteResp.Content.ReadFromJsonAsync<CreatedUserInviteDto>();
+        Assert.IsNotNull(guestInvite);
+
+        using var userClient = factory.CreateClient();
+        var userReg = await userClient.PostAsJsonAsync(
+            "/api/auth/register",
+            new RegisterRequest(
+                "od_user@example.com",
+                "od_user",
+                "Password123!",
+                userInvite.PlaintextToken
+            )
+        );
+        userReg.EnsureSuccessStatusCode();
+        var standardUser = await userReg.Content.ReadFromJsonAsync<AuthResponse>();
+        Assert.IsNotNull(standardUser);
+        Assert.AreEqual(AppRoles.User, standardUser.Role);
+        userClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            standardUser.Token
+        );
+
+        using var guestClient = factory.CreateClient();
+        var guestReg = await guestClient.PostAsJsonAsync(
+            "/api/auth/register",
+            new RegisterRequest(
+                "od_guest@example.com",
+                "od_guest",
+                "Password123!",
+                guestInvite.PlaintextToken
+            )
+        );
+        guestReg.EnsureSuccessStatusCode();
+        var guest = await guestReg.Content.ReadFromJsonAsync<AuthResponse>();
+        Assert.IsNotNull(guest);
+        Assert.AreEqual(OpenDiagrammerRoleCatalog.GuestRole, guest.Role);
+        Assert.IsFalse(guest.IsAdmin);
+        guestClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            guest.Token
+        );
+
+        // Guest is blocked from creating boards or listing all instance boards
+        Assert.AreEqual(
+            HttpStatusCode.Forbidden,
+            (
+                await guestClient.PostAsJsonAsync(
+                    "/api/boards",
+                    new CreateBoardRequest("Guest Denied", null, null, null, null)
+                )
+            ).StatusCode
+        );
+        Assert.AreEqual(
+            HttpStatusCode.Forbidden,
+            (await userClient.GetAsync("/api/boards?includeAll=true")).StatusCode
+        );
+
+        // Standard User creates two boards and a revision; shares one with Guest
+        var board1Resp = await userClient.PostAsJsonAsync(
+            "/api/boards",
+            new CreateBoardRequest("Team Architecture", null, null, null, null)
+        );
+        Assert.AreEqual(HttpStatusCode.Created, board1Resp.StatusCode);
+        var board1 = await board1Resp.Content.ReadFromJsonAsync<BoardDetailDto>();
+        Assert.IsNotNull(board1);
+
+        var revResp = await userClient.PostAsJsonAsync(
+            $"/api/boards/{board1.Id}/revisions",
+            new CreateBoardRevisionRequest("Initial Draft")
+        );
+        revResp.EnsureSuccessStatusCode();
+
+        var shareResp = await userClient.PostAsJsonAsync(
+            $"/api/boards/{board1.Id}/members",
+            new AddBoardMemberRequest(guest.Email, BoardRole.Editor)
+        );
+        Assert.AreEqual(HttpStatusCode.Created, shareResp.StatusCode);
+
+        // Guest CAN read the shared board
+        var guestReadResp = await guestClient.GetAsync($"/api/boards/{board1.Id}");
+        Assert.AreEqual(HttpStatusCode.OK, guestReadResp.StatusCode);
+
+        var board2Resp = await userClient.PostAsJsonAsync(
+            "/api/boards",
+            new CreateBoardRequest("Disposable Board", null, null, null, null)
+        );
+        Assert.AreEqual(HttpStatusCode.Created, board2Resp.StatusCode);
+        var board2 = await board2Resp.Content.ReadFromJsonAsync<BoardDetailDto>();
+        Assert.IsNotNull(board2);
+
+        // Admin can list all instance boards via ?includeAll=true, inspect board2, and delete board2
+        var allBoards = await adminClient.GetFromJsonAsync<List<BoardSummaryDto>>(
+            "/api/boards?includeAll=true"
+        );
+        Assert.IsNotNull(allBoards);
+        Assert.IsTrue(allBoards.Any(b => b.Id == board1.Id));
+        Assert.IsTrue(allBoards.Any(b => b.Id == board2.Id));
+
+        var oversightRead = await adminClient.GetAsync($"/api/boards/{board2.Id}");
+        Assert.AreEqual(HttpStatusCode.OK, oversightRead.StatusCode);
+        var oversightDelete = await adminClient.DeleteAsync($"/api/boards/{board2.Id}");
+        Assert.AreEqual(HttpStatusCode.NoContent, oversightDelete.StatusCode);
+
+        // Deleting standardUser reassigns board1 and its revisions cleanly to admin
+        var deleteUserResp = await adminClient.DeleteAsync($"/api/account/users/{standardUser.Id}");
+        Assert.AreEqual(HttpStatusCode.NoContent, deleteUserResp.StatusCode);
+
+        var reassignedBoard = await adminClient.GetFromJsonAsync<BoardDetailDto>(
+            $"/api/boards/{board1.Id}"
+        );
+        Assert.IsNotNull(reassignedBoard);
+        Assert.AreEqual(admin.Id, reassignedBoard.OwnerId);
+        Assert.AreEqual(BoardRole.Owner, reassignedBoard.UserRole);
     }
 }

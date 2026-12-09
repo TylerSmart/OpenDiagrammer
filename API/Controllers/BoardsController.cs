@@ -28,10 +28,25 @@ public sealed class BoardsController(
 
     [HttpGet]
     [ProducesResponseType(typeof(IReadOnlyList<BoardSummaryDto>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetBoards(CancellationToken cancellationToken)
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> GetBoards(
+        [FromQuery] bool includeAll = false,
+        CancellationToken cancellationToken = default
+    )
     {
-        var boards = await boardService.GetBoardsAsync(CurrentUserId, cancellationToken);
-        return Ok(boards);
+        try
+        {
+            var boards = await boardService.GetBoardsAsync(
+                CurrentUserId,
+                includeAll,
+                cancellationToken
+            );
+            return Ok(boards);
+        }
+        catch (ForbiddenException)
+        {
+            return Forbid();
+        }
     }
 
     [HttpGet("{id:guid}")]
@@ -52,6 +67,12 @@ public sealed class BoardsController(
     }
 
     [HttpPost]
+    [Authorize(
+        Policy = App.API
+            .Authentication
+            .AuthenticationServiceCollectionExtensions
+            .BoardCreatorAuthorizationPolicy
+    )]
     [EnableRateLimiting(RateLimitPolicies.SensitiveWrite)]
     [ProducesResponseType(typeof(BoardDetailDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]

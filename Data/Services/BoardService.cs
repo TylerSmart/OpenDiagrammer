@@ -1,4 +1,5 @@
 using System.Text.Json;
+using App.Core.Authentication;
 using App.Core.Boards;
 using App.Core.Exceptions;
 using App.Data.Entities;
@@ -10,14 +11,28 @@ public sealed class BoardService(AppDbContext dbContext) : IBoardService
 {
     public async Task<IReadOnlyList<BoardSummaryDto>> GetBoardsAsync(
         Guid userId,
+        bool includeAll = false,
         CancellationToken cancellationToken = default
     )
     {
-        var boards = await dbContext
+        if (includeAll && !await IsInstanceAdminAsync(userId, cancellationToken))
+        {
+            throw new ForbiddenException(
+                "Administrator privileges are required to list all instance boards."
+            );
+        }
+
+        IQueryable<Board> query = dbContext
             .Boards.AsNoTracking()
             .Include(b => b.Owner)
-            .Include(b => b.Members)
-            .Where(b => b.OwnerId == userId || b.Members.Any(m => m.UserId == userId))
+            .Include(b => b.Members);
+
+        if (!includeAll)
+        {
+            query = query.Where(b => b.OwnerId == userId || b.Members.Any(m => m.UserId == userId));
+        }
+
+        var boards = await query
             .OrderByDescending(b => b.ModifiedAt)
             .ToListAsync(cancellationToken);
 
@@ -27,7 +42,8 @@ public sealed class BoardService(AppDbContext dbContext) : IBoardService
                 var userRole =
                     b.OwnerId == userId
                         ? BoardRole.Owner
-                        : b.Members.First(m => m.UserId == userId).Role;
+                        : b.Members.FirstOrDefault(m => m.UserId == userId)?.Role
+                            ?? BoardRole.Viewer;
 
                 return new BoardSummaryDto(
                     Id: b.Id,
@@ -67,12 +83,16 @@ public sealed class BoardService(AppDbContext dbContext) : IBoardService
         }
 
         var member = board.Members.FirstOrDefault(m => m.UserId == userId);
-        if (board.OwnerId != userId && member is null)
+        if (
+            board.OwnerId != userId
+            && member is null
+            && !await IsInstanceAdminAsync(userId, cancellationToken)
+        )
         {
             throw new ForbiddenException("You do not have permission to view this board.");
         }
 
-        var userRole = board.OwnerId == userId ? BoardRole.Owner : member!.Role;
+        var userRole = board.OwnerId == userId ? BoardRole.Owner : member?.Role ?? BoardRole.Viewer;
 
         var memberDtos = board
             .Members.Select(m => new BoardMemberDto(
@@ -445,7 +465,11 @@ public sealed class BoardService(AppDbContext dbContext) : IBoardService
         }
 
         var member = board.Members.FirstOrDefault(m => m.UserId == userId);
-        if (board.OwnerId != userId && member is null)
+        if (
+            board.OwnerId != userId
+            && member is null
+            && !await IsInstanceAdminAsync(userId, cancellationToken)
+        )
         {
             throw new ForbiddenException("You do not have permission to view this board.");
         }
@@ -469,9 +493,11 @@ public sealed class BoardService(AppDbContext dbContext) : IBoardService
             return false;
         }
 
-        if (board.OwnerId != userId)
+        if (board.OwnerId != userId && !await IsInstanceAdminAsync(userId, cancellationToken))
         {
-            throw new ForbiddenException("Only the board owner can delete this board.");
+            throw new ForbiddenException(
+                "Only the board owner or an administrator can delete this board."
+            );
         }
 
         dbContext.Boards.Remove(board);
@@ -843,5 +869,20 @@ public sealed class BoardService(AppDbContext dbContext) : IBoardService
         {
             return false;
         }
+    }
+
+    private async Task<bool> IsInstanceAdminAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        var caller = await dbContext
+            .Users.AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => new { u.IsAdmin, u.Role })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return caller is not null
+            && (
+                caller.IsAdmin
+                || string.Equals(caller.Role, AppRoles.Admin, StringComparison.OrdinalIgnoreCase)
+            );
     }
 }
