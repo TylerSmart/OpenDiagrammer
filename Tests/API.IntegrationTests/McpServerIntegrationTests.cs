@@ -1,9 +1,13 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Net.WebSockets;
+using System.Text;
 using System.Text.Json;
 using App.Core.Authentication;
 using App.Core.Boards;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
@@ -35,7 +39,7 @@ public sealed class McpServerIntegrationTests
     {
         var response = await _client.PostAsync(
             "/api/mcp",
-            new StringContent("{}", System.Text.Encoding.UTF8, "application/json")
+            new StringContent("{}", Encoding.UTF8, "application/json")
         );
         Assert.AreEqual(HttpStatusCode.Unauthorized, response.StatusCode);
     }
@@ -50,7 +54,7 @@ public sealed class McpServerIntegrationTests
         );
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/mcp")
         {
-            Content = new StringContent("{}", System.Text.Encoding.UTF8, "application/json"),
+            Content = new StringContent("{}", Encoding.UTF8, "application/json"),
         };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auth.Token);
 
@@ -72,7 +76,7 @@ public sealed class McpServerIntegrationTests
 
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/mcp")
         {
-            Content = new StringContent("{}", System.Text.Encoding.UTF8, "application/json"),
+            Content = new StringContent("{}", Encoding.UTF8, "application/json"),
         };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", pat.PlaintextToken);
 
@@ -86,30 +90,39 @@ public sealed class McpServerIntegrationTests
         await RegisterAndAuthorizeAsync("tooltester@example.com", "tooltester", "Password123!");
         var pat = await CreatePatAsync("Tool Tester");
 
-        var testClient = _factory.CreateClient();
-        var transport = new HttpClientTransport(
-            new HttpClientTransportOptions
-            {
-                Endpoint = new Uri(testClient.BaseAddress!, "/api/mcp"),
-                TransportMode = HttpTransportMode.StreamableHttp,
-                AdditionalHeaders = new Dictionary<string, string>
-                {
-                    ["Authorization"] = $"Bearer {pat.PlaintextToken}",
-                },
-            },
-            httpClient: testClient,
-            ownsHttpClient: false
-        );
-
-        await using var mcpClient = await McpClient.CreateAsync(transport);
+        await using var mcpClient = await CreateMcpClientAsync(_factory, pat.PlaintextToken);
 
         var tools = await mcpClient.ListToolsAsync();
         Assert.IsNotNull(tools);
         var toolNames = tools.Select(t => t.Name).ToHashSet();
-        Assert.IsTrue(toolNames.Contains("list_boards"));
-        Assert.IsTrue(toolNames.Contains("get_board"));
-        Assert.IsTrue(toolNames.Contains("create_board"));
-        Assert.IsTrue(toolNames.Contains("list_board_revisions"));
+
+        string[] expectedTools =
+        [
+            "get_diagram_catalog",
+            "list_boards",
+            "get_board",
+            "create_board",
+            "update_board_settings",
+            "delete_board",
+            "create_diagram",
+            "apply_diagram_changes",
+            "upsert_shapes",
+            "connect_shapes",
+            "create_frame",
+            "delete_diagram_elements",
+            "auto_layout_diagram",
+            "configure_think_mode",
+            "list_board_revisions",
+            "create_board_revision",
+            "restore_board_revision",
+            "export_board_svg",
+            "manage_board_members",
+        ];
+
+        foreach (var expected in expectedTools)
+        {
+            Assert.Contains(expected, toolNames, $"Missing expected MCP tool: {expected}");
+        }
 
         var createResult = await mcpClient.CallToolAsync(
             "create_board",
@@ -156,19 +169,573 @@ public sealed class McpServerIntegrationTests
         Assert.IsTrue(tokensAfter.Any(t => t.Id == pat.Token.Id && t.LastUsedAt is not null));
     }
 
+    [TestMethod]
+    public async Task McpClient_PromptsResourcesAndFullDiagramLifecycle_WorkEndToEnd()
+    {
+        await RegisterAndAuthorizeAsync("architect@example.com", "architect", "Password123!");
+        var pat = await CreatePatAsync("Diagram Designer");
+        await using var mcpClient = await CreateMcpClientAsync(_factory, pat.PlaintextToken);
+
+        // 1. Verify Prompts & Resources
+        var prompts = await mcpClient.ListPromptsAsync();
+        var promptNames = prompts.Select(p => p.Name).ToHashSet();
+        Assert.Contains("architecture_diagram", promptNames);
+        Assert.Contains("flowchart_diagram", promptNames);
+        Assert.Contains("uml_class_diagram", promptNames);
+        Assert.Contains("brainstorm_session", promptNames);
+
+        var archPrompt = await mcpClient.GetPromptAsync(
+            "architecture_diagram",
+            new Dictionary<string, object?>
+            {
+                ["systemDescription"] = "Web UI -> API -> SQL Server",
+                ["boardName"] = "Order Architecture",
+            }
+        );
+        Assert.IsNotEmpty(archPrompt.Messages);
+        StringAssert.Contains(
+            ((TextContentBlock)archPrompt.Messages[0].Content).Text,
+            "create_diagram"
+        );
+
+        var resources = await mcpClient.ListResourcesAsync();
+        Assert.IsTrue(resources.Any(r => r.Uri == "opendiagrammer://catalog/shapes-and-styles"));
+        var templates = await mcpClient.ListResourceTemplatesAsync();
+        Assert.IsTrue(templates.Any(t => t.UriTemplate == "opendiagrammer://boards/{boardId}/svg"));
+
+        var catalogRes = await mcpClient.ReadResourceAsync(
+            "opendiagrammer://catalog/shapes-and-styles"
+        );
+        var catalogText = ((TextResourceContents)catalogRes.Contents[0]).Text;
+        StringAssert.Contains(catalogText, "flowchart-database");
+        StringAssert.Contains(catalogText, "uml-class");
+
+        var catalogToolRes = await mcpClient.CallToolAsync("get_diagram_catalog");
+        Assert.AreNotEqual(true, catalogToolRes.IsError);
+        StringAssert.Contains(
+            ((TextContentBlock)catalogToolRes.Content[0]).Text,
+            "presentation-16-9"
+        );
+
+        // 2. One-shot create_diagram with frames, UML, flowchart, sticky notes, and LeftToRight layout
+        var createDiagramResult = await mcpClient.CallToolAsync(
+            "create_diagram",
+            new Dictionary<string, object?>
+            {
+                ["name"] = "Payment Platform",
+                ["description"] = "Generated via MCP",
+                ["layout"] = "LeftToRight",
+                ["frames"] = new object[]
+                {
+                    new { id = "frame-edge", title = "Edge Layer" },
+                    new { id = "frame-core", title = "Core Services" },
+                },
+                ["shapes"] = new object[]
+                {
+                    new
+                    {
+                        id = "client",
+                        type = "uml-actor",
+                        text = "Customer",
+                        color = "blue",
+                        frameId = "frame-edge",
+                    },
+                    new
+                    {
+                        id = "gateway",
+                        type = "rounded-rectangle",
+                        text = "API Gateway",
+                        color = "teal",
+                        frameId = "frame-edge",
+                    },
+                    new
+                    {
+                        id = "order-class",
+                        type = "uml-class",
+                        color = "purple",
+                        frameId = "frame-core",
+                        umlClass = new
+                        {
+                            className = "OrderService",
+                            attributes = new[] { "+ repo: IOrderRepo" },
+                            methods = new[] { "+ createOrder(): Guid" },
+                        },
+                    },
+                    new
+                    {
+                        id = "db",
+                        type = "flowchart-database",
+                        text = "Orders DB",
+                        color = "amber",
+                        frameId = "frame-core",
+                    },
+                    new
+                    {
+                        id = "note-1",
+                        type = "sticky-note",
+                        text = "Idempotent retries",
+                        color = "yellow",
+                    },
+                },
+                ["connections"] = new object[]
+                {
+                    new
+                    {
+                        id = "c-1",
+                        sourceShapeId = "client",
+                        targetShapeId = "gateway",
+                        text = "HTTPS",
+                    },
+                    new
+                    {
+                        id = "c-2",
+                        sourceShapeId = "gateway",
+                        targetShapeId = "order-class",
+                        text = "gRPC",
+                    },
+                    new
+                    {
+                        id = "c-3",
+                        sourceShapeId = "order-class",
+                        targetShapeId = "db",
+                        text = "EF Core",
+                    },
+                },
+            }
+        );
+        Assert.AreNotEqual(true, createDiagramResult.IsError, GetToolText(createDiagramResult));
+        using var createDoc = JsonDocument.Parse(GetToolText(createDiagramResult));
+        var boardId = createDoc.RootElement.GetProperty("boardId").GetGuid();
+        Assert.AreEqual(7, createDoc.RootElement.GetProperty("totalShapes").GetInt32());
+        Assert.AreEqual(2, createDoc.RootElement.GetProperty("totalFrames").GetInt32());
+        Assert.AreEqual(3, createDoc.RootElement.GetProperty("totalConnections").GetInt32());
+
+        // 3. Verify get_board excludes raw crdtState/canvasDataJson and includes structured diagram
+        var getBoardResult = await mcpClient.CallToolAsync(
+            "get_board",
+            new Dictionary<string, object?> { ["boardId"] = boardId }
+        );
+        var getBoardText = GetToolText(getBoardResult);
+        Assert.IsFalse(getBoardText.Contains("crdtState", StringComparison.OrdinalIgnoreCase));
+        StringAssert.Contains(getBoardText, "OrderService");
+        StringAssert.Contains(getBoardText, "Orders DB");
+
+        // Verify REST board endpoint persisted both CanvasDataJson and CrdtState
+        var restBoard = await _client.GetFromJsonAsync<BoardDetailDto>($"/api/boards/{boardId}");
+        Assert.IsNotNull(restBoard);
+        Assert.IsFalse(string.IsNullOrWhiteSpace(restBoard.CanvasDataJson));
+        Assert.IsNotNull(restBoard.CrdtState);
+        Assert.IsNotEmpty(restBoard.CrdtState);
+
+        // 4. Save revision 1, then iteratively mutate (upsert_shapes, connect_shapes, create_frame, auto_layout, delete_diagram_elements)
+        var rev1Res = await mcpClient.CallToolAsync(
+            "create_board_revision",
+            new Dictionary<string, object?> { ["boardId"] = boardId, ["title"] = "Baseline v1" }
+        );
+        Assert.AreNotEqual(true, rev1Res.IsError, GetToolText(rev1Res));
+        var rev1Id = JsonDocument
+            .Parse(GetToolText(rev1Res))
+            .RootElement.GetProperty("id")
+            .GetGuid();
+
+        var upsertRes = await mcpClient.CallToolAsync(
+            "upsert_shapes",
+            new Dictionary<string, object?>
+            {
+                ["boardId"] = boardId,
+                ["shapes"] = new object[]
+                {
+                    new
+                    {
+                        id = "cache",
+                        type = "flowchart-database",
+                        text = "Redis Cache",
+                        color = "red",
+                        frameId = "frame-core",
+                    },
+                    new { id = "gateway", text = "Edge API Gateway" },
+                },
+            }
+        );
+        Assert.AreNotEqual(true, upsertRes.IsError, GetToolText(upsertRes));
+
+        var connectRes = await mcpClient.CallToolAsync(
+            "connect_shapes",
+            new Dictionary<string, object?>
+            {
+                ["boardId"] = boardId,
+                ["connections"] = new object[]
+                {
+                    new
+                    {
+                        id = "c-cache",
+                        sourceShapeId = "order-class",
+                        targetShapeId = "cache",
+                        routing = "curved",
+                        pattern = "dashed",
+                        text = "cache",
+                    },
+                },
+            }
+        );
+        Assert.AreNotEqual(true, connectRes.IsError, GetToolText(connectRes));
+
+        var createFrameRes = await mcpClient.CallToolAsync(
+            "create_frame",
+            new Dictionary<string, object?>
+            {
+                ["boardId"] = boardId,
+                ["id"] = "frame-notes",
+                ["title"] = "Notes",
+                ["containShapeIds"] = new[] { "note-1" },
+            }
+        );
+        Assert.AreNotEqual(true, createFrameRes.IsError, GetToolText(createFrameRes));
+
+        var layoutRes = await mcpClient.CallToolAsync(
+            "auto_layout_diagram",
+            new Dictionary<string, object?> { ["boardId"] = boardId, ["layout"] = "TopToBottom" }
+        );
+        Assert.AreNotEqual(true, layoutRes.IsError, GetToolText(layoutRes));
+
+        var deleteElRes = await mcpClient.CallToolAsync(
+            "delete_diagram_elements",
+            new Dictionary<string, object?>
+            {
+                ["boardId"] = boardId,
+                ["shapeIds"] = new[] { "cache" },
+            }
+        );
+        Assert.AreNotEqual(true, deleteElRes.IsError, GetToolText(deleteElRes));
+        using var delDoc = JsonDocument.Parse(GetToolText(deleteElRes));
+        Assert.IsTrue(
+            delDoc
+                .RootElement.GetProperty("deletedConnectionIds")
+                .EnumerateArray()
+                .Any(x => x.GetString() == "c-cache")
+        );
+
+        // 5. Apply batch changes with saveRevisionTitle, then export SVG via tool and resource
+        var applyRes = await mcpClient.CallToolAsync(
+            "apply_diagram_changes",
+            new Dictionary<string, object?>
+            {
+                ["boardId"] = boardId,
+                ["upsertShapes"] = new object[]
+                {
+                    new
+                    {
+                        id = "audit",
+                        type = "flowchart-document",
+                        text = "Audit Log",
+                        color = "green",
+                    },
+                },
+                ["saveRevisionTitle"] = "With Audit Log",
+            }
+        );
+        Assert.AreNotEqual(true, applyRes.IsError, GetToolText(applyRes));
+        Assert.AreNotEqual(
+            JsonValueKind.Null,
+            JsonDocument
+                .Parse(GetToolText(applyRes))
+                .RootElement.GetProperty("savedRevisionId")
+                .ValueKind
+        );
+
+        var svgToolRes = await mcpClient.CallToolAsync(
+            "export_board_svg",
+            new Dictionary<string, object?> { ["boardId"] = boardId, ["theme"] = "dark" }
+        );
+        Assert.AreNotEqual(true, svgToolRes.IsError, GetToolText(svgToolRes));
+        var svgToolText = JsonDocument
+            .Parse(GetToolText(svgToolRes))
+            .RootElement.GetProperty("svg")
+            .GetString()!;
+        StringAssert.Contains(svgToolText, "Edge API");
+        StringAssert.Contains(svgToolText, "Gateway");
+        StringAssert.Contains(svgToolText, "Audit Log");
+
+        var svgResourceRes = await mcpClient.ReadResourceAsync(
+            $"opendiagrammer://boards/{boardId}/svg"
+        );
+        StringAssert.Contains(
+            ((TextResourceContents)svgResourceRes.Contents[0]).Text,
+            "<svg xmlns=\"http://www.w3.org/2000/svg\""
+        );
+
+        // 6. Restore Baseline v1 revision
+        var restoreRes = await mcpClient.CallToolAsync(
+            "restore_board_revision",
+            new Dictionary<string, object?> { ["boardId"] = boardId, ["revisionId"] = rev1Id }
+        );
+        Assert.AreNotEqual(true, restoreRes.IsError, GetToolText(restoreRes));
+        var restoredText = GetToolText(restoreRes);
+        Assert.IsFalse(restoredText.Contains("Audit Log", StringComparison.Ordinal));
+        StringAssert.Contains(restoredText, "API Gateway");
+
+        // 7. Update board settings & delete board
+        var updateSettingsRes = await mcpClient.CallToolAsync(
+            "update_board_settings",
+            new Dictionary<string, object?>
+            {
+                ["boardId"] = boardId,
+                ["name"] = "Payment Platform v2",
+                ["backgroundType"] = "GridDots",
+            }
+        );
+        Assert.AreNotEqual(true, updateSettingsRes.IsError, GetToolText(updateSettingsRes));
+        StringAssert.Contains(GetToolText(updateSettingsRes), "Payment Platform v2");
+
+        var deleteBoardRes = await mcpClient.CallToolAsync(
+            "delete_board",
+            new Dictionary<string, object?> { ["boardId"] = boardId }
+        );
+        Assert.AreNotEqual(true, deleteBoardRes.IsError, GetToolText(deleteBoardRes));
+
+        var missingGet = await mcpClient.CallToolAsync(
+            "get_board",
+            new Dictionary<string, object?> { ["boardId"] = boardId }
+        );
+        Assert.IsTrue(missingGet.IsError);
+    }
+
+    [TestMethod]
+    public async Task McpClient_EnforcesRbac_ThinkModeViewerParticipation_AndBroadcastsLiveSignalR()
+    {
+        using var factory = new CustomWebApplicationFactory().WithWebHostBuilder(builder =>
+            builder.UseSetting("Authentication:Registration:Mode", "FirstUserOnly")
+        );
+
+        using var ownerClient = factory.CreateClient();
+        var ownerAuth = await RegisterAsync(
+            ownerClient,
+            "mcp_owner@example.com",
+            "mcp_owner",
+            "Password123!"
+        );
+        ownerClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            ownerAuth.Token
+        );
+
+        // Create invite for standard User (who will be a board Viewer) and Guest
+        var viewerInviteResp = await ownerClient.PostAsJsonAsync(
+            "/api/account/invites",
+            new CreateUserInviteRequest("Viewer User", Role: AppRoles.User)
+        );
+        viewerInviteResp.EnsureSuccessStatusCode();
+        var viewerInvite = (
+            await viewerInviteResp.Content.ReadFromJsonAsync<CreatedUserInviteDto>()
+        )!;
+
+        var guestInviteResp = await ownerClient.PostAsJsonAsync(
+            "/api/account/invites",
+            new CreateUserInviteRequest("Guest User", Role: OpenDiagrammerRoleCatalog.GuestRole)
+        );
+        guestInviteResp.EnsureSuccessStatusCode();
+        var guestInvite = (
+            await guestInviteResp.Content.ReadFromJsonAsync<CreatedUserInviteDto>()
+        )!;
+
+        using var viewerClient = factory.CreateClient();
+        var viewerAuth = await RegisterAsync(
+            viewerClient,
+            "mcp_viewer@example.com",
+            "mcp_viewer",
+            "Password123!",
+            viewerInvite.PlaintextToken
+        );
+        viewerClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            viewerAuth.Token
+        );
+
+        using var guestClient = factory.CreateClient();
+        var guestAuth = await RegisterAsync(
+            guestClient,
+            "mcp_guest@example.com",
+            "mcp_guest",
+            "Password123!",
+            guestInvite.PlaintextToken
+        );
+        guestClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            guestAuth.Token
+        );
+
+        var ownerPat = await CreatePatAsync(ownerClient, "Owner PAT");
+        var viewerPat = await CreatePatAsync(viewerClient, "Viewer PAT");
+        var guestPat = await CreatePatAsync(guestClient, "Guest PAT");
+
+        await using var ownerMcp = await CreateMcpClientAsync(factory, ownerPat.PlaintextToken);
+        await using var viewerMcp = await CreateMcpClientAsync(factory, viewerPat.PlaintextToken);
+        await using var guestMcp = await CreateMcpClientAsync(factory, guestPat.PlaintextToken);
+
+        // Guest cannot create boards or diagrams over MCP
+        var guestCreateBoard = await guestMcp.CallToolAsync(
+            "create_board",
+            new Dictionary<string, object?> { ["name"] = "Guest Blocked" }
+        );
+        Assert.IsTrue(guestCreateBoard.IsError);
+
+        var guestCreateDiagram = await guestMcp.CallToolAsync(
+            "create_diagram",
+            new Dictionary<string, object?> { ["name"] = "Guest Diagram Blocked" }
+        );
+        Assert.IsTrue(guestCreateDiagram.IsError);
+
+        // Owner creates a board and adds Viewer via manage_board_members
+        var created = await ownerMcp.CallToolAsync(
+            "create_diagram",
+            new Dictionary<string, object?>
+            {
+                ["name"] = "Live SignalR MCP Board",
+                ["shapes"] = new object[]
+                {
+                    new
+                    {
+                        id = "n1",
+                        type = "rectangle",
+                        text = "Initial Node",
+                        color = "blue",
+                    },
+                },
+            }
+        );
+        Assert.AreNotEqual(true, created.IsError, GetToolText(created));
+        var boardId = JsonDocument
+            .Parse(GetToolText(created))
+            .RootElement.GetProperty("boardId")
+            .GetGuid();
+
+        var addViewer = await ownerMcp.CallToolAsync(
+            "manage_board_members",
+            new Dictionary<string, object?>
+            {
+                ["boardId"] = boardId,
+                ["action"] = "add",
+                ["emailOrUsername"] = viewerAuth.Email,
+                ["role"] = "Viewer",
+            }
+        );
+        Assert.AreNotEqual(true, addViewer.IsError, GetToolText(addViewer));
+
+        // Viewer is blocked from editing in Normal mode or changing Think Mode
+        var viewerBlocked = await viewerMcp.CallToolAsync(
+            "upsert_shapes",
+            new Dictionary<string, object?>
+            {
+                ["boardId"] = boardId,
+                ["shapes"] = new object[]
+                {
+                    new
+                    {
+                        id = "v1",
+                        type = "rectangle",
+                        text = "Nope",
+                    },
+                },
+            }
+        );
+        Assert.IsTrue(viewerBlocked.IsError);
+
+        var viewerThinkBlocked = await viewerMcp.CallToolAsync(
+            "configure_think_mode",
+            new Dictionary<string, object?>
+            {
+                ["boardId"] = boardId,
+                ["action"] = "start",
+                ["timerSeconds"] = 300,
+            }
+        );
+        Assert.IsTrue(viewerThinkBlocked.IsError);
+
+        // Connect live SignalR WebSocket as Owner to verify MCP broadcasts ReceiveCrdtUpdate & ReceiveBoardModeUpdate
+        var (ws, _) = await ConnectSignalRAsync(factory, ownerClient, ownerAuth.Token, boardId);
+        using (ws)
+        {
+            var startThinkRes = await ownerMcp.CallToolAsync(
+                "configure_think_mode",
+                new Dictionary<string, object?>
+                {
+                    ["boardId"] = boardId,
+                    ["action"] = "start",
+                    ["timerSeconds"] = 300,
+                    ["viewerParticipation"] = true,
+                    ["hideOthersWriting"] = false,
+                }
+            );
+            Assert.AreNotEqual(true, startThinkRes.IsError, GetToolText(startThinkRes));
+
+            var modeFrame = await ReceiveSignalRMessagesUntilAsync(
+                ws,
+                s => s.Contains("ReceiveBoardModeUpdate", StringComparison.Ordinal),
+                TimeSpan.FromSeconds(3)
+            );
+            StringAssert.Contains(modeFrame, "ReceiveBoardModeUpdate");
+
+            // Now Viewer CAN add a sticky-note during Think Mode with viewerParticipation=true, and SignalR receives CRDT update!
+            var viewerSticky = await viewerMcp.CallToolAsync(
+                "upsert_shapes",
+                new Dictionary<string, object?>
+                {
+                    ["boardId"] = boardId,
+                    ["shapes"] = new object[]
+                    {
+                        new
+                        {
+                            id = "v-note",
+                            type = "sticky-note",
+                            text = "Viewer Idea",
+                            color = "green",
+                        },
+                    },
+                }
+            );
+            Assert.AreNotEqual(true, viewerSticky.IsError, GetToolText(viewerSticky));
+
+            var crdtFrame = await ReceiveSignalRMessagesUntilAsync(
+                ws,
+                s => s.Contains("ReceiveCrdtUpdate", StringComparison.Ordinal),
+                TimeSpan.FromSeconds(3)
+            );
+            StringAssert.Contains(crdtFrame, "ReceiveCrdtUpdate");
+        }
+    }
+
+    private static string GetToolText(CallToolResult result) =>
+        ((TextContentBlock)result.Content[0]).Text;
+
+    private async Task<McpClient> CreateMcpClientAsync(
+        WebApplicationFactory<Program> factory,
+        string token
+    )
+    {
+        var testClient = factory.CreateClient();
+        var transport = new HttpClientTransport(
+            new HttpClientTransportOptions
+            {
+                Endpoint = new Uri(testClient.BaseAddress!, "/api/mcp"),
+                TransportMode = HttpTransportMode.StreamableHttp,
+                AdditionalHeaders = new Dictionary<string, string>
+                {
+                    ["Authorization"] = $"Bearer {token}",
+                },
+            },
+            httpClient: testClient,
+            ownsHttpClient: true
+        );
+        return await McpClient.CreateAsync(transport);
+    }
+
     private async Task<AuthResponse> RegisterAndAuthorizeAsync(
         string email,
         string username,
         string password
     )
     {
-        var response = await _client.PostAsJsonAsync(
-            "/api/auth/register",
-            new RegisterRequest(email, username, password)
-        );
-        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
-        var auth = await response.Content.ReadFromJsonAsync<AuthResponse>();
-        Assert.IsNotNull(auth);
+        var auth = await RegisterAsync(_client, email, username, password);
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
             "Bearer",
             auth.Token
@@ -176,9 +743,33 @@ public sealed class McpServerIntegrationTests
         return auth;
     }
 
-    private async Task<CreatedPersonalAccessTokenDto> CreatePatAsync(string name)
+    private static async Task<AuthResponse> RegisterAsync(
+        HttpClient client,
+        string email,
+        string username,
+        string password,
+        string? inviteToken = null
+    )
     {
-        var response = await _client.PostAsJsonAsync(
+        var response = await client.PostAsJsonAsync(
+            "/api/auth/register",
+            new RegisterRequest(email, username, password, inviteToken)
+        );
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        var auth = await response.Content.ReadFromJsonAsync<AuthResponse>();
+        Assert.IsNotNull(auth);
+        return auth;
+    }
+
+    private Task<CreatedPersonalAccessTokenDto> CreatePatAsync(string name) =>
+        CreatePatAsync(_client, name);
+
+    private static async Task<CreatedPersonalAccessTokenDto> CreatePatAsync(
+        HttpClient client,
+        string name
+    )
+    {
+        var response = await client.PostAsJsonAsync(
             "/api/account/tokens",
             new CreatePersonalAccessTokenRequest(name)
         );
@@ -186,5 +777,92 @@ public sealed class McpServerIntegrationTests
         var created = await response.Content.ReadFromJsonAsync<CreatedPersonalAccessTokenDto>();
         Assert.IsNotNull(created);
         return created;
+    }
+
+    private static async Task<(WebSocket Socket, string JoinResponse)> ConnectSignalRAsync(
+        WebApplicationFactory<Program> factory,
+        HttpClient client,
+        string token,
+        Guid boardId
+    )
+    {
+        using var negReq = new HttpRequestMessage(
+            HttpMethod.Post,
+            "/api/hubs/board/negotiate?negotiateVersion=1"
+        );
+        negReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var negResp = await client.SendAsync(negReq);
+        negResp.EnsureSuccessStatusCode();
+        using var negDoc = JsonDocument.Parse(await negResp.Content.ReadAsStringAsync());
+        var connToken = negDoc.RootElement.GetProperty("connectionToken").GetString()!;
+
+        var wsClient = factory.Server.CreateWebSocketClient();
+        var ws = await wsClient.ConnectAsync(
+            new Uri(
+                factory.Server.BaseAddress!,
+                $"/api/hubs/board?id={Uri.EscapeDataString(connToken)}&access_token={Uri.EscapeDataString(token)}"
+            ),
+            CancellationToken.None
+        );
+
+        await ws.SendAsync(
+            Encoding.UTF8.GetBytes("{\"protocol\":\"json\",\"version\":1}\u001e"),
+            WebSocketMessageType.Text,
+            true,
+            CancellationToken.None
+        );
+        var handshakeAck = new byte[512];
+        await ws.ReceiveAsync(handshakeAck, CancellationToken.None);
+
+        var joinMsg =
+            $"{{\"type\":1,\"invocationId\":\"1\",\"target\":\"JoinBoard\",\"arguments\":[\"{boardId}\"]}}\u001e";
+        await ws.SendAsync(
+            Encoding.UTF8.GetBytes(joinMsg),
+            WebSocketMessageType.Text,
+            true,
+            CancellationToken.None
+        );
+        var joinResp = await ReceiveSignalRMessagesUntilAsync(
+            ws,
+            s => s.Contains("\"invocationId\":\"1\"", StringComparison.Ordinal),
+            TimeSpan.FromSeconds(3)
+        );
+        StringAssert.Contains(joinResp, boardId.ToString());
+        return (ws, joinResp);
+    }
+
+    private static async Task<string> ReceiveSignalRMessagesUntilAsync(
+        WebSocket ws,
+        Func<string, bool> predicate,
+        TimeSpan timeout
+    )
+    {
+        using var cts = new CancellationTokenSource(timeout);
+        var sb = new StringBuilder();
+        var buffer = new byte[8192];
+        try
+        {
+            while (!cts.IsCancellationRequested)
+            {
+                var result = await ws.ReceiveAsync(buffer, cts.Token);
+                if (result.MessageType == WebSocketMessageType.Close)
+                {
+                    break;
+                }
+
+                sb.Append(Encoding.UTF8.GetString(buffer, 0, result.Count));
+                var accumulated = sb.ToString();
+                if (predicate(accumulated))
+                {
+                    return accumulated;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Return buffered frames on timeout
+        }
+
+        return sb.ToString();
     }
 }

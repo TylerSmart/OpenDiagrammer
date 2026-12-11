@@ -3,7 +3,7 @@ import { signal } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute, Router } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import {
   BoardBackgroundType,
   BoardMode,
@@ -83,6 +83,7 @@ describe('BoardViewComponent', () => {
   let mockSnackBar: {
     open: ReturnType<typeof vi.fn>;
   };
+  let remoteDiagramDataSubject: Subject<CanvasDiagramData>;
 
   beforeEach(async () => {
     mockBoardService = {
@@ -119,12 +120,14 @@ describe('BoardViewComponent', () => {
       open: vi.fn(),
     };
 
+    remoteDiagramDataSubject = new Subject<CanvasDiagramData>();
     const mockCrdtService = {
       initBoard: vi.fn().mockResolvedValue(undefined),
       applyLocalDiagramChange: vi.fn(),
       applyRemoteUpdate: vi.fn(),
+      getDiagramData: vi.fn().mockReturnValue({ shapes: [], connections: [] }),
       localUpdate$: of(),
-      remoteDiagramData$: of(),
+      remoteDiagramData$: remoteDiagramDataSubject.asObservable(),
       diagramData: signal({ shapes: [], connections: [] }),
       destroy: vi.fn(),
     };
@@ -603,6 +606,39 @@ describe('BoardViewComponent', () => {
 
       expect(component['isBoardEmpty']()).toBe(true);
       expect(applySpy).not.toHaveBeenCalled();
+    });
+
+    it('should update isBoardEmpty and board canvasDataJson when remoteDiagramData$ emits', async () => {
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(component['isBoardEmpty']()).toBe(true);
+
+      const remoteData: CanvasDiagramData = {
+        shapes: [
+          {
+            id: 'mcp-shape-1',
+            type: 'rounded-rectangle',
+            x: 100,
+            y: 100,
+            width: 140,
+            height: 80,
+            fillColor: 'var(--canvas-color-blue-fill)',
+            strokeColor: 'var(--canvas-color-blue-stroke)',
+            strokeWidth: 2,
+            text: 'MCP Node',
+            zIndex: 1,
+          },
+        ],
+        connections: [],
+      };
+
+      remoteDiagramDataSubject.next(remoteData);
+      fixture.detectChanges();
+
+      expect(component['isBoardEmpty']()).toBe(false);
+      expect(component['canvasComponent']()?.shapes().length).toBe(1);
+      expect(component['board']()?.canvasDataJson).toContain('mcp-shape-1');
     });
   });
 });

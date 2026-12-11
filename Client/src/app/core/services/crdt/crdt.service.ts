@@ -265,15 +265,32 @@ export class CrdtService {
   private syncDiagramDataFromDoc(): void {
     const shapes: CanvasShape[] = [];
     for (const shape of this.shapesMap.values()) {
-      shapes.push(shape);
+      shapes.push(this.normalizeCrdtValue(shape));
     }
 
     const connections: CanvasConnection[] = [];
     for (const conn of this.connectionsMap.values()) {
-      connections.push(conn);
+      connections.push(this.normalizeCrdtValue(conn));
     }
 
     this.diagramData.set({ shapes, connections });
+  }
+
+  private normalizeCrdtValue<T>(value: T): T {
+    if (typeof value === 'bigint') {
+      return Number(value) as unknown as T;
+    }
+    if (Array.isArray(value)) {
+      return value.map((item: unknown) => this.normalizeCrdtValue(item)) as unknown as T;
+    }
+    if (value !== null && typeof value === 'object') {
+      const normalized: Record<string, unknown> = {};
+      for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+        normalized[key] = this.normalizeCrdtValue(entry);
+      }
+      return normalized as T;
+    }
+    return value;
   }
 
   public undo(): void {

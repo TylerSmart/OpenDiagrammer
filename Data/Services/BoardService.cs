@@ -133,6 +133,16 @@ public sealed class BoardService(AppDbContext dbContext) : IBoardService
     )
     {
         var user = await dbContext.Users.FirstAsync(u => u.Id == userId, cancellationToken);
+        if (
+            string.Equals(
+                user.Role,
+                OpenDiagrammerRoleCatalog.GuestRole,
+                StringComparison.OrdinalIgnoreCase
+            ) && !user.IsAdmin
+        )
+        {
+            throw new ForbiddenException("Guest users cannot create new boards.");
+        }
 
         var board = new Board
         {

@@ -4448,5 +4448,46 @@ describe('CanvasComponent', () => {
       component.handleKeyDown(new KeyboardEvent('keydown', { key: 'Escape' }));
       expect(component.activeTool()).toBe('select');
     });
+
+    it('should apply external diagram data when readOnly and reset external flag for later edits', () => {
+      const emitted: CanvasDiagramData[] = [];
+      component.diagramChange.subscribe((d) => emitted.push(d));
+
+      fixture.componentRef.setInput('readOnly', true);
+      fixture.detectChanges();
+
+      component.applyExternalDiagramData({
+        shapes: [
+          {
+            id: 'ext-1',
+            type: 'rectangle',
+            x: 50,
+            y: 60,
+            width: 120,
+            height: 80,
+            fillColor: '#ffffff',
+            strokeColor: '#374151',
+            strokeWidth: 2,
+            text: 'External',
+            zIndex: 1,
+          },
+        ],
+        connections: [],
+      });
+      fixture.detectChanges();
+
+      expect(component.shapes().length).toBe(1);
+      expect(component.shapes()[0].id).toBe('ext-1');
+      expect(emitted.length).toBe(0);
+
+      fixture.componentRef.setInput('readOnly', false);
+      fixture.detectChanges();
+
+      component.createShape('rectangle', { x: 250, y: 250 });
+      fixture.detectChanges();
+
+      expect(component.shapes().length).toBe(2);
+      expect(emitted.length).toBeGreaterThan(0);
+    });
   });
 });

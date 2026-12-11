@@ -1569,12 +1569,12 @@ export class CanvasComponent {
     effect(() => {
       const shapes = this.shapes();
       const connections = this.connections();
-      if (!this.hasLoadedInitialData || this.readOnly()) {
-        return;
-      }
       untracked(() => {
         if (this.isApplyingExternalData) {
           this.isApplyingExternalData = false;
+          return;
+        }
+        if (!this.hasLoadedInitialData || this.readOnly()) {
           return;
         }
         if (this.isActivelyDragging()) {

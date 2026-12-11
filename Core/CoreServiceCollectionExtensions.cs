@@ -12,6 +12,8 @@ public static class CoreServiceCollectionExtensions
 
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddSingleton<Boards.ICrdtMergeService, Boards.YDotNetCrdtMergeService>();
+        services.AddSingleton<Boards.IYDotNetDiagramCodec, Boards.YDotNetDiagramCodec>();
+        services.TryAddSingleton<Boards.IBoardRealtimeNotifier, Boards.NullBoardRealtimeNotifier>();
         services.TryAddSingleton<IRoleCatalog, OpenDiagrammerRoleCatalog>();
 
         return services;

@@ -187,6 +187,8 @@ export class BoardViewComponent implements OnInit {
         if (canvas) {
           canvas.applyExternalDiagramData(data);
         }
+        this.isBoardEmpty.set(data.shapes.length === 0);
+        this.board.update((b) => (b ? { ...b, canvasDataJson: JSON.stringify(data) } : null));
       });
 
     this.saveTrigger$
@@ -291,9 +293,12 @@ export class BoardViewComponent implements OnInit {
     const syncInit = await this.realtimeService.startConnection(boardId);
     if (syncInit?.crdtState) {
       this.crdtService.applyRemoteUpdate(base64ToUint8Array(syncInit.crdtState));
-      const latest = this.crdtService.getDiagramData();
+    }
+    const latest = this.crdtService.diagramData();
+    if (syncInit?.crdtState || latest.shapes.length > 0 || latest.connections.length > 0) {
+      this.isBoardEmpty.set(latest.shapes.length === 0);
       const canvas = this.canvasComponent();
-      if (canvas && latest.shapes.length > 0) {
+      if (canvas) {
         canvas.applyExternalDiagramData(latest);
       }
     }

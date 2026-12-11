@@ -57,6 +57,18 @@ public static class McpToolResultHelper
         {
             return Error(ex.Message);
         }
+        catch (KeyNotFoundException ex)
+        {
+            return Error(ex.Message);
+        }
+        catch (ArgumentException ex)
+        {
+            return Error(ex.Message);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Error(ex.Message);
+        }
         catch (Exception ex)
         {
             return Error($"An error occurred executing the tool: {ex.Message}");

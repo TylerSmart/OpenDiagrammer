@@ -168,4 +168,31 @@ describe('CrdtService', () => {
     service.deleteConnection('c1');
     expect(service.diagramData().connections.length).toBe(0);
   });
+
+  it('should normalize BigInt values from Yjs CRDT payloads into numbers', async () => {
+    await service.initBoard('board-bigint');
+
+    service.getRawDoc().transact(() => {
+      service
+        .getRawDoc()
+        .getMap('shapes')
+        .set('s-bigint', {
+          id: 's-bigint',
+          type: 'rectangle',
+          x: 100,
+          y: 120,
+          width: 140,
+          height: 80,
+          strokeColor: '#000000',
+          fillColor: '#ffffff',
+          strokeWidth: 2,
+          zIndex: BigInt(3),
+        });
+    }, 'remote');
+
+    const shape = service.diagramData().shapes[0];
+    expect(typeof shape.zIndex).toBe('number');
+    expect(shape.zIndex).toBe(3);
+    expect(() => JSON.stringify(service.diagramData())).not.toThrow();
+  });
 });
