@@ -25,6 +25,7 @@
   - **`Owner`**: Full control — read, edit canvas/CRDT, change board settings & mode, manage members/roles (`BoardMembersDialogComponent`), delete board.
   - **`Editor`**: Read and edit canvas/CRDT, create revisions, switch modes where permitted; cannot delete the board or manage members unless `Owner`.
   - **`Viewer`**: Read-only canvas access; CRDT mutations must be rejected server-side.
+- Sharing a board (`AddMemberAsync`) or updating a member's role (`UpdateMemberRoleAsync`) dispatches non-fatal PWA Web Push notifications to the affected collaborator (deep-linked to `/boards/{boardId}`, skipping self-actions).
 - Canvas Yjs binary updates flow through `YDotNet` (`CrdtMergeService`, `YDotNet.Native.*` runtime assets) and are persisted in EF Core (`Board.CrdtState`) and broadcast over SignalR (`BoardHub` mapped at both `/hubs/board` and `/api/hubs/board`).
 
 ---

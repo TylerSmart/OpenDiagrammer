@@ -1,6 +1,7 @@
 using App.Core.Account;
 using App.Core.Authentication;
 using App.Core.Boards;
+using App.Core.Push;
 using App.Data.Auditing;
 using App.Data.Services;
 using Microsoft.EntityFrameworkCore;
@@ -61,6 +62,7 @@ public static class DataServiceCollectionExtensions
         services.AddScoped<IUserInviteService, UserInviteService>();
         services.AddScoped<IUserManagementService, UserManagementService>();
         services.AddScoped<IUserDeletionHandler, OpenDiagrammerUserDeletionHandler>();
+        services.AddScoped<IPushNotificationService, PushNotificationService>();
 
         if (
             string.Equals(

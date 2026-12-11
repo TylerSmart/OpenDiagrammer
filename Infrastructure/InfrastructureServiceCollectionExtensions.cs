@@ -1,7 +1,9 @@
 using App.Core.Authentication;
 using App.Core.Boards;
+using App.Core.Push;
 using App.Infrastructure.Authentication;
 using App.Infrastructure.Boards;
+using App.Infrastructure.Push;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -24,6 +26,9 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddHttpClient<IOidcService, OidcService>();
 
         services.AddSingleton<IBoardImageRenderer, SkiaBoardImageRenderer>();
+
+        services.Configure<WebPushOptions>(configuration.GetSection(WebPushOptions.SectionName));
+        services.AddHttpClient<IWebPushClient, WebPushClient>();
 
         return services;
     }

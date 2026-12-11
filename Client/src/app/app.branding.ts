@@ -14,6 +14,8 @@ export const APP_LOGIN_SUBTITLE = 'Sign in to collaborate on diagrams in real ti
 export const APP_REGISTER_SUBTITLE =
   'Create an account to create boards and collaborate on diagrams in real time';
 export const APP_PWA_SUBTITLE = 'Add to your Home Screen for quick, full-screen access';
+export const APP_PUSH_DESCRIPTION =
+  'Receive push notifications on this device when someone shares a board with you or updates your board role.';
 export const APP_PWA_SUPPRESS_UPDATE_URL_SEGMENTS: readonly string[] = ['/board/'];
 
 export const APP_PREVIEW_HEADING = 'OpenDiagrammer Studio';
