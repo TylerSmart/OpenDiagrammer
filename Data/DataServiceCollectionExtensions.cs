@@ -54,6 +54,7 @@ public static class DataServiceCollectionExtensions
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IAccountService, AccountService>();
         services.AddScoped<IPersonalAccessTokenService, PersonalAccessTokenService>();
+        services.AddScoped<IMcpOAuthService, McpOAuthService>();
         services.AddScoped<IBoardService, BoardService>();
         services.AddScoped<IBoardMemberService, BoardMemberService>();
         services.AddScoped<IUserInviteService, UserInviteService>();

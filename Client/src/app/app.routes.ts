@@ -8,6 +8,14 @@ export const routes: Routes = [
     canActivate: [guestGuard],
   },
   {
+    path: 'oauth/authorize',
+    loadComponent: () =>
+      import('./features/oauth-consent/oauth-consent/oauth-consent.component').then(
+        (m) => m.OAuthConsentComponent,
+      ),
+    canActivate: [authGuard],
+  },
+  {
     path: 'board/:id',
     loadComponent: () =>
       import('./features/board/board-view/board-view.component').then((m) => m.BoardViewComponent),

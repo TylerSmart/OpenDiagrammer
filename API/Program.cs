@@ -356,6 +356,8 @@ app.MapPost("/api/_lenser/ingest", () => Results.Accepted())
     .WithMetadata(new RequestSizeLimitAttribute(256 * 1024))
     .ExcludeFromDescription();
 
+app.MapMcpOAuthDiscoveryEndpoints();
+
 app.MapMcp("/api/mcp")
     .RequireAuthorization(
         App.API.Authentication.AuthenticationServiceCollectionExtensions.McpAuthorizationPolicy

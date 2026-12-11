@@ -7,6 +7,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\Core\App.Core.csproj" />
+    <ProjectReference Include="..\..\Data\App.Data.csproj" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="10.0.11" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="YDotNet.Native.Win32" Version="0.6.0" />
