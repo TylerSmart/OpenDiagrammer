@@ -71,8 +71,11 @@ describe('BoardViewComponent', () => {
     canShowInstallOption: ReturnType<typeof vi.fn>;
     updateAvailable: ReturnType<typeof vi.fn>;
     isApplyingUpdate: ReturnType<typeof vi.fn>;
+    canCheckForUpdate: ReturnType<typeof vi.fn>;
+    isCheckingForUpdate: ReturnType<typeof vi.fn>;
     promptInstall: ReturnType<typeof vi.fn>;
     applyUpdate: ReturnType<typeof vi.fn>;
+    checkForUpdateManually: ReturnType<typeof vi.fn>;
   };
   let mockRouter: {
     navigate: ReturnType<typeof vi.fn>;
@@ -107,8 +110,11 @@ describe('BoardViewComponent', () => {
       canShowInstallOption: vi.fn().mockReturnValue(false),
       updateAvailable: vi.fn().mockReturnValue(false),
       isApplyingUpdate: vi.fn().mockReturnValue(false),
+      canCheckForUpdate: vi.fn().mockReturnValue(false),
+      isCheckingForUpdate: vi.fn().mockReturnValue(false),
       promptInstall: vi.fn(),
       applyUpdate: vi.fn(),
+      checkForUpdateManually: vi.fn(),
     };
     mockRouter = {
       navigate: vi.fn(),
@@ -639,6 +645,36 @@ describe('BoardViewComponent', () => {
       expect(component['isBoardEmpty']()).toBe(false);
       expect(component['canvasComponent']()?.shapes().length).toBe(1);
       expect(component['board']()?.canvasDataJson).toContain('mcp-shape-1');
+    });
+
+    it('shows Check for Updates in board user menu when installed and swaps to Update App when ready', () => {
+      mockPwaService.canCheckForUpdate.mockReturnValue(true);
+      mockPwaService.updateAvailable.mockReturnValue(false);
+      fixture.detectChanges();
+
+      const userMenuBtn = fixture.nativeElement.querySelector(
+        'button.user-profile-btn',
+      ) as HTMLButtonElement;
+      userMenuBtn.click();
+      fixture.detectChanges();
+
+      const checkBtn = document.querySelector(
+        '[data-testid="pwa-check-update-menu-item"]',
+      ) as HTMLButtonElement | null;
+      expect(checkBtn).toBeTruthy();
+      expect(checkBtn?.textContent).toContain('Check for Updates');
+      expect(document.querySelector('[data-testid="pwa-update-menu-item"]')).toBeNull();
+
+      checkBtn?.click();
+      expect(mockPwaService.checkForUpdateManually).toHaveBeenCalledTimes(1);
+
+      mockPwaService.updateAvailable.mockReturnValue(true);
+      fixture.detectChanges();
+      userMenuBtn.click();
+      fixture.detectChanges();
+
+      expect(document.querySelector('[data-testid="pwa-check-update-menu-item"]')).toBeNull();
+      expect(document.querySelector('[data-testid="pwa-update-menu-item"]')).toBeTruthy();
     });
   });
 });
