@@ -31,9 +31,9 @@
 
 ## 3. MCP Server (`API/Mcp/`)
 
-- Embedded Streamable HTTP MCP server at `/api/mcp` exposes authenticated diagramming tools, prompts, and resources scoped to `IUserContext.UserId` and backed by `YDotNetDiagramCodec` + `IBoardRealtimeNotifier` (SignalR live sync):
-  - **Discovery & Metadata:** `get_diagram_catalog`, `list_boards`, `get_board` (live CRDT-decoded diagram without raw binary `CrdtState`), `create_board`, `update_board_settings`, `delete_board`
-  - **Diagram Creation & Editing:** `create_diagram`, `apply_diagram_changes`, `upsert_shapes`, `connect_shapes`, `create_frame`, `delete_diagram_elements`, `auto_layout_diagram`
-  - **Collaboration, Revisions & Export:** `configure_think_mode`, `list_board_revisions`, `create_board_revision`, `restore_board_revision`, `export_board_svg`, `manage_board_members`
-  - **MCP Prompts & Resources:** `architecture_diagram`, `flowchart_diagram`, `uml_class_diagram`, `brainstorm_session`; `opendiagrammer://catalog/shapes-and-styles` and `opendiagrammer://boards/{boardId}/svg`
+- Embedded Streamable HTTP MCP server at `/api/mcp` exposes authenticated diagramming tools, prompts, and resources scoped to `IUserContext.UserId` and backed by `YDotNetDiagramCodec`, `DiagramGeometryAnalyzer`, `IBoardImageRenderer` (`SkiaBoardImageRenderer`), and `IBoardRealtimeNotifier` (SignalR live sync):
+  - **Discovery & Metadata:** `get_diagram_catalog`, `list_boards`, `get_board` (live CRDT-decoded diagram without raw binary `CrdtState`, including `shapeBounds`, `connectionRoutes`, and `diagnostics`), `create_board`, `update_board_settings`, `delete_board`
+  - **Diagram Creation & Editing:** `create_diagram`, `apply_diagram_changes`, `upsert_shapes`, `connect_shapes`, `create_frame`, `delete_diagram_elements`, `auto_layout_diagram` (mutations return `bounds`, `shapeBounds`, `connectionRoutes`, and `diagnostics`)
+  - **Collaboration, Revisions, Export & Visual Inspection:** `configure_think_mode`, `list_board_revisions`, `create_board_revision`, `restore_board_revision`, `export_board_svg`, `render_board_image` (returns PNG `ImageContentBlock` + geometry/diagnostics metadata), `manage_board_members`
+  - **MCP Prompts & Resources:** `architecture_diagram`, `flowchart_diagram`, `uml_class_diagram`, `brainstorm_session`; `opendiagrammer://catalog/shapes-and-styles`, `opendiagrammer://boards/{boardId}/svg`, and `opendiagrammer://boards/{boardId}/image`
 - PATs (`pat_...`) and MCP OAuth access tokens authenticate only against `/api/mcp`; SignalR `/hubs/board` and `/api/hubs/board` authenticate via standard JWT (including `?access_token=` query string for WebSockets).

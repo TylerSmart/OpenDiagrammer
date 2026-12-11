@@ -35,7 +35,8 @@ public sealed class DiagramMcpPrompts
                - `flowchart-database` (`amber` or `green`) for databases/caches/queues
                - `sticky-note` (`yellow`) for brief architectural callouts
             5. Give every shape a short symbolic `id` and connect them with labeled `connections` (`routing: "orthogonal"` or `"curved"`).
-            6. After creating the board, share the `boardId` and `boardPath` (`/board/{boardId}`) so the user can open it directly.
+            6. Inspect `diagnostics` and `connectionRoutes` in the response and call `render_board_image` to visually verify there are no overlapping shapes, crossed boxes, or tangled connector trunks; refine with `apply_diagram_changes` if needed.
+            7. After creating and verifying the board, share the `boardId` and `boardPath` (`/board/{boardId}`) so the user can open it directly.
             """;
 
         return new PromptMessage
@@ -72,7 +73,7 @@ public sealed class DiagramMcpPrompts
                - `flowchart-decision` (`amber`) for conditional branches, with `"Yes"` / `"No"` labels on outgoing `connections`
                - `flowchart-io` (`teal`) for inputs/outputs and `flowchart-document` (`purple`) for generated artifacts
             4. Assign symbolic `id`s to every node and connect all branches cleanly.
-            5. Share the resulting `boardId` and `boardPath`.
+            5. Inspect `diagnostics` and call `render_board_image` to visually verify layout clarity before sharing the resulting `boardId` and `boardPath`.
             """;
 
         return new PromptMessage
@@ -105,7 +106,7 @@ public sealed class DiagramMcpPrompts
             2. Call `create_diagram` with `layout: "TopToBottom"` (or `"LeftToRight"` for wide hierarchies) and `horizontalSpacing: 100`, `verticalSpacing: 90`.
             3. Use `type: "uml-class"` with structured `umlClass: { className, attributes, methods }` and `type: "uml-interface"` with `umlInterface: { interfaceName, methods }` so compartments auto-size cleanly. Use `uml-package` or `frames` to group modules.
             4. Model relationships using `connections` with clear labels (`"1..*"`, `"implements"`, `"extends"`, `"uses"`) and appropriate `pattern` (`"dashed"` for implements/dependencies, `"solid"` for associations/inheritance).
-            5. Share the resulting `boardId` and `boardPath`.
+            5. Inspect `diagnostics` and `shapeBounds`, and call `render_board_image` to visually verify no compartment clipping or connector collisions before sharing the `boardId` and `boardPath`.
             """;
 
         return new PromptMessage
@@ -138,7 +139,7 @@ public sealed class DiagramMcpPrompts
             1. {titleHint}.
             2. Call `create_diagram` with `layout: "Grid"`, creating 2–4 thematic `frames` (e.g., Ideas, Questions, Risks, Next Steps) populated with starter `sticky-note` prompts using distinct `color` presets (`yellow`, `blue`, `green`, `pink`, `purple`).
             3. Then call `configure_think_mode` on the created `boardId` with `action: "start"`, `timerSeconds: {timerSeconds}`, and `viewerParticipation: true` so collaborators can immediately contribute sticky notes.
-            4. Share the `boardId`, `boardPath`, and active Think Mode settings.
+            4. Call `render_board_image` to visually verify the workspace layout, then share the `boardId`, `boardPath`, and active Think Mode settings.
             """;
 
         return new PromptMessage

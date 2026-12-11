@@ -322,11 +322,490 @@ public static class DiagramLayoutEngine
         var updatedConnections = RecomputeConnectionAnchors(
             workingShapes,
             connections,
+            layoutMode,
             recomputeAnchors ? movedShapeIds : null,
             preserveWaypointsConnectionIds
         );
 
+        if (recomputeAnchors && updatedConnections.Count > 1)
+        {
+            updatedConnections = SeparateOverlappingOrthogonalTrunks(
+                workingShapes,
+                updatedConnections,
+                preserveWaypointsConnectionIds
+            );
+        }
+
         return (workingShapes, updatedConnections);
+    }
+
+    private static IReadOnlyList<CanvasConnectionDto> SeparateOverlappingOrthogonalTrunks(
+        IReadOnlyList<CanvasShapeDto> shapes,
+        IReadOnlyList<CanvasConnectionDto> connections,
+        IReadOnlySet<string>? preserveWaypointsConnectionIds
+    )
+    {
+        var shapeMap = shapes.ToDictionary(s => s.Id, StringComparer.Ordinal);
+        var updated = connections.ToArray();
+
+        const double stub = 20.0;
+        const double tolerance = 4.0;
+
+        var oppositeVerticalCandidates =
+            new List<(
+                int Index,
+                CanvasPointDto Start,
+                CanvasPointDto End,
+                double MidY,
+                double MinX,
+                double MaxX,
+                double ChMinY,
+                double ChMaxY
+            )>();
+        var oppositeHorizontalCandidates =
+            new List<(
+                int Index,
+                CanvasPointDto Start,
+                CanvasPointDto End,
+                double MidX,
+                double MinY,
+                double MaxY,
+                double ChMinX,
+                double ChMaxX
+            )>();
+        var directHorizontalCandidates =
+            new List<(
+                int Index,
+                CanvasPointDto Start,
+                CanvasPointDto End,
+                double Y,
+                double MinX,
+                double MaxX
+            )>();
+        var directVerticalCandidates =
+            new List<(
+                int Index,
+                CanvasPointDto Start,
+                CanvasPointDto End,
+                double X,
+                double MinY,
+                double MaxY
+            )>();
+        var sameAnchorCandidates =
+            new List<(
+                int Index,
+                string Anchor,
+                CanvasPointDto Start,
+                CanvasPointDto End,
+                double LaneCoord,
+                double SpanMin,
+                double SpanMax
+            )>();
+
+        for (var i = 0; i < updated.Length; i++)
+        {
+            var conn = updated[i];
+            if (
+                conn.Routing != "orthogonal"
+                || string.IsNullOrWhiteSpace(conn.TargetShapeId)
+                || string.IsNullOrWhiteSpace(conn.TargetAnchor)
+                || conn.SourceShapeId == conn.TargetShapeId
+                || (conn.Waypoints is { Count: > 0 })
+                || preserveWaypointsConnectionIds?.Contains(conn.Id) == true
+                || !shapeMap.TryGetValue(conn.SourceShapeId, out var src)
+                || !shapeMap.TryGetValue(conn.TargetShapeId, out var dst)
+            )
+            {
+                continue;
+            }
+
+            var start = DiagramGeometryAnalyzer.GetShapeAnchorPoint(src, conn.SourceAnchor);
+            var end = DiagramGeometryAnalyzer.GetShapeAnchorPoint(dst, conn.TargetAnchor);
+
+            if (conn.SourceAnchor == conn.TargetAnchor)
+            {
+                var laneCoord = conn.SourceAnchor switch
+                {
+                    "bottom" => Math.Max(start.Y, end.Y) + stub,
+                    "top" => Math.Min(start.Y, end.Y) - stub,
+                    "left" => Math.Min(start.X, end.X) - stub,
+                    _ => Math.Max(start.X, end.X) + stub,
+                };
+                var isHoriz = conn.SourceAnchor is "bottom" or "top";
+                var spanMin = isHoriz ? Math.Min(start.X, end.X) : Math.Min(start.Y, end.Y);
+                var spanMax = isHoriz ? Math.Max(start.X, end.X) : Math.Max(start.Y, end.Y);
+                if (spanMax - spanMin > 4)
+                {
+                    sameAnchorCandidates.Add(
+                        (i, conn.SourceAnchor, start, end, laneCoord, spanMin, spanMax)
+                    );
+                }
+                continue;
+            }
+
+            if (
+                (conn.SourceAnchor == "bottom" && conn.TargetAnchor == "top")
+                || (conn.SourceAnchor == "top" && conn.TargetAnchor == "bottom")
+            )
+            {
+                var minY = Math.Min(start.Y, end.Y);
+                var maxY = Math.Max(start.Y, end.Y);
+                var isOppositeForward =
+                    (conn.SourceAnchor == "bottom" && end.Y >= start.Y + 2 * stub)
+                    || (conn.SourceAnchor == "top" && start.Y >= end.Y + 2 * stub);
+
+                if (Math.Abs(start.X - end.X) <= tolerance && maxY - minY >= 44)
+                {
+                    directVerticalCandidates.Add(
+                        (i, start, end, (start.X + end.X) / 2.0, minY, maxY)
+                    );
+                }
+                else if (isOppositeForward && Math.Abs(start.X - end.X) > tolerance)
+                {
+                    var midY = (start.Y + end.Y) / 2.0;
+                    oppositeVerticalCandidates.Add(
+                        (
+                            i,
+                            start,
+                            end,
+                            midY,
+                            Math.Min(start.X, end.X),
+                            Math.Max(start.X, end.X),
+                            minY + stub,
+                            maxY - stub
+                        )
+                    );
+                }
+            }
+            else if (
+                (conn.SourceAnchor == "right" && conn.TargetAnchor == "left")
+                || (conn.SourceAnchor == "left" && conn.TargetAnchor == "right")
+            )
+            {
+                var minX = Math.Min(start.X, end.X);
+                var maxX = Math.Max(start.X, end.X);
+                var isOppositeForward =
+                    (conn.SourceAnchor == "right" && end.X >= start.X + 2 * stub)
+                    || (conn.SourceAnchor == "left" && start.X >= end.X + 2 * stub);
+
+                if (Math.Abs(start.Y - end.Y) <= tolerance && maxX - minX >= 44)
+                {
+                    directHorizontalCandidates.Add(
+                        (i, start, end, (start.Y + end.Y) / 2.0, minX, maxX)
+                    );
+                }
+                else if (isOppositeForward && Math.Abs(start.Y - end.Y) > tolerance)
+                {
+                    var midX = (start.X + end.X) / 2.0;
+                    oppositeHorizontalCandidates.Add(
+                        (
+                            i,
+                            start,
+                            end,
+                            midX,
+                            Math.Min(start.Y, end.Y),
+                            Math.Max(start.Y, end.Y),
+                            minX + stub,
+                            maxX - stub
+                        )
+                    );
+                }
+            }
+        }
+
+        // 1. Opposite vertical channels (horizontal middle trunks)
+        foreach (
+            var group in GroupOverlappingCandidates(
+                oppositeVerticalCandidates,
+                (a, b) =>
+                    Math.Abs(a.MidY - b.MidY) <= tolerance
+                    && Math.Min(a.MaxX, b.MaxX) - Math.Max(a.MinX, b.MinX) > tolerance
+            )
+        )
+        {
+            if (group.Count < 2)
+            {
+                continue;
+            }
+
+            var minAllowedY = group.Max(g => g.ChMinY);
+            var maxAllowedY = group.Min(g => g.ChMaxY);
+            if (maxAllowedY - minAllowedY < 6)
+            {
+                continue;
+            }
+
+            var ordered = group
+                .OrderBy(g => Math.Min(g.Start.X, g.End.X))
+                .ThenBy(g => g.MaxX - g.MinX)
+                .ThenBy(g => updated[g.Index].Id, StringComparer.Ordinal)
+                .ToList();
+
+            var center = (minAllowedY + maxAllowedY) / 2.0;
+            var step = Math.Min(16.0, (maxAllowedY - minAllowedY) / (ordered.Count - 1));
+            var startLane = center - step * (ordered.Count - 1) / 2.0;
+
+            for (var k = 0; k < ordered.Count; k++)
+            {
+                var item = ordered[k];
+                var laneY = Math.Round(startLane + k * step);
+                updated[item.Index] = updated[item.Index] with
+                {
+                    Waypoints =
+                    [
+                        new CanvasPointDto(Math.Round(item.Start.X), laneY),
+                        new CanvasPointDto(Math.Round(item.End.X), laneY),
+                    ],
+                };
+            }
+        }
+
+        // 2. Opposite horizontal channels (vertical middle trunks)
+        foreach (
+            var group in GroupOverlappingCandidates(
+                oppositeHorizontalCandidates,
+                (a, b) =>
+                    Math.Abs(a.MidX - b.MidX) <= tolerance
+                    && Math.Min(a.MaxY, b.MaxY) - Math.Max(a.MinY, b.MinY) > tolerance
+            )
+        )
+        {
+            if (group.Count < 2)
+            {
+                continue;
+            }
+
+            var minAllowedX = group.Max(g => g.ChMinX);
+            var maxAllowedX = group.Min(g => g.ChMaxX);
+            if (maxAllowedX - minAllowedX < 6)
+            {
+                continue;
+            }
+
+            var ordered = group
+                .OrderBy(g => Math.Min(g.Start.Y, g.End.Y))
+                .ThenBy(g => g.MaxY - g.MinY)
+                .ThenBy(g => updated[g.Index].Id, StringComparer.Ordinal)
+                .ToList();
+
+            var center = (minAllowedX + maxAllowedX) / 2.0;
+            var step = Math.Min(16.0, (maxAllowedX - minAllowedX) / (ordered.Count - 1));
+            var startLane = center - step * (ordered.Count - 1) / 2.0;
+
+            for (var k = 0; k < ordered.Count; k++)
+            {
+                var item = ordered[k];
+                var laneX = Math.Round(startLane + k * step);
+                updated[item.Index] = updated[item.Index] with
+                {
+                    Waypoints =
+                    [
+                        new CanvasPointDto(laneX, Math.Round(item.Start.Y)),
+                        new CanvasPointDto(laneX, Math.Round(item.End.Y)),
+                    ],
+                };
+            }
+        }
+
+        // 3a. Direct horizontal parallel lines (e.g. bidirectional a <-> b side by side)
+        foreach (
+            var group in GroupOverlappingCandidates(
+                directHorizontalCandidates,
+                (a, b) =>
+                    Math.Abs(a.Y - b.Y) <= tolerance
+                    && Math.Min(a.MaxX, b.MaxX) - Math.Max(a.MinX, b.MinX) > tolerance
+            )
+        )
+        {
+            if (group.Count < 2)
+            {
+                continue;
+            }
+
+            var ordered = group.OrderBy(g => updated[g.Index].Id, StringComparer.Ordinal).ToList();
+            const double parallelStep = 28.0;
+
+            for (var k = 0; k < ordered.Count; k++)
+            {
+                var item = ordered[k];
+                var conn = updated[item.Index];
+                var deltaY = (k - (ordered.Count - 1) / 2.0) * parallelStep;
+                if (Math.Abs(deltaY) < 1)
+                {
+                    continue;
+                }
+
+                var laneY = Math.Round(item.Start.Y + deltaY);
+                var pStartStub = DiagramGeometryAnalyzer.GetAnchorOffset(
+                    item.Start,
+                    conn.SourceAnchor,
+                    stub
+                );
+                var pEndStub = DiagramGeometryAnalyzer.GetAnchorOffset(
+                    item.End,
+                    conn.TargetAnchor,
+                    stub
+                );
+                updated[item.Index] = conn with
+                {
+                    Waypoints =
+                    [
+                        new CanvasPointDto(Math.Round(pStartStub.X), laneY),
+                        new CanvasPointDto(Math.Round(pEndStub.X), laneY),
+                    ],
+                };
+            }
+        }
+
+        // 3b. Direct vertical parallel lines (e.g. bidirectional a <-> b stacked vertically)
+        foreach (
+            var group in GroupOverlappingCandidates(
+                directVerticalCandidates,
+                (a, b) =>
+                    Math.Abs(a.X - b.X) <= tolerance
+                    && Math.Min(a.MaxY, b.MaxY) - Math.Max(a.MinY, b.MinY) > tolerance
+            )
+        )
+        {
+            if (group.Count < 2)
+            {
+                continue;
+            }
+
+            var ordered = group.OrderBy(g => updated[g.Index].Id, StringComparer.Ordinal).ToList();
+            const double parallelStep = 28.0;
+
+            for (var k = 0; k < ordered.Count; k++)
+            {
+                var item = ordered[k];
+                var conn = updated[item.Index];
+                var deltaX = (k - (ordered.Count - 1) / 2.0) * parallelStep;
+                if (Math.Abs(deltaX) < 1)
+                {
+                    continue;
+                }
+
+                var laneX = Math.Round(item.Start.X + deltaX);
+                var pStartStub = DiagramGeometryAnalyzer.GetAnchorOffset(
+                    item.Start,
+                    conn.SourceAnchor,
+                    stub
+                );
+                var pEndStub = DiagramGeometryAnalyzer.GetAnchorOffset(
+                    item.End,
+                    conn.TargetAnchor,
+                    stub
+                );
+                updated[item.Index] = conn with
+                {
+                    Waypoints =
+                    [
+                        new CanvasPointDto(laneX, Math.Round(pStartStub.Y)),
+                        new CanvasPointDto(laneX, Math.Round(pEndStub.Y)),
+                    ],
+                };
+            }
+        }
+
+        // 4. Same-anchor outer trunks (bottom->bottom, top->top, left->left, right->right)
+        foreach (
+            var group in GroupOverlappingCandidates(
+                sameAnchorCandidates,
+                (a, b) =>
+                    a.Anchor == b.Anchor
+                    && Math.Abs(a.LaneCoord - b.LaneCoord) <= tolerance
+                    && Math.Min(a.SpanMax, b.SpanMax) - Math.Max(a.SpanMin, b.SpanMin) > tolerance
+            )
+        )
+        {
+            if (group.Count < 2)
+            {
+                continue;
+            }
+
+            var ordered = group
+                .OrderBy(g => g.SpanMax - g.SpanMin)
+                .ThenBy(g => updated[g.Index].Id, StringComparer.Ordinal)
+                .ToList();
+
+            for (var k = 1; k < ordered.Count; k++)
+            {
+                var item = ordered[k];
+                var outward = k * 16.0;
+                if (item.Anchor is "bottom" or "top")
+                {
+                    var laneY = Math.Round(
+                        item.Anchor == "bottom"
+                            ? item.LaneCoord + outward
+                            : item.LaneCoord - outward
+                    );
+                    updated[item.Index] = updated[item.Index] with
+                    {
+                        Waypoints =
+                        [
+                            new CanvasPointDto(Math.Round(item.Start.X), laneY),
+                            new CanvasPointDto(Math.Round(item.End.X), laneY),
+                        ],
+                    };
+                }
+                else
+                {
+                    var laneX = Math.Round(
+                        item.Anchor == "right" ? item.LaneCoord + outward : item.LaneCoord - outward
+                    );
+                    updated[item.Index] = updated[item.Index] with
+                    {
+                        Waypoints =
+                        [
+                            new CanvasPointDto(laneX, Math.Round(item.Start.Y)),
+                            new CanvasPointDto(laneX, Math.Round(item.End.Y)),
+                        ],
+                    };
+                }
+            }
+        }
+
+        return updated;
+    }
+
+    private static List<List<T>> GroupOverlappingCandidates<T>(
+        IReadOnlyList<T> items,
+        Func<T, T, bool> overlaps
+    )
+    {
+        var groups = new List<List<T>>();
+        var visited = new bool[items.Count];
+
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (visited[i])
+            {
+                continue;
+            }
+
+            visited[i] = true;
+            var component = new List<T> { items[i] };
+            var queue = new Queue<int>();
+            queue.Enqueue(i);
+
+            while (queue.Count > 0)
+            {
+                var curr = queue.Dequeue();
+                for (var j = 0; j < items.Count; j++)
+                {
+                    if (!visited[j] && overlaps(items[curr], items[j]))
+                    {
+                        visited[j] = true;
+                        component.Add(items[j]);
+                        queue.Enqueue(j);
+                    }
+                }
+            }
+
+            groups.Add(component);
+        }
+
+        return groups;
     }
 
     private static CanvasShapeDto NormalizeZIndex(CanvasShapeDto shape) =>
@@ -814,6 +1293,7 @@ public static class DiagramLayoutEngine
     private static IReadOnlyList<CanvasConnectionDto> RecomputeConnectionAnchors(
         IReadOnlyList<CanvasShapeDto> shapes,
         IReadOnlyList<CanvasConnectionDto> connections,
+        DiagramLayoutMode layoutMode,
         IReadOnlySet<string>? movedShapeIds,
         IReadOnlySet<string>? preserveWaypointsConnectionIds
     )
@@ -839,11 +1319,10 @@ public static class DiagramLayoutEngine
                 continue;
             }
 
-            var (sourceAnchor, targetAnchor) = DiagramCatalog.ResolveSmartAnchors(
+            var (sourceAnchor, targetAnchor) = ResolveLayoutAwareAnchors(
                 source,
                 target,
-                null,
-                null
+                layoutMode
             );
             var keepWaypoints = preserveWaypointsConnectionIds?.Contains(conn.Id) == true;
             result.Add(
@@ -857,6 +1336,43 @@ public static class DiagramLayoutEngine
         }
 
         return result;
+    }
+
+    private static (string SourceAnchor, string TargetAnchor) ResolveLayoutAwareAnchors(
+        CanvasShapeDto source,
+        CanvasShapeDto target,
+        DiagramLayoutMode layoutMode
+    )
+    {
+        if (source.Id != target.Id)
+        {
+            if (layoutMode == DiagramLayoutMode.TopToBottom)
+            {
+                if (target.Y >= source.Y + source.Height + 16)
+                {
+                    return ("bottom", "top");
+                }
+
+                if (source.Y >= target.Y + target.Height + 16)
+                {
+                    return ("top", "bottom");
+                }
+            }
+            else if (layoutMode == DiagramLayoutMode.LeftToRight)
+            {
+                if (target.X >= source.X + source.Width + 16)
+                {
+                    return ("right", "left");
+                }
+
+                if (source.X >= target.X + target.Width + 16)
+                {
+                    return ("left", "right");
+                }
+            }
+        }
+
+        return DiagramCatalog.ResolveSmartAnchors(source, target, null, null);
     }
 
     public static (double MinX, double MinY, double MaxX, double MaxY) ComputeBounds(

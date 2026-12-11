@@ -304,7 +304,100 @@ public sealed record McpDiagramOverviewDto(
     int ConnectionCount,
     DiagramBoundsDto? Bounds,
     IReadOnlyList<CanvasShapeDto> Shapes,
-    IReadOnlyList<CanvasConnectionDto> Connections
+    IReadOnlyList<CanvasConnectionDto> Connections,
+    IReadOnlyList<ShapeGeometryDto>? ShapeBounds = null,
+    IReadOnlyList<ConnectionRouteDto>? ConnectionRoutes = null,
+    DiagramLayoutDiagnosticsDto? Diagnostics = null
+);
+
+public sealed record ElementBoundsDto(
+    double Left,
+    double Top,
+    double Right,
+    double Bottom,
+    double Width,
+    double Height,
+    double CenterX,
+    double CenterY
+);
+
+public sealed record ShapeGeometryDto(
+    string Id,
+    string Type,
+    string? FrameId,
+    ElementBoundsDto Bounds
+);
+
+public sealed record ConnectionRouteDto(
+    string Id,
+    string SourceShapeId,
+    string SourceAnchor,
+    string? TargetShapeId,
+    string? TargetAnchor,
+    string Routing,
+    CanvasPointDto StartPoint,
+    CanvasPointDto EndPoint,
+    CanvasPointDto Midpoint,
+    IReadOnlyList<CanvasPointDto>? ExplicitWaypoints,
+    IReadOnlyList<CanvasPointDto> RoutePoints,
+    ElementBoundsDto Bounds,
+    ElementBoundsDto? LabelBounds
+);
+
+public sealed record ShapeOverlapIssueDto(
+    string ShapeIdA,
+    string ShapeIdB,
+    double OverlapWidth,
+    double OverlapHeight
+);
+
+public sealed record SharedConnectorTrunkIssueDto(
+    string ConnectionIdA,
+    string ConnectionIdB,
+    string Orientation,
+    double Coordinate,
+    double SpanStart,
+    double SpanEnd,
+    double OverlapLength
+);
+
+public sealed record ConnectorShapeCrossingIssueDto(string ConnectionId, string ShapeId);
+
+public sealed record DiagramLayoutDiagnosticsDto(
+    bool HasIssues,
+    IReadOnlyList<ShapeOverlapIssueDto> OverlappingShapes,
+    IReadOnlyList<SharedConnectorTrunkIssueDto> SharedConnectorTrunks,
+    IReadOnlyList<ConnectorShapeCrossingIssueDto> ConnectorShapeCrossings
+);
+
+public sealed record DiagramGeometryReportDto(
+    DiagramBoundsDto? Bounds,
+    IReadOnlyList<ShapeGeometryDto> ShapeBounds,
+    IReadOnlyList<ConnectionRouteDto> ConnectionRoutes,
+    DiagramLayoutDiagnosticsDto Diagnostics
+);
+
+public sealed record RenderedBoardImageDto(
+    int PixelWidth,
+    int PixelHeight,
+    string MimeType,
+    byte[] ImageBytes
+);
+
+public sealed record RenderBoardImageResultDto(
+    Guid BoardId,
+    string BoardName,
+    string? FrameId,
+    string Theme,
+    int LogicalWidth,
+    int LogicalHeight,
+    int PixelWidth,
+    int PixelHeight,
+    double Scale,
+    string MimeType,
+    bool IncludeAnnotations,
+    byte[] ImageBytes,
+    DiagramGeometryReportDto Geometry
 );
 
 public sealed record McpBoardDetailDto(
@@ -353,7 +446,11 @@ public sealed record DiagramMutationResultDto(
     IReadOnlyList<string> UpsertedConnectionIds,
     IReadOnlyList<string> DeletedShapeIds,
     IReadOnlyList<string> DeletedConnectionIds,
-    Guid? SavedRevisionId = null
+    Guid? SavedRevisionId = null,
+    DiagramBoundsDto? Bounds = null,
+    IReadOnlyList<ShapeGeometryDto>? ShapeBounds = null,
+    IReadOnlyList<ConnectionRouteDto>? ConnectionRoutes = null,
+    DiagramLayoutDiagnosticsDto? Diagnostics = null
 );
 
 public sealed record ExportBoardSvgResultDto(

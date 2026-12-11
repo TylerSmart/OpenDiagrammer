@@ -73,7 +73,7 @@ public sealed class BoardMcpTools(
 
     [McpServerTool(Name = "get_board", ReadOnly = true, Idempotent = true)]
     [Description(
-        "Get detailed metadata, Think Mode configuration, members, and live CRDT-decoded diagram shapes, frames, and connectors for a board."
+        "Get detailed metadata, Think Mode configuration, members, and live CRDT-decoded diagram shapes, frames, connectors, explicit shapeBounds, effective connectionRoutes (including computed polylines, labelBounds, and anchor points), and layout diagnostics for a board."
     )]
     public Task<CallToolResult> GetBoardAsync(
         [Description("Board unique ID (Guid).")] Guid boardId,
@@ -249,7 +249,7 @@ public sealed class BoardMcpTools(
 
     [McpServerTool(Name = "create_diagram")]
     [Description(
-        "Create a complete, automatically laid-out diagram on a new board or an existing board in a single call with frames, shapes (flowchart, UML, sticky notes, basic), connectors, and live SignalR CRDT broadcast."
+        "Create a complete, automatically laid-out diagram on a new board or an existing board in a single call with frames, shapes (flowchart, UML, sticky notes, basic), connectors (with automatic shared-trunk separation), shapeBounds, connectionRoutes, diagnostics, and live SignalR CRDT broadcast."
     )]
     public Task<CallToolResult> CreateDiagramAsync(
         [Description("New board name (required if boardId is omitted).")] string? name = null,
@@ -313,7 +313,7 @@ public sealed class BoardMcpTools(
 
     [McpServerTool(Name = "apply_diagram_changes")]
     [Description(
-        "Apply a transactional batch of diagram edits (upserting frames, shapes, and connections; deleting elements; optionally clearing existing content, running auto-layout, or saving a named revision) and broadcast changes live."
+        "Apply a transactional batch of diagram edits (upserting frames, shapes, and connections; deleting elements; optionally clearing existing content, running auto-layout, or saving a named revision), returning updated shapeBounds, connectionRoutes, and diagnostics while broadcasting changes live."
     )]
     public Task<CallToolResult> ApplyDiagramChangesAsync(
         [Description("Board unique ID (Guid).")] Guid boardId,
@@ -507,7 +507,7 @@ public sealed class BoardMcpTools(
 
     [McpServerTool(Name = "auto_layout_diagram")]
     [Description(
-        "Automatically arrange shapes and frames cleanly using TopToBottom, LeftToRight, or Grid layout and recompute connector anchors."
+        "Automatically arrange shapes and frames cleanly using TopToBottom, LeftToRight, or Grid layout, recompute connector anchors, separate shared orthogonal connector trunks, and return updated shapeBounds, connectionRoutes, and diagnostics."
     )]
     public Task<CallToolResult> AutoLayoutDiagramAsync(
         [Description("Board unique ID (Guid).")] Guid boardId,
@@ -694,6 +694,82 @@ public sealed class BoardMcpTools(
                     transparentBackground,
                     cancellationToken
                 );
+            }
+        );
+    }
+
+    [McpServerTool(Name = "render_board_image", ReadOnly = true, Idempotent = true)]
+    [Description(
+        "Render the board (or a specific frame) as a PNG image for visual inspection along with layout geometry metadata and diagnostics (shape overlaps, shared connector trunks, and connector-shape crossings). Set includeAnnotations=true to overlay shape IDs, connector IDs, and 200px world coordinate grid lines."
+    )]
+    public Task<CallToolResult> RenderBoardImageAsync(
+        [Description("Board unique ID (Guid).")] Guid boardId,
+        [Description("Optional frame ID to render only that frame.")] string? frameId = null,
+        [Description("Color theme: light (default) or dark.")] string theme = "light",
+        [Description("Raster scale factor between 0.25 and 3.0 (default 1.5).")] double scale = 1.5,
+        [Description("Maximum output pixel width or height between 256 and 2400 (default 1600).")]
+            int maxDimension = 1600,
+        [Description(
+            "Overlay shape ID pills, connector ID badges, and 200px coordinate grid lines for visual debugging (default false)."
+        )]
+            bool includeAnnotations = false,
+        [Description("Omit opaque background fill (default false).")]
+            bool transparentBackground = false,
+        ClaimsPrincipal? user = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return McpToolResultHelper.ExecuteCallToolResultAsync(
+            user,
+            async () =>
+            {
+                var normalizedTheme = theme?.Trim().ToLowerInvariant() ?? "light";
+                if (normalizedTheme is not ("light" or "dark"))
+                {
+                    throw new DomainValidationException(
+                        $"Unknown image render theme '{theme}'. Valid options: light, dark.",
+                        "Invalid theme"
+                    );
+                }
+
+                var rendered = await boardDiagramService.RenderBoardImageAsync(
+                    CurrentUserId,
+                    boardId,
+                    frameId,
+                    normalizedTheme == "dark",
+                    transparentBackground,
+                    scale,
+                    maxDimension,
+                    includeAnnotations,
+                    cancellationToken
+                );
+
+                var metadata = new
+                {
+                    boardId = rendered.BoardId,
+                    boardName = rendered.BoardName,
+                    frameId = rendered.FrameId,
+                    theme = rendered.Theme,
+                    logicalWidth = rendered.LogicalWidth,
+                    logicalHeight = rendered.LogicalHeight,
+                    pixelWidth = rendered.PixelWidth,
+                    pixelHeight = rendered.PixelHeight,
+                    scale = rendered.Scale,
+                    mimeType = rendered.MimeType,
+                    includeAnnotations = rendered.IncludeAnnotations,
+                    bounds = rendered.Geometry.Bounds,
+                    diagnostics = rendered.Geometry.Diagnostics,
+                };
+
+                return new CallToolResult
+                {
+                    IsError = false,
+                    Content =
+                    [
+                        ImageContentBlock.FromBytes(rendered.ImageBytes, rendered.MimeType),
+                        new TextContentBlock { Text = McpToolResultHelper.SerializeJson(metadata) },
+                    ],
+                };
             }
         );
     }

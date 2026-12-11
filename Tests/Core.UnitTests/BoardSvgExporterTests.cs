@@ -109,4 +109,88 @@ public sealed class BoardSvgExporterTests
             BoardSvgExporter.ExportSvg(diagram, frameId: "missing-frame")
         );
     }
+
+    [TestMethod]
+    public void ExportSvg_UsesExplicitMarkersAvoidsRgbaAndRendersAnnotationsWhenEnabled()
+    {
+        var diagram = new CanvasDiagramDataDto(
+            Shapes:
+            [
+                new CanvasShapeDto(
+                    "frame-main",
+                    "frame",
+                    50,
+                    50,
+                    500,
+                    300,
+                    string.Empty,
+                    string.Empty,
+                    2,
+                    "Main Frame",
+                    ZIndex: 0
+                ),
+                new CanvasShapeDto(
+                    "svc",
+                    "sticky-pad",
+                    100,
+                    120,
+                    140,
+                    120,
+                    "var(--canvas-color-yellow-fill)",
+                    "var(--canvas-color-yellow-stroke)",
+                    2,
+                    "Ideas",
+                    ZIndex: 1
+                ),
+                new CanvasShapeDto(
+                    "db",
+                    "flowchart-database",
+                    320,
+                    135,
+                    100,
+                    90,
+                    "var(--canvas-color-teal-fill)",
+                    "var(--canvas-color-teal-stroke)",
+                    2,
+                    "Store",
+                    ZIndex: 2
+                ),
+            ],
+            Connections:
+            [
+                new CanvasConnectionDto(
+                    "conn-1",
+                    "svc",
+                    "right",
+                    "db",
+                    "left",
+                    Routing: "orthogonal",
+                    StrokeColor: "var(--canvas-color-teal-stroke)",
+                    StartMarker: "arrow",
+                    EndMarker: "arrow"
+                ),
+            ]
+        );
+
+        var (_, _, svg) = BoardSvgExporter.ExportSvg(
+            diagram,
+            isDark: false,
+            includeAnnotations: true
+        );
+
+        Assert.IsFalse(svg.Contains("context-stroke", StringComparison.Ordinal));
+        Assert.IsFalse(svg.Contains("rgba(", StringComparison.OrdinalIgnoreCase));
+        StringAssert.Contains(svg, "id=\"arrow-end-0\"");
+        StringAssert.Contains(svg, "id=\"arrow-start-0\"");
+        StringAssert.Contains(svg, "<g class=\"annotations-grid\">");
+        StringAssert.Contains(svg, "<g class=\"annotations-layer\">");
+        StringAssert.Contains(svg, ">svc</text>");
+        StringAssert.Contains(svg, ">[conn-1]</text>");
+
+        var framesIdx = svg.IndexOf("<g class=\"frames-layer\">", StringComparison.Ordinal);
+        var connsIdx = svg.IndexOf("<g class=\"connections-layer\">", StringComparison.Ordinal);
+        var shapesIdx = svg.IndexOf("<g class=\"shapes-layer\">", StringComparison.Ordinal);
+        Assert.IsLessThan(connsIdx, framesIdx);
+        Assert.IsLessThan(shapesIdx, connsIdx);
+    }
 }

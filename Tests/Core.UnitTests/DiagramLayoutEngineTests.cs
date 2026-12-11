@@ -153,6 +153,124 @@ public sealed class DiagramLayoutEngineTests
         }
     }
 
+    [TestMethod]
+    public void ApplyLayout_SeparatesCrossingAndOverlappingOrthogonalTrunks()
+    {
+        var shapes = new List<CanvasShapeDto>
+        {
+            new("a", "rectangle", 0, 0, 120, 60, "#fff", "#000", 2, "A", ZIndex: 1),
+            new("b", "rectangle", 0, 0, 120, 60, "#fff", "#000", 2, "B", ZIndex: 2),
+            new("t1", "rectangle", 0, 0, 120, 60, "#fff", "#000", 2, "T1", ZIndex: 3),
+            new("t2", "rectangle", 0, 0, 120, 60, "#fff", "#000", 2, "T2", ZIndex: 4),
+            new("t3", "rectangle", 0, 0, 120, 60, "#fff", "#000", 2, "T3", ZIndex: 5),
+        };
+        var conns = new List<CanvasConnectionDto>
+        {
+            new("c-at1", "a", "bottom", "t1", "top", Routing: "orthogonal"),
+            new("c-at2", "a", "bottom", "t2", "top", Routing: "orthogonal"),
+            new("c-at3", "a", "bottom", "t3", "top", Routing: "orthogonal"),
+            new("c-bt1", "b", "bottom", "t1", "top", Routing: "orthogonal"),
+            new("c-bt2", "b", "bottom", "t2", "top", Routing: "orthogonal"),
+            new("c-bt3", "b", "bottom", "t3", "top", Routing: "orthogonal"),
+        };
+
+        var (laidShapes, laidConns) = DiagramLayoutEngine.ApplyLayout(
+            shapes,
+            conns,
+            DiagramLayoutMode.TopToBottom,
+            horizontalSpacing: 80,
+            verticalSpacing: 140
+        );
+
+        var report = DiagramGeometryAnalyzer.Analyze(laidShapes, laidConns);
+        Assert.IsEmpty(report.Diagnostics.OverlappingShapes);
+        Assert.IsEmpty(
+            report.Diagnostics.SharedConnectorTrunks,
+            global::System.Text.Json.JsonSerializer.Serialize(report)
+        );
+        Assert.IsEmpty(report.Diagnostics.ConnectorShapeCrossings);
+
+        var rAt3 = report.ConnectionRoutes.Single(r => r.Id == "c-at3");
+        var rBt1 = report.ConnectionRoutes.Single(r => r.Id == "c-bt1");
+        Assert.IsGreaterThanOrEqualTo(4, rAt3.RoutePoints.Count);
+        Assert.IsGreaterThanOrEqualTo(4, rBt1.RoutePoints.Count);
+        Assert.AreNotEqual(rAt3.RoutePoints[1].Y, rBt1.RoutePoints[1].Y);
+    }
+
+    [TestMethod]
+    public void ApplyLayout_SeparatesOneToThreeFanOutTrunks()
+    {
+        var shapes = new List<CanvasShapeDto>
+        {
+            new("root", "rectangle", 0, 0, 140, 70, "#fff", "#000", 2, "Root", ZIndex: 1),
+            new("peer", "rectangle", 0, 0, 140, 70, "#fff", "#000", 2, "Peer", ZIndex: 2),
+            new("c1", "rectangle", 0, 0, 140, 70, "#fff", "#000", 2, "C1", ZIndex: 3),
+            new("c2", "rectangle", 0, 0, 140, 70, "#fff", "#000", 2, "C2", ZIndex: 4),
+            new("c3", "rectangle", 0, 0, 140, 70, "#fff", "#000", 2, "C3", ZIndex: 5),
+            new("c4", "rectangle", 0, 0, 140, 70, "#fff", "#000", 2, "C4", ZIndex: 6),
+        };
+        var conns = new List<CanvasConnectionDto>
+        {
+            new("e1", "root", "bottom", "c1", "top", Routing: "orthogonal"),
+            new("e2", "root", "bottom", "c2", "top", Routing: "orthogonal"),
+            new("e3", "root", "bottom", "c3", "top", Routing: "orthogonal"),
+            new("e4", "peer", "bottom", "c4", "top", Routing: "orthogonal"),
+        };
+
+        var (laidShapes, laidConns) = DiagramLayoutEngine.ApplyLayout(
+            shapes,
+            conns,
+            DiagramLayoutMode.TopToBottom
+        );
+
+        var report = DiagramGeometryAnalyzer.Analyze(laidShapes, laidConns);
+        Assert.IsEmpty(report.Diagnostics.SharedConnectorTrunks);
+    }
+
+    [TestMethod]
+    public void ApplyLayout_SeparatesBidirectionalParallelEdgesAndPreservesCustomWaypoints()
+    {
+        var customWaypoints = new List<CanvasPointDto> { new(220, 40), new(320, 40) };
+        var shapes = new List<CanvasShapeDto>
+        {
+            new("a", "rectangle", 0, 0, 140, 70, "#fff", "#000", 2, "A", ZIndex: 1),
+            new("b", "rectangle", 0, 0, 140, 70, "#fff", "#000", 2, "B", ZIndex: 2),
+        };
+        var conns = new List<CanvasConnectionDto>
+        {
+            new("c1", "a", "right", "b", "left", Routing: "orthogonal"),
+            new("c2", "b", "left", "a", "right", Routing: "orthogonal"),
+            new(
+                "c-custom",
+                "a",
+                "right",
+                "b",
+                "left",
+                Routing: "orthogonal",
+                Waypoints: customWaypoints
+            ),
+        };
+
+        var (laidShapes, laidConns) = DiagramLayoutEngine.ApplyLayout(
+            shapes,
+            conns,
+            DiagramLayoutMode.LeftToRight,
+            preserveWaypointsConnectionIds: new HashSet<string>(
+                ["c-custom"],
+                StringComparer.Ordinal
+            )
+        );
+
+        var map = laidConns.ToDictionary(c => c.Id);
+        Assert.IsNotNull(map["c1"].Waypoints);
+        Assert.IsNotNull(map["c2"].Waypoints);
+        Assert.AreNotEqual(map["c1"].Waypoints![0].Y, map["c2"].Waypoints![0].Y);
+        Assert.AreEqual(customWaypoints[0], map["c-custom"].Waypoints![0]);
+
+        var report = DiagramGeometryAnalyzer.Analyze(laidShapes, laidConns);
+        Assert.IsEmpty(report.Diagnostics.SharedConnectorTrunks);
+    }
+
     private static bool ShapesOverlap(CanvasShapeDto a, CanvasShapeDto b) =>
         a.X < b.X + b.Width && a.X + a.Width > b.X && a.Y < b.Y + b.Height && a.Y + a.Height > b.Y;
 }

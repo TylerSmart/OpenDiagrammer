@@ -1,5 +1,7 @@
 using App.Core.Authentication;
+using App.Core.Boards;
 using App.Infrastructure.Authentication;
+using App.Infrastructure.Boards;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -20,6 +22,8 @@ public static class InfrastructureServiceCollectionExtensions
 
         services.Configure<OidcOptions>(configuration.GetSection(OidcOptions.SectionName));
         services.AddHttpClient<IOidcService, OidcService>();
+
+        services.AddSingleton<IBoardImageRenderer, SkiaBoardImageRenderer>();
 
         return services;
     }

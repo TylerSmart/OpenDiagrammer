@@ -82,4 +82,38 @@ public sealed class DiagramMcpResources(
             Text = export.Svg,
         };
     }
+
+    [McpServerResource(
+        UriTemplate = "opendiagrammer://boards/{boardId}/image",
+        Name = "board_image",
+        Title = "OpenDiagrammer Board PNG Image Preview",
+        MimeType = "image/png"
+    )]
+    [Description("Live PNG visual preview of an OpenDiagrammer board accessible to the user.")]
+    public async Task<BlobResourceContents> GetBoardImageAsync(
+        [Description("Board unique ID (Guid).")] string boardId,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (!Guid.TryParse(boardId, out var parsedBoardId))
+        {
+            throw new DomainValidationException(
+                $"Invalid board ID '{boardId}'. Expected a GUID.",
+                "Invalid board ID"
+            );
+        }
+
+        var currentUserId = Guid.Parse(userContext.UserId);
+        var rendered = await boardDiagramService.RenderBoardImageAsync(
+            currentUserId,
+            parsedBoardId,
+            cancellationToken: cancellationToken
+        );
+
+        return BlobResourceContents.FromBytes(
+            rendered.ImageBytes,
+            $"opendiagrammer://boards/{parsedBoardId}/image",
+            rendered.MimeType
+        );
+    }
 }

@@ -196,7 +196,17 @@ public sealed class McpAndPatE2ETests : E2ETestBase
         );
         Assert.AreNotEqual(true, diagramResult.IsError);
         var diagramText = ((TextContentBlock)diagramResult.Content[0]).Text;
-        var boardId = JsonDocument.Parse(diagramText).RootElement.GetProperty("boardId").GetGuid();
+        using var diagramJson = JsonDocument.Parse(diagramText);
+        var boardId = diagramJson.RootElement.GetProperty("boardId").GetGuid();
+        Assert.IsGreaterThan(
+            0,
+            diagramJson.RootElement.GetProperty("shapeBounds").GetArrayLength()
+        );
+        Assert.IsGreaterThan(
+            0,
+            diagramJson.RootElement.GetProperty("connectionRoutes").GetArrayLength()
+        );
+        Assert.IsTrue(diagramJson.RootElement.TryGetProperty("diagnostics", out _));
 
         await Page.GotoAsync($"{ServerUrl}/board/{boardId}");
         await Expect(Page.Locator("app-canvas-shape[data-shape-id='frame-arch']"))
@@ -277,5 +287,20 @@ public sealed class McpAndPatE2ETests : E2ETestBase
             .ToHaveCountAsync(2);
         await Expect(Page.Locator("svg.canvas-connections-layer")).ToContainTextAsync("Cache Hit");
         await Expect(Page.Locator(".think-mode-bar")).ToBeVisibleAsync();
+
+        // Render live board as PNG image via MCP and verify ImageContentBlock + diagnostics metadata
+        var renderRes = await mcpClient.CallToolAsync(
+            "render_board_image",
+            new Dictionary<string, object?> { ["boardId"] = boardId, ["includeAnnotations"] = true }
+        );
+        Assert.AreNotEqual(true, renderRes.IsError);
+        var pngBlock = (ImageContentBlock)renderRes.Content[0];
+        Assert.AreEqual("image/png", pngBlock.MimeType);
+        byte[] pngMagic = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+        CollectionAssert.AreEqual(pngMagic, pngBlock.DecodedData.ToArray()[..8]);
+        var metaBlock = (TextContentBlock)renderRes.Content[1];
+        Assert.IsTrue(
+            JsonDocument.Parse(metaBlock.Text).RootElement.TryGetProperty("diagnostics", out _)
+        );
     }
 }

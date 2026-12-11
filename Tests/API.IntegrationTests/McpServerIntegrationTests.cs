@@ -116,6 +116,7 @@ public sealed class McpServerIntegrationTests
             "create_board_revision",
             "restore_board_revision",
             "export_board_svg",
+            "render_board_image",
             "manage_board_members",
         ];
 
@@ -202,6 +203,9 @@ public sealed class McpServerIntegrationTests
         Assert.IsTrue(resources.Any(r => r.Uri == "opendiagrammer://catalog/shapes-and-styles"));
         var templates = await mcpClient.ListResourceTemplatesAsync();
         Assert.IsTrue(templates.Any(t => t.UriTemplate == "opendiagrammer://boards/{boardId}/svg"));
+        Assert.IsTrue(
+            templates.Any(t => t.UriTemplate == "opendiagrammer://boards/{boardId}/image")
+        );
 
         var catalogRes = await mcpClient.ReadResourceAsync(
             "opendiagrammer://catalog/shapes-and-styles"
@@ -309,6 +313,16 @@ public sealed class McpServerIntegrationTests
         Assert.AreEqual(7, createDoc.RootElement.GetProperty("totalShapes").GetInt32());
         Assert.AreEqual(2, createDoc.RootElement.GetProperty("totalFrames").GetInt32());
         Assert.AreEqual(3, createDoc.RootElement.GetProperty("totalConnections").GetInt32());
+        Assert.IsTrue(
+            createDoc.RootElement.TryGetProperty("shapeBounds", out var createShapeBounds)
+                && createShapeBounds.GetArrayLength() == 7
+        );
+        Assert.IsTrue(
+            createDoc.RootElement.TryGetProperty("connectionRoutes", out var createConnRoutes)
+                && createConnRoutes.GetArrayLength() == 3
+                && createConnRoutes[0].GetProperty("routePoints").GetArrayLength() >= 2
+        );
+        Assert.IsTrue(createDoc.RootElement.TryGetProperty("diagnostics", out _));
 
         // 3. Verify get_board excludes raw crdtState/canvasDataJson and includes structured diagram
         var getBoardResult = await mcpClient.CallToolAsync(
@@ -319,6 +333,13 @@ public sealed class McpServerIntegrationTests
         Assert.IsFalse(getBoardText.Contains("crdtState", StringComparison.OrdinalIgnoreCase));
         StringAssert.Contains(getBoardText, "OrderService");
         StringAssert.Contains(getBoardText, "Orders DB");
+        using (var getDoc = JsonDocument.Parse(getBoardText))
+        {
+            var diagEl = getDoc.RootElement.GetProperty("diagram");
+            Assert.AreEqual(7, diagEl.GetProperty("shapeBounds").GetArrayLength());
+            Assert.AreEqual(3, diagEl.GetProperty("connectionRoutes").GetArrayLength());
+            Assert.IsTrue(diagEl.TryGetProperty("diagnostics", out _));
+        }
 
         // Verify REST board endpoint persisted both CanvasDataJson and CrdtState
         var restBoard = await _client.GetFromJsonAsync<BoardDetailDto>($"/api/boards/{boardId}");
@@ -397,6 +418,12 @@ public sealed class McpServerIntegrationTests
             new Dictionary<string, object?> { ["boardId"] = boardId, ["layout"] = "TopToBottom" }
         );
         Assert.AreNotEqual(true, layoutRes.IsError, GetToolText(layoutRes));
+        using (var layoutDoc = JsonDocument.Parse(GetToolText(layoutRes)))
+        {
+            Assert.IsTrue(layoutDoc.RootElement.TryGetProperty("shapeBounds", out _));
+            Assert.IsTrue(layoutDoc.RootElement.TryGetProperty("connectionRoutes", out _));
+            Assert.IsTrue(layoutDoc.RootElement.TryGetProperty("diagnostics", out _));
+        }
 
         var deleteElRes = await mcpClient.CallToolAsync(
             "delete_diagram_elements",
@@ -463,6 +490,74 @@ public sealed class McpServerIntegrationTests
             ((TextResourceContents)svgResourceRes.Contents[0]).Text,
             "<svg xmlns=\"http://www.w3.org/2000/svg\""
         );
+
+        var imageResourceRes = await mcpClient.ReadResourceAsync(
+            $"opendiagrammer://boards/{boardId}/image"
+        );
+        var imageBlob = (BlobResourceContents)imageResourceRes.Contents[0];
+        Assert.AreEqual("image/png", imageBlob.MimeType);
+        byte[] pngMagic = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+        CollectionAssert.AreEqual(pngMagic, imageBlob.DecodedData.ToArray()[..8]);
+
+        var renderLightRes = await mcpClient.CallToolAsync(
+            "render_board_image",
+            new Dictionary<string, object?>
+            {
+                ["boardId"] = boardId,
+                ["theme"] = "light",
+                ["includeAnnotations"] = true,
+                ["scale"] = 1.5,
+            }
+        );
+        Assert.AreNotEqual(true, renderLightRes.IsError);
+        var lightImageBlock = (ImageContentBlock)renderLightRes.Content[0];
+        Assert.AreEqual("image/png", lightImageBlock.MimeType);
+        CollectionAssert.AreEqual(pngMagic, lightImageBlock.DecodedData.ToArray()[..8]);
+        var lightMetaBlock = (TextContentBlock)renderLightRes.Content[1];
+        using (var metaDoc = JsonDocument.Parse(lightMetaBlock.Text))
+        {
+            Assert.AreEqual("light", metaDoc.RootElement.GetProperty("theme").GetString());
+            Assert.IsTrue(metaDoc.RootElement.GetProperty("includeAnnotations").GetBoolean());
+            Assert.IsGreaterThan(0, metaDoc.RootElement.GetProperty("pixelWidth").GetInt32());
+            Assert.IsTrue(metaDoc.RootElement.TryGetProperty("diagnostics", out _));
+        }
+
+        var renderDarkFrameRes = await mcpClient.CallToolAsync(
+            "render_board_image",
+            new Dictionary<string, object?>
+            {
+                ["boardId"] = boardId,
+                ["frameId"] = "frame-core",
+                ["theme"] = "dark",
+            }
+        );
+        Assert.AreNotEqual(true, renderDarkFrameRes.IsError);
+        var darkImageBlock = (ImageContentBlock)renderDarkFrameRes.Content[0];
+        Assert.AreEqual("image/png", darkImageBlock.MimeType);
+        CollectionAssert.AreEqual(pngMagic, darkImageBlock.DecodedData.ToArray()[..8]);
+
+        // Another unrelated user cannot render private board image
+        using var outsiderClient = _factory.CreateClient();
+        var outsiderAuth = await RegisterAsync(
+            outsiderClient,
+            "outsider_img@example.com",
+            "outsider_img",
+            "Password123!"
+        );
+        outsiderClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            outsiderAuth.Token
+        );
+        var outsiderPat = await CreatePatAsync(outsiderClient, "Outsider PAT");
+        await using var outsiderMcp = await CreateMcpClientAsync(
+            _factory,
+            outsiderPat.PlaintextToken
+        );
+        var unauthorizedRender = await outsiderMcp.CallToolAsync(
+            "render_board_image",
+            new Dictionary<string, object?> { ["boardId"] = boardId }
+        );
+        Assert.IsTrue(unauthorizedRender.IsError);
 
         // 6. Restore Baseline v1 revision
         var restoreRes = await mcpClient.CallToolAsync(

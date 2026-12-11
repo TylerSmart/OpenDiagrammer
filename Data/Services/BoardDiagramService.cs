@@ -12,7 +12,8 @@ public sealed class BoardDiagramService(
     AppDbContext dbContext,
     IBoardService boardService,
     IYDotNetDiagramCodec codec,
-    IBoardRealtimeNotifier realtimeNotifier
+    IBoardRealtimeNotifier realtimeNotifier,
+    IBoardImageRenderer imageRenderer
 ) : IBoardDiagramService
 {
     private static readonly JsonSerializerOptions ThinkModeJsonOptions = new()
@@ -227,6 +228,7 @@ public sealed class BoardDiagramService(
         var finalDiagram =
             transformResult?.Diagram ?? codec.ReadDiagram(board.CrdtState, board.CanvasDataJson);
         var frameCount = finalDiagram.Shapes.Count(s => s.Type == "frame");
+        var report = DiagramGeometryAnalyzer.Analyze(finalDiagram.Shapes, finalDiagram.Connections);
 
         return new DiagramMutationResultDto(
             BoardId: board.Id,
@@ -239,7 +241,11 @@ public sealed class BoardDiagramService(
             UpsertedConnectionIds: upsertedConnectionIds,
             DeletedShapeIds: deletedShapeIds,
             DeletedConnectionIds: deletedConnectionIds,
-            SavedRevisionId: savedRevisionId
+            SavedRevisionId: savedRevisionId,
+            Bounds: report.Bounds,
+            ShapeBounds: report.ShapeBounds,
+            ConnectionRoutes: report.ConnectionRoutes,
+            Diagnostics: report.Diagnostics
         );
     }
 
@@ -305,6 +311,10 @@ public sealed class BoardDiagramService(
 
         var laidOutShapeIds = transformResult.Diagram.Shapes.Select(s => s.Id).ToList();
         var laidOutConnIds = transformResult.Diagram.Connections.Select(c => c.Id).ToList();
+        var report = DiagramGeometryAnalyzer.Analyze(
+            transformResult.Diagram.Shapes,
+            transformResult.Diagram.Connections
+        );
 
         return new DiagramMutationResultDto(
             BoardId: board.Id,
@@ -316,7 +326,11 @@ public sealed class BoardDiagramService(
             UpsertedShapeIds: laidOutShapeIds,
             UpsertedConnectionIds: laidOutConnIds,
             DeletedShapeIds: [],
-            DeletedConnectionIds: []
+            DeletedConnectionIds: [],
+            Bounds: report.Bounds,
+            ShapeBounds: report.ShapeBounds,
+            ConnectionRoutes: report.ConnectionRoutes,
+            Diagnostics: report.Diagnostics
         );
     }
 
@@ -544,6 +558,61 @@ public sealed class BoardDiagramService(
             Width: width,
             Height: height,
             Svg: svg
+        );
+    }
+
+    public async Task<RenderBoardImageResultDto> RenderBoardImageAsync(
+        Guid userId,
+        Guid boardId,
+        string? frameId = null,
+        bool isDark = false,
+        bool transparentBackground = false,
+        double scale = 1.5,
+        int maxDimension = 1600,
+        bool includeAnnotations = false,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var board = await boardService.GetBoardByIdAsync(userId, boardId, cancellationToken);
+        if (board is null)
+        {
+            throw new NotFoundException($"Board '{boardId}' was not found.");
+        }
+
+        var diagram = codec.ReadDiagram(board.CrdtState, board.CanvasDataJson);
+        var (width, height, svg) = BoardSvgExporter.ExportSvg(
+            diagram,
+            frameId,
+            isDark,
+            transparentBackground,
+            includeAnnotations
+        );
+
+        var overview = BuildDiagramOverview(diagram, frameId, searchText: null);
+        var geometry = new DiagramGeometryReportDto(
+            Bounds: overview.Bounds,
+            ShapeBounds: overview.ShapeBounds ?? [],
+            ConnectionRoutes: overview.ConnectionRoutes ?? [],
+            Diagnostics: overview.Diagnostics ?? new DiagramLayoutDiagnosticsDto(false, [], [], [])
+        );
+
+        var rendered = imageRenderer.RenderSvgToPng(svg, width, height, scale, maxDimension);
+        var effectiveScale = Math.Round(rendered.PixelWidth / (double)Math.Max(1, width), 3);
+
+        return new RenderBoardImageResultDto(
+            BoardId: board.Id,
+            BoardName: board.Name,
+            FrameId: frameId,
+            Theme: isDark ? "dark" : "light",
+            LogicalWidth: width,
+            LogicalHeight: height,
+            PixelWidth: rendered.PixelWidth,
+            PixelHeight: rendered.PixelHeight,
+            Scale: effectiveScale,
+            MimeType: rendered.MimeType,
+            IncludeAnnotations: includeAnnotations,
+            ImageBytes: rendered.ImageBytes,
+            Geometry: geometry
         );
     }
 
@@ -1543,6 +1612,7 @@ public sealed class BoardDiagramService(
     {
         var shapes = diagram.Shapes;
         var connections = diagram.Connections;
+        var fullShapeLookup = shapes.ToDictionary(s => s.Id, StringComparer.Ordinal);
 
         if (!string.IsNullOrWhiteSpace(frameId))
         {
@@ -1607,20 +1677,18 @@ public sealed class BoardDiagramService(
             shapes = matchingShapes;
         }
 
-        DiagramBoundsDto? bounds = null;
-        if (shapes.Count > 0)
-        {
-            var (minX, minY, maxX, maxY) = DiagramLayoutEngine.ComputeBounds(shapes);
-            bounds = new DiagramBoundsDto(minX, minY, maxX, maxY, maxX - minX, maxY - minY);
-        }
+        var report = DiagramGeometryAnalyzer.Analyze(shapes, connections, fullShapeLookup);
 
         return new McpDiagramOverviewDto(
             ShapeCount: shapes.Count,
             FrameCount: shapes.Count(s => s.Type == "frame"),
             ConnectionCount: connections.Count,
-            Bounds: bounds,
+            Bounds: report.Bounds,
             Shapes: shapes,
-            Connections: connections
+            Connections: connections,
+            ShapeBounds: report.ShapeBounds,
+            ConnectionRoutes: report.ConnectionRoutes,
+            Diagnostics: report.Diagnostics
         );
     }
 

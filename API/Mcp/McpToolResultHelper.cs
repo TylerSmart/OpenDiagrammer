@@ -17,9 +17,29 @@ public static class McpToolResultHelper
         Converters = { new JsonStringEnumConverter() },
     };
 
-    public static async Task<CallToolResult> ExecuteAsync(
+    public static string SerializeJson(object? payload) =>
+        payload is null ? "{}" : JsonSerializer.Serialize(payload, JsonOptions);
+
+    public static Task<CallToolResult> ExecuteAsync(
         ClaimsPrincipal? user,
         Func<Task<object?>> action
+    ) =>
+        ExecuteCallToolResultAsync(
+            user,
+            async () =>
+            {
+                var payload = await action();
+                return new CallToolResult
+                {
+                    IsError = false,
+                    Content = [new TextContentBlock { Text = SerializeJson(payload) }],
+                };
+            }
+        );
+
+    public static async Task<CallToolResult> ExecuteCallToolResultAsync(
+        ClaimsPrincipal? user,
+        Func<Task<CallToolResult>> action
     )
     {
         string? userId =
@@ -33,13 +53,7 @@ public static class McpToolResultHelper
 
         try
         {
-            var payload = await action();
-            var json = payload is null ? "{}" : JsonSerializer.Serialize(payload, JsonOptions);
-            return new CallToolResult
-            {
-                IsError = false,
-                Content = [new TextContentBlock { Text = json }],
-            };
+            return await action();
         }
         catch (DomainValidationException ex)
         {

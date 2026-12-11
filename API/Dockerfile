@@ -41,6 +41,9 @@ RUN dotnet publish -c Release -a $TARGETARCH --no-restore -o /app/publish
 # Stage 3: Final Runtime (target platform: amd64 or arm64)
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libfontconfig1 fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=api-build /app/publish .
 # Copy client build to wwwroot
 COPY --from=client-build /src/Client/dist/App.Client/browser ./wwwroot

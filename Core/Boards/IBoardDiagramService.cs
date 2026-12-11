@@ -53,4 +53,16 @@ public interface IBoardDiagramService
         bool transparentBackground = false,
         CancellationToken cancellationToken = default
     );
+
+    Task<RenderBoardImageResultDto> RenderBoardImageAsync(
+        Guid userId,
+        Guid boardId,
+        string? frameId = null,
+        bool isDark = false,
+        bool transparentBackground = false,
+        double scale = 1.5,
+        int maxDimension = 1600,
+        bool includeAnnotations = false,
+        CancellationToken cancellationToken = default
+    );
 }

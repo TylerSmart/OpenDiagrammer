@@ -5,13 +5,20 @@ using App.Core.Exceptions;
 
 namespace App.Core.Boards;
 
-public static class BoardSvgExporter
+public static partial class BoardSvgExporter
 {
+    private const string FontFamilyStack =
+        "DejaVu Sans, Liberation Sans, Segoe UI, Helvetica, Arial, sans-serif";
+
+    private sealed record SvgColorValue(string ColorHex, double? Opacity);
+
     private sealed record RenderedSvgConnection(
         CanvasConnectionDto Source,
+        ConnectionRouteDto Route,
         string PathData,
-        CanvasPointDto Midpoint,
-        IReadOnlyList<CanvasPointDto> Points,
+        string StrokeHex,
+        double? StrokeOpacity,
+        int MarkerIndex,
         string? DashArray
     );
 
@@ -19,7 +26,8 @@ public static class BoardSvgExporter
         CanvasDiagramDataDto diagram,
         string? frameId = null,
         bool isDark = false,
-        bool transparentBackground = false
+        bool transparentBackground = false,
+        bool includeAnnotations = false
     )
     {
         var shapes = diagram.Shapes ?? [];
@@ -36,12 +44,14 @@ public static class BoardSvgExporter
         }
 
         var shapeMap = shapes.ToDictionary(s => s.Id, StringComparer.Ordinal);
-        var renderedConnections = BuildRenderedConnections(connections, shapeMap);
-
-        var (minX, minY, width, height) = ComputeExportBounds(
-            shapes,
-            renderedConnections,
-            targetFrame
+        var markerColors = new List<string>();
+        var markerColorIndex = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var renderedConnections = BuildRenderedConnections(
+            connections,
+            shapeMap,
+            isDark,
+            markerColors,
+            markerColorIndex
         );
 
         var shapesToRender = shapes
@@ -75,21 +85,43 @@ public static class BoardSvgExporter
                 .ToList();
         }
 
+        var (minX, minY, width, height) = ComputeExportBounds(
+            shapesToRender,
+            renderedConnections,
+            targetFrame
+        );
+
+        var framesToRender = shapesToRender.Where(s => s.Type == "frame").ToList();
+        var nonFramesToRender = shapesToRender.Where(s => s.Type != "frame").ToList();
+
         var sb = new StringBuilder();
         sb.AppendLine(
             FormattableString.Invariant(
-                $"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"{minX} {minY} {width} {height}\" width=\"{width}\" height=\"{height}\">"
+                $"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"{minX} {minY} {width} {height}\" width=\"{width}\" height=\"{height}\" font-family=\"{FontFamilyStack}\">"
             )
         );
         sb.AppendLine("  <defs>");
-        sb.AppendLine(
-            "    <marker id=\"arrow-marker\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"6\" markerHeight=\"6\" orient=\"auto-start-reverse\">"
-        );
-        sb.AppendLine("      <path d=\"M 0 1 L 10 5 L 0 9 z\" fill=\"context-stroke\" />");
-        sb.AppendLine("    </marker>");
+        for (var i = 0; i < markerColors.Count; i++)
+        {
+            var markerColor = EscapeXml(markerColors[i]);
+            sb.AppendLine(
+                FormattableString.Invariant(
+                    $"    <marker id=\"arrow-end-{i}\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"6\" markerHeight=\"6\" orient=\"auto\">"
+                )
+            );
+            sb.AppendLine($"      <path d=\"M 0 1 L 10 5 L 0 9 z\" fill=\"{markerColor}\" />");
+            sb.AppendLine("    </marker>");
+            sb.AppendLine(
+                FormattableString.Invariant(
+                    $"    <marker id=\"arrow-start-{i}\" viewBox=\"0 0 10 10\" refX=\"1\" refY=\"5\" markerWidth=\"6\" markerHeight=\"6\" orient=\"auto\">"
+                )
+            );
+            sb.AppendLine($"      <path d=\"M 10 1 L 0 5 L 10 9 z\" fill=\"{markerColor}\" />");
+            sb.AppendLine("    </marker>");
+        }
         sb.AppendLine("    <style>");
         sb.AppendLine(
-            "      text { font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif; }"
+            "      text { font-family: \"DejaVu Sans\", \"Liberation Sans\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif; }"
         );
         sb.AppendLine("    </style>");
         sb.AppendLine("  </defs>");
@@ -109,16 +141,28 @@ public static class BoardSvgExporter
             && !targetFrame.FillColor.Contains("transparent", StringComparison.OrdinalIgnoreCase)
         )
         {
-            var frameFill = DiagramCatalog.ResolveCssColorHex(
-                targetFrame.FillColor,
-                isDark,
-                "transparent"
-            );
+            var frameFill = ResolveSvgColor(targetFrame.FillColor, isDark, "transparent");
             sb.AppendLine(
                 FormattableString.Invariant(
-                    $"  <rect x=\"{minX}\" y=\"{minY}\" width=\"{width}\" height=\"{height}\" fill=\"{EscapeXml(frameFill)}\" />"
+                    $"  <rect x=\"{minX}\" y=\"{minY}\" width=\"{width}\" height=\"{height}\" fill=\"{EscapeXml(frameFill.ColorHex)}\"{FormatOpacityAttr("fill-opacity", frameFill.Opacity)} />"
                 )
             );
+        }
+
+        if (includeAnnotations)
+        {
+            RenderCoordinateGrid(sb, minX, minY, width, height, isDark);
+        }
+
+        if (framesToRender.Count > 0)
+        {
+            sb.AppendLine("  <!-- Frames -->");
+            sb.AppendLine("  <g class=\"frames-layer\">");
+            foreach (var frame in framesToRender)
+            {
+                RenderShapeSvg(sb, frame, isDark);
+            }
+            sb.AppendLine("  </g>");
         }
 
         if (renderedConnections.Count > 0)
@@ -127,12 +171,8 @@ public static class BoardSvgExporter
             sb.AppendLine("  <g class=\"connections-layer\">");
             foreach (var conn in renderedConnections)
             {
-                var strokeColor = DiagramCatalog.ResolveCssColorHex(
-                    conn.Source.StrokeColor,
-                    isDark,
-                    isDark ? "#d1d5db" : "#374151"
-                );
                 var strokeWidth = conn.Source.StrokeWidth > 0 ? conn.Source.StrokeWidth : 2;
+                var strokeOpacityAttr = FormatOpacityAttr("stroke-opacity", conn.StrokeOpacity);
                 var dashAttr = conn.DashArray is not null
                     ? $" stroke-dasharray=\"{conn.DashArray}\""
                     : string.Empty;
@@ -141,19 +181,19 @@ public static class BoardSvgExporter
                     "arrow",
                     StringComparison.OrdinalIgnoreCase
                 )
-                    ? " marker-start=\"url(#arrow-marker)\""
+                    ? $" marker-start=\"url(#arrow-start-{conn.MarkerIndex})\""
                     : string.Empty;
                 var endAttr = string.Equals(
                     conn.Source.EndMarker,
                     "arrow",
                     StringComparison.OrdinalIgnoreCase
                 )
-                    ? " marker-end=\"url(#arrow-marker)\""
+                    ? $" marker-end=\"url(#arrow-end-{conn.MarkerIndex})\""
                     : string.Empty;
 
                 sb.AppendLine(
                     FormattableString.Invariant(
-                        $"    <path d=\"{conn.PathData}\" fill=\"none\" stroke=\"{EscapeXml(strokeColor)}\" stroke-width=\"{strokeWidth}\"{dashAttr}{startAttr}{endAttr} />"
+                        $"    <path d=\"{conn.PathData}\" fill=\"none\" stroke=\"{EscapeXml(conn.StrokeHex)}\" stroke-width=\"{strokeWidth}\"{strokeOpacityAttr}{dashAttr}{startAttr}{endAttr} />"
                     )
                 );
 
@@ -162,18 +202,18 @@ public static class BoardSvgExporter
                     var labelBg = isDark ? "#1e1e24" : "#ffffff";
                     var rectW = conn.Source.Text.Length * 6.8 + 16;
                     var rectH = 24.0;
-                    var rectX = conn.Midpoint.X - (conn.Source.Text.Length * 3.4 + 8);
-                    var rectY = conn.Midpoint.Y - 12;
+                    var rectX = conn.Route.Midpoint.X - (conn.Source.Text.Length * 3.4 + 8);
+                    var rectY = conn.Route.Midpoint.Y - 12;
 
                     sb.AppendLine("    <g class=\"connection-label\">");
                     sb.AppendLine(
                         FormattableString.Invariant(
-                            $"      <rect x=\"{rectX:0.##}\" y=\"{rectY:0.##}\" width=\"{rectW:0.##}\" height=\"{rectH:0.##}\" rx=\"4\" fill=\"{labelBg}\" stroke=\"{EscapeXml(strokeColor)}\" stroke-width=\"1\" />"
+                            $"      <rect x=\"{rectX:0.##}\" y=\"{rectY:0.##}\" width=\"{rectW:0.##}\" height=\"{rectH:0.##}\" rx=\"4\" fill=\"{labelBg}\" stroke=\"{EscapeXml(conn.StrokeHex)}\" stroke-width=\"1\" />"
                         )
                     );
                     sb.AppendLine(
                         FormattableString.Invariant(
-                            $"      <text x=\"{conn.Midpoint.X:0.##}\" y=\"{conn.Midpoint.Y + 4:0.##}\" text-anchor=\"middle\" font-size=\"12\" fill=\"{EscapeXml(strokeColor)}\">{EscapeXml(conn.Source.Text)}</text>"
+                            $"      <text x=\"{conn.Route.Midpoint.X:0.##}\" y=\"{conn.Route.Midpoint.Y + 4:0.##}\" text-anchor=\"middle\" font-size=\"12\" fill=\"{EscapeXml(conn.StrokeHex)}\">{EscapeXml(conn.Source.Text)}</text>"
                         )
                     );
                     sb.AppendLine("    </g>");
@@ -184,32 +224,83 @@ public static class BoardSvgExporter
 
         sb.AppendLine("  <!-- Shapes -->");
         sb.AppendLine("  <g class=\"shapes-layer\">");
-        foreach (var shape in shapesToRender)
+        foreach (var shape in nonFramesToRender)
         {
             RenderShapeSvg(sb, shape, isDark);
         }
         sb.AppendLine("  </g>");
+
+        if (includeAnnotations)
+        {
+            RenderAnnotationsOverlay(sb, shapesToRender, renderedConnections, minX, minY, isDark);
+        }
+
         sb.Append("</svg>");
 
         return (width, height, sb.ToString());
     }
 
+    private static List<RenderedSvgConnection> BuildRenderedConnections(
+        IReadOnlyList<CanvasConnectionDto> connections,
+        IReadOnlyDictionary<string, CanvasShapeDto> shapeMap,
+        bool isDark,
+        List<string> markerColors,
+        Dictionary<string, int> markerColorIndex
+    )
+    {
+        var result = new List<RenderedSvgConnection>(connections.Count);
+        foreach (var conn in connections)
+        {
+            if (DiagramGeometryAnalyzer.ComputeConnectionRoute(conn, shapeMap) is not { } computed)
+            {
+                continue;
+            }
+
+            var stroke = ResolveSvgColor(conn.StrokeColor, isDark, isDark ? "#d1d5db" : "#374151");
+
+            if (!markerColorIndex.TryGetValue(stroke.ColorHex, out var markerIdx))
+            {
+                markerIdx = markerColors.Count;
+                markerColors.Add(stroke.ColorHex);
+                markerColorIndex[stroke.ColorHex] = markerIdx;
+            }
+
+            var dashArray = conn.Pattern switch
+            {
+                "dashed" => "6,4",
+                "dotted" => "2,3",
+                _ => null,
+            };
+
+            result.Add(
+                new RenderedSvgConnection(
+                    conn,
+                    computed.Route,
+                    computed.Path,
+                    stroke.ColorHex,
+                    stroke.Opacity,
+                    markerIdx,
+                    dashArray
+                )
+            );
+        }
+
+        return result;
+    }
+
     private static void RenderShapeSvg(StringBuilder sb, CanvasShapeDto shape, bool isDark)
     {
-        var fill = DiagramCatalog.ResolveCssColorHex(
-            shape.FillColor,
-            isDark,
-            isDark ? "#1e1e24" : "#ffffff"
-        );
-        var stroke = DiagramCatalog.ResolveCssColorHex(
-            shape.StrokeColor,
-            isDark,
-            isDark ? "#d1d5db" : "#374151"
-        );
+        var fill = ResolveSvgColor(shape.FillColor, isDark, isDark ? "#1e1e24" : "#ffffff");
+        var stroke = ResolveSvgColor(shape.StrokeColor, isDark, isDark ? "#d1d5db" : "#374151");
         var strokeWidth = shape.StrokeWidth;
         var textColor = shape.FillColor.Contains("inverse", StringComparison.OrdinalIgnoreCase)
             ? (isDark ? "#111827" : "#ffffff")
             : (isDark ? "#f3f4f6" : "#1f2937");
+
+        var fillOpacityAttr = FormatOpacityAttr("fill-opacity", fill.Opacity);
+        var strokeOpacityAttr = FormatOpacityAttr("stroke-opacity", stroke.Opacity);
+        var shapeStyleAttrs =
+            $"fill=\"{EscapeXml(fill.ColorHex)}\"{fillOpacityAttr} stroke=\"{EscapeXml(stroke.ColorHex)}\"{strokeOpacityAttr} stroke-width=\"{strokeWidth}\"";
 
         sb.AppendLine($"    <g id=\"shape-{EscapeXml(shape.Id)}\" class=\"shape-item\">");
 
@@ -219,7 +310,7 @@ public static class BoardSvgExporter
             case "flowchart-process":
                 sb.AppendLine(
                     FormattableString.Invariant(
-                        $"      <rect x=\"{shape.X + 1}\" y=\"{shape.Y + 1}\" width=\"{Math.Max(1, shape.Width - 2)}\" height=\"{Math.Max(1, shape.Height - 2)}\" fill=\"{EscapeXml(fill)}\" stroke=\"{EscapeXml(stroke)}\" stroke-width=\"{strokeWidth}\" />"
+                        $"      <rect x=\"{shape.X + 1}\" y=\"{shape.Y + 1}\" width=\"{Math.Max(1, shape.Width - 2)}\" height=\"{Math.Max(1, shape.Height - 2)}\" {shapeStyleAttrs} />"
                     )
                 );
                 break;
@@ -227,7 +318,7 @@ public static class BoardSvgExporter
             case "rounded-rectangle":
                 sb.AppendLine(
                     FormattableString.Invariant(
-                        $"      <rect x=\"{shape.X + 1}\" y=\"{shape.Y + 1}\" rx=\"12\" ry=\"12\" width=\"{Math.Max(1, shape.Width - 2)}\" height=\"{Math.Max(1, shape.Height - 2)}\" fill=\"{EscapeXml(fill)}\" stroke=\"{EscapeXml(stroke)}\" stroke-width=\"{strokeWidth}\" />"
+                        $"      <rect x=\"{shape.X + 1}\" y=\"{shape.Y + 1}\" rx=\"12\" ry=\"12\" width=\"{Math.Max(1, shape.Width - 2)}\" height=\"{Math.Max(1, shape.Height - 2)}\" {shapeStyleAttrs} />"
                     )
                 );
                 break;
@@ -236,7 +327,7 @@ public static class BoardSvgExporter
             case "uml-usecase":
                 sb.AppendLine(
                     FormattableString.Invariant(
-                        $"      <ellipse cx=\"{shape.X + shape.Width / 2}\" cy=\"{shape.Y + shape.Height / 2}\" rx=\"{Math.Max(1, (shape.Width - 2) / 2)}\" ry=\"{Math.Max(1, (shape.Height - 2) / 2)}\" fill=\"{EscapeXml(fill)}\" stroke=\"{EscapeXml(stroke)}\" stroke-width=\"{strokeWidth}\" />"
+                        $"      <ellipse cx=\"{shape.X + shape.Width / 2}\" cy=\"{shape.Y + shape.Height / 2}\" rx=\"{Math.Max(1, (shape.Width - 2) / 2)}\" ry=\"{Math.Max(1, (shape.Height - 2) / 2)}\" {shapeStyleAttrs} />"
                     )
                 );
                 break;
@@ -251,7 +342,7 @@ public static class BoardSvgExporter
                 );
                 sb.AppendLine(
                     FormattableString.Invariant(
-                        $"      <polygon points=\"{pts}\" fill=\"{EscapeXml(fill)}\" stroke=\"{EscapeXml(stroke)}\" stroke-width=\"{strokeWidth}\" />"
+                        $"      <polygon points=\"{pts}\" {shapeStyleAttrs} />"
                     )
                 );
                 break;
@@ -266,7 +357,7 @@ public static class BoardSvgExporter
                 );
                 sb.AppendLine(
                     FormattableString.Invariant(
-                        $"      <polygon points=\"{pts}\" fill=\"{EscapeXml(fill)}\" stroke=\"{EscapeXml(stroke)}\" stroke-width=\"{strokeWidth}\" />"
+                        $"      <polygon points=\"{pts}\" {shapeStyleAttrs} />"
                     )
                 );
                 break;
@@ -283,7 +374,7 @@ public static class BoardSvgExporter
             case "flowchart-terminal":
                 sb.AppendLine(
                     FormattableString.Invariant(
-                        $"      <rect x=\"{shape.X + 1}\" y=\"{shape.Y + 1}\" rx=\"{shape.Height / 2}\" ry=\"{shape.Height / 2}\" width=\"{Math.Max(1, shape.Width - 2)}\" height=\"{Math.Max(1, shape.Height - 2)}\" fill=\"{EscapeXml(fill)}\" stroke=\"{EscapeXml(stroke)}\" stroke-width=\"{strokeWidth}\" />"
+                        $"      <rect x=\"{shape.X + 1}\" y=\"{shape.Y + 1}\" rx=\"{shape.Height / 2}\" ry=\"{shape.Height / 2}\" width=\"{Math.Max(1, shape.Width - 2)}\" height=\"{Math.Max(1, shape.Height - 2)}\" {shapeStyleAttrs} />"
                     )
                 );
                 break;
@@ -298,7 +389,7 @@ public static class BoardSvgExporter
                 );
                 sb.AppendLine(
                     FormattableString.Invariant(
-                        $"      <polygon points=\"{pts}\" fill=\"{EscapeXml(fill)}\" stroke=\"{EscapeXml(stroke)}\" stroke-width=\"{strokeWidth}\" />"
+                        $"      <polygon points=\"{pts}\" {shapeStyleAttrs} />"
                     )
                 );
                 break;
@@ -312,9 +403,7 @@ public static class BoardSvgExporter
                     $"M {shape.X + 1} {shape.Y + 1} L {shape.X + w - 1} {shape.Y + 1} L {shape.X + w - 1} {shape.Y + h - 14} Q {shape.X + w * 0.75} {shape.Y + h - 24} {shape.X + w * 0.5} {shape.Y + h - 14} Q {shape.X + w * 0.25} {shape.Y + h - 4} {shape.X + 1} {shape.Y + h - 14} Z"
                 );
                 sb.AppendLine(
-                    FormattableString.Invariant(
-                        $"      <path d=\"{d}\" fill=\"{EscapeXml(fill)}\" stroke=\"{EscapeXml(stroke)}\" stroke-width=\"{strokeWidth}\" />"
-                    )
+                    FormattableString.Invariant($"      <path d=\"{d}\" {shapeStyleAttrs} />")
                 );
                 break;
             }
@@ -328,13 +417,11 @@ public static class BoardSvgExporter
                     $"M {shape.X + 1} {shape.Y + ry} A {(w - 2) / 2} {ry} 0 0 0 {shape.X + w - 1} {shape.Y + ry} L {shape.X + w - 1} {shape.Y + h - ry} A {(w - 2) / 2} {ry} 0 0 1 {shape.X + 1} {shape.Y + h - ry} Z"
                 );
                 sb.AppendLine(
-                    FormattableString.Invariant(
-                        $"      <path d=\"{bodyD}\" fill=\"{EscapeXml(fill)}\" stroke=\"{EscapeXml(stroke)}\" stroke-width=\"{strokeWidth}\" />"
-                    )
+                    FormattableString.Invariant($"      <path d=\"{bodyD}\" {shapeStyleAttrs} />")
                 );
                 sb.AppendLine(
                     FormattableString.Invariant(
-                        $"      <ellipse cx=\"{shape.X + w / 2}\" cy=\"{shape.Y + ry}\" rx=\"{Math.Max(1, (w - 2) / 2)}\" ry=\"{ry}\" fill=\"{EscapeXml(fill)}\" stroke=\"{EscapeXml(stroke)}\" stroke-width=\"{strokeWidth}\" />"
+                        $"      <ellipse cx=\"{shape.X + w / 2}\" cy=\"{shape.Y + ry}\" rx=\"{Math.Max(1, (w - 2) / 2)}\" ry=\"{ry}\" {shapeStyleAttrs} />"
                     )
                 );
                 break;
@@ -358,17 +445,17 @@ public static class BoardSvgExporter
 
                 sb.AppendLine(
                     FormattableString.Invariant(
-                        $"      <rect x=\"{shape.X + 1}\" y=\"{shape.Y + 1}\" width=\"{Math.Max(1, shape.Width - 2)}\" height=\"{Math.Max(1, rectH - 2)}\" fill=\"{EscapeXml(fill)}\" stroke=\"{EscapeXml(stroke)}\" stroke-width=\"{strokeWidth}\" />"
+                        $"      <rect x=\"{shape.X + 1}\" y=\"{shape.Y + 1}\" width=\"{Math.Max(1, shape.Width - 2)}\" height=\"{Math.Max(1, rectH - 2)}\" {shapeStyleAttrs} />"
                     )
                 );
                 sb.AppendLine(
                     FormattableString.Invariant(
-                        $"      <line x1=\"{shape.X + 1}\" y1=\"{shape.Y + headerH}\" x2=\"{shape.X + shape.Width - 1}\" y2=\"{shape.Y + headerH}\" stroke=\"{EscapeXml(stroke)}\" stroke-width=\"{strokeWidth}\" />"
+                        $"      <line x1=\"{shape.X + 1}\" y1=\"{shape.Y + headerH}\" x2=\"{shape.X + shape.Width - 1}\" y2=\"{shape.Y + headerH}\" stroke=\"{EscapeXml(stroke.ColorHex)}\"{strokeOpacityAttr} stroke-width=\"{strokeWidth}\" />"
                     )
                 );
                 sb.AppendLine(
                     FormattableString.Invariant(
-                        $"      <line x1=\"{shape.X + 1}\" y1=\"{shape.Y + headerH + attrH}\" x2=\"{shape.X + shape.Width - 1}\" y2=\"{shape.Y + headerH + attrH}\" stroke=\"{EscapeXml(stroke)}\" stroke-width=\"{strokeWidth}\" />"
+                        $"      <line x1=\"{shape.X + 1}\" y1=\"{shape.Y + headerH + attrH}\" x2=\"{shape.X + shape.Width - 1}\" y2=\"{shape.Y + headerH + attrH}\" stroke=\"{EscapeXml(stroke.ColorHex)}\"{strokeOpacityAttr} stroke-width=\"{strokeWidth}\" />"
                     )
                 );
 
@@ -428,12 +515,12 @@ public static class BoardSvgExporter
 
                 sb.AppendLine(
                     FormattableString.Invariant(
-                        $"      <rect x=\"{shape.X + 1}\" y=\"{shape.Y + 1}\" width=\"{Math.Max(1, shape.Width - 2)}\" height=\"{Math.Max(1, rectH - 2)}\" fill=\"{EscapeXml(fill)}\" stroke=\"{EscapeXml(stroke)}\" stroke-width=\"{strokeWidth}\" />"
+                        $"      <rect x=\"{shape.X + 1}\" y=\"{shape.Y + 1}\" width=\"{Math.Max(1, shape.Width - 2)}\" height=\"{Math.Max(1, rectH - 2)}\" {shapeStyleAttrs} />"
                     )
                 );
                 sb.AppendLine(
                     FormattableString.Invariant(
-                        $"      <line x1=\"{shape.X + 1}\" y1=\"{shape.Y + headerH}\" x2=\"{shape.X + shape.Width - 1}\" y2=\"{shape.Y + headerH}\" stroke=\"{EscapeXml(stroke)}\" stroke-width=\"{strokeWidth}\" />"
+                        $"      <line x1=\"{shape.X + 1}\" y1=\"{shape.Y + headerH}\" x2=\"{shape.X + shape.Width - 1}\" y2=\"{shape.Y + headerH}\" stroke=\"{EscapeXml(stroke.ColorHex)}\"{strokeOpacityAttr} stroke-width=\"{strokeWidth}\" />"
                     )
                 );
 
@@ -472,27 +559,27 @@ public static class BoardSvgExporter
                 var headR = shape.Height * 0.15;
                 sb.AppendLine(
                     FormattableString.Invariant(
-                        $"      <circle cx=\"{shape.X + shape.Width / 2}\" cy=\"{headCy}\" r=\"{headR}\" fill=\"{EscapeXml(fill)}\" stroke=\"{EscapeXml(stroke)}\" stroke-width=\"{strokeWidth}\" />"
+                        $"      <circle cx=\"{shape.X + shape.Width / 2}\" cy=\"{headCy}\" r=\"{headR}\" {shapeStyleAttrs} />"
                     )
                 );
                 sb.AppendLine(
                     FormattableString.Invariant(
-                        $"      <line x1=\"{shape.X + shape.Width / 2}\" y1=\"{shape.Y + shape.Height * 0.35}\" x2=\"{shape.X + shape.Width / 2}\" y2=\"{shape.Y + shape.Height * 0.7}\" stroke=\"{EscapeXml(stroke)}\" stroke-width=\"{strokeWidth}\" />"
+                        $"      <line x1=\"{shape.X + shape.Width / 2}\" y1=\"{shape.Y + shape.Height * 0.35}\" x2=\"{shape.X + shape.Width / 2}\" y2=\"{shape.Y + shape.Height * 0.7}\" stroke=\"{EscapeXml(stroke.ColorHex)}\"{strokeOpacityAttr} stroke-width=\"{strokeWidth}\" />"
                     )
                 );
                 sb.AppendLine(
                     FormattableString.Invariant(
-                        $"      <line x1=\"{shape.X + shape.Width * 0.15}\" y1=\"{shape.Y + shape.Height * 0.45}\" x2=\"{shape.X + shape.Width * 0.85}\" y2=\"{shape.Y + shape.Height * 0.45}\" stroke=\"{EscapeXml(stroke)}\" stroke-width=\"{strokeWidth}\" />"
+                        $"      <line x1=\"{shape.X + shape.Width * 0.15}\" y1=\"{shape.Y + shape.Height * 0.45}\" x2=\"{shape.X + shape.Width * 0.85}\" y2=\"{shape.Y + shape.Height * 0.45}\" stroke=\"{EscapeXml(stroke.ColorHex)}\"{strokeOpacityAttr} stroke-width=\"{strokeWidth}\" />"
                     )
                 );
                 sb.AppendLine(
                     FormattableString.Invariant(
-                        $"      <line x1=\"{shape.X + shape.Width / 2}\" y1=\"{shape.Y + shape.Height * 0.7}\" x2=\"{shape.X + shape.Width * 0.2}\" y2=\"{shape.Y + shape.Height - 2}\" stroke=\"{EscapeXml(stroke)}\" stroke-width=\"{strokeWidth}\" />"
+                        $"      <line x1=\"{shape.X + shape.Width / 2}\" y1=\"{shape.Y + shape.Height * 0.7}\" x2=\"{shape.X + shape.Width * 0.2}\" y2=\"{shape.Y + shape.Height - 2}\" stroke=\"{EscapeXml(stroke.ColorHex)}\"{strokeOpacityAttr} stroke-width=\"{strokeWidth}\" />"
                     )
                 );
                 sb.AppendLine(
                     FormattableString.Invariant(
-                        $"      <line x1=\"{shape.X + shape.Width / 2}\" y1=\"{shape.Y + shape.Height * 0.7}\" x2=\"{shape.X + shape.Width * 0.8}\" y2=\"{shape.Y + shape.Height - 2}\" stroke=\"{EscapeXml(stroke)}\" stroke-width=\"{strokeWidth}\" />"
+                        $"      <line x1=\"{shape.X + shape.Width / 2}\" y1=\"{shape.Y + shape.Height * 0.7}\" x2=\"{shape.X + shape.Width * 0.8}\" y2=\"{shape.Y + shape.Height - 2}\" stroke=\"{EscapeXml(stroke.ColorHex)}\"{strokeOpacityAttr} stroke-width=\"{strokeWidth}\" />"
                     )
                 );
                 break;
@@ -506,13 +593,11 @@ public static class BoardSvgExporter
                     $"M {shape.X + 1} {shape.Y + tabH} L {shape.X + 1} {shape.Y + 1} L {shape.X + tabW} {shape.Y + 1} L {shape.X + tabW} {shape.Y + tabH}"
                 );
                 sb.AppendLine(
-                    FormattableString.Invariant(
-                        $"      <path d=\"{tabD}\" fill=\"{EscapeXml(fill)}\" stroke=\"{EscapeXml(stroke)}\" stroke-width=\"{strokeWidth}\" />"
-                    )
+                    FormattableString.Invariant($"      <path d=\"{tabD}\" {shapeStyleAttrs} />")
                 );
                 sb.AppendLine(
                     FormattableString.Invariant(
-                        $"      <rect x=\"{shape.X + 1}\" y=\"{shape.Y + tabH}\" width=\"{Math.Max(1, shape.Width - 2)}\" height=\"{Math.Max(1, shape.Height - tabH - 1)}\" fill=\"{EscapeXml(fill)}\" stroke=\"{EscapeXml(stroke)}\" stroke-width=\"{strokeWidth}\" />"
+                        $"      <rect x=\"{shape.X + 1}\" y=\"{shape.Y + tabH}\" width=\"{Math.Max(1, shape.Width - 2)}\" height=\"{Math.Max(1, shape.Height - tabH - 1)}\" {shapeStyleAttrs} />"
                     )
                 );
                 break;
@@ -521,7 +606,7 @@ public static class BoardSvgExporter
             case "sticky-note":
                 sb.AppendLine(
                     FormattableString.Invariant(
-                        $"      <rect x=\"{shape.X + 1}\" y=\"{shape.Y + 1}\" rx=\"4\" ry=\"4\" width=\"{Math.Max(1, shape.Width - 2)}\" height=\"{Math.Max(1, shape.Height - 2)}\" fill=\"{EscapeXml(fill)}\" stroke=\"{EscapeXml(stroke)}\" stroke-width=\"{strokeWidth}\" />"
+                        $"      <rect x=\"{shape.X + 1}\" y=\"{shape.Y + 1}\" rx=\"4\" ry=\"4\" width=\"{Math.Max(1, shape.Width - 2)}\" height=\"{Math.Max(1, shape.Height - 2)}\" {shapeStyleAttrs} />"
                     )
                 );
                 if (!string.IsNullOrWhiteSpace(shape.AuthorName) && shape.ShowAuthor != false)
@@ -537,22 +622,22 @@ public static class BoardSvgExporter
             case "sticky-pad":
                 sb.AppendLine(
                     FormattableString.Invariant(
-                        $"      <rect x=\"{shape.X + 6}\" y=\"{shape.Y + 6}\" rx=\"4\" ry=\"4\" width=\"{Math.Max(1, shape.Width - 8)}\" height=\"{Math.Max(1, shape.Height - 8)}\" fill=\"rgba(0, 0, 0, 0.12)\" />"
+                        $"      <rect x=\"{shape.X + 6}\" y=\"{shape.Y + 6}\" rx=\"4\" ry=\"4\" width=\"{Math.Max(1, shape.Width - 8)}\" height=\"{Math.Max(1, shape.Height - 8)}\" fill=\"#000000\" fill-opacity=\"0.12\" />"
                     )
                 );
                 sb.AppendLine(
                     FormattableString.Invariant(
-                        $"      <rect x=\"{shape.X + 3}\" y=\"{shape.Y + 3}\" rx=\"4\" ry=\"4\" width=\"{Math.Max(1, shape.Width - 6)}\" height=\"{Math.Max(1, shape.Height - 6)}\" fill=\"{EscapeXml(fill)}\" opacity=\"0.75\" />"
+                        $"      <rect x=\"{shape.X + 3}\" y=\"{shape.Y + 3}\" rx=\"4\" ry=\"4\" width=\"{Math.Max(1, shape.Width - 6)}\" height=\"{Math.Max(1, shape.Height - 6)}\" fill=\"{EscapeXml(fill.ColorHex)}\" opacity=\"0.75\" />"
                     )
                 );
                 sb.AppendLine(
                     FormattableString.Invariant(
-                        $"      <rect x=\"{shape.X + 1}\" y=\"{shape.Y + 1}\" rx=\"4\" ry=\"4\" width=\"{Math.Max(1, shape.Width - 4)}\" height=\"{Math.Max(1, shape.Height - 4)}\" fill=\"{EscapeXml(fill)}\" stroke=\"{EscapeXml(stroke)}\" stroke-width=\"{strokeWidth}\" />"
+                        $"      <rect x=\"{shape.X + 1}\" y=\"{shape.Y + 1}\" rx=\"4\" ry=\"4\" width=\"{Math.Max(1, shape.Width - 4)}\" height=\"{Math.Max(1, shape.Height - 4)}\" {shapeStyleAttrs} />"
                     )
                 );
                 sb.AppendLine(
                     FormattableString.Invariant(
-                        $"      <rect x=\"{shape.X + 1}\" y=\"{shape.Y + 1}\" rx=\"4\" ry=\"4\" width=\"{Math.Max(1, shape.Width - 4)}\" height=\"16\" fill=\"rgba(0, 0, 0, 0.08)\" />"
+                        $"      <rect x=\"{shape.X + 1}\" y=\"{shape.Y + 1}\" rx=\"4\" ry=\"4\" width=\"{Math.Max(1, shape.Width - 4)}\" height=\"16\" fill=\"#000000\" fill-opacity=\"0.08\" />"
                     )
                 );
                 break;
@@ -560,15 +645,21 @@ public static class BoardSvgExporter
             case "frame":
             {
                 var frameFill = string.IsNullOrWhiteSpace(shape.FillColor)
-                    ? "rgba(128, 128, 128, 0.03)"
+                    ? new SvgColorValue("#808080", 0.03)
                     : fill;
                 var frameStroke = string.IsNullOrWhiteSpace(shape.StrokeColor)
-                    ? "rgba(140, 140, 160, 0.5)"
+                    ? new SvgColorValue("#8c8ca0", 0.5)
                     : stroke;
                 var frameStrokeW = strokeWidth > 0 ? strokeWidth : 1.5;
+                var frameFillOpacityAttr = FormatOpacityAttr("fill-opacity", frameFill.Opacity);
+                var frameStrokeOpacityAttr = FormatOpacityAttr(
+                    "stroke-opacity",
+                    frameStroke.Opacity
+                );
+
                 sb.AppendLine(
                     FormattableString.Invariant(
-                        $"      <rect x=\"{shape.X + 1}\" y=\"{shape.Y + 1}\" rx=\"4\" ry=\"4\" width=\"{Math.Max(1, shape.Width - 2)}\" height=\"{Math.Max(1, shape.Height - 2)}\" fill=\"{EscapeXml(frameFill)}\" stroke=\"{EscapeXml(frameStroke)}\" stroke-width=\"{frameStrokeW}\" stroke-dasharray=\"6,4\" />"
+                        $"      <rect x=\"{shape.X + 1}\" y=\"{shape.Y + 1}\" rx=\"4\" ry=\"4\" width=\"{Math.Max(1, shape.Width - 2)}\" height=\"{Math.Max(1, shape.Height - 2)}\" fill=\"{EscapeXml(frameFill.ColorHex)}\"{frameFillOpacityAttr} stroke=\"{EscapeXml(frameStroke.ColorHex)}\"{frameStrokeOpacityAttr} stroke-width=\"{frameStrokeW}\" stroke-dasharray=\"6,4\" />"
                     )
                 );
                 var frameTitle = string.IsNullOrWhiteSpace(shape.Text) ? "Frame" : shape.Text;
@@ -576,7 +667,7 @@ public static class BoardSvgExporter
                 sb.AppendLine("      <g class=\"frame-header\">");
                 sb.AppendLine(
                     FormattableString.Invariant(
-                        $"        <rect x=\"{shape.X}\" y=\"{shape.Y - 22}\" width=\"{tabWidth}\" height=\"22\" rx=\"4\" fill=\"rgba(100, 100, 120, 0.15)\" />"
+                        $"        <rect x=\"{shape.X}\" y=\"{shape.Y - 22}\" width=\"{tabWidth}\" height=\"22\" rx=\"4\" fill=\"#646478\" fill-opacity=\"0.15\" />"
                     )
                 );
                 sb.AppendLine(
@@ -591,7 +682,7 @@ public static class BoardSvgExporter
             default:
                 sb.AppendLine(
                     FormattableString.Invariant(
-                        $"      <rect x=\"{shape.X + 1}\" y=\"{shape.Y + 1}\" width=\"{Math.Max(1, shape.Width - 2)}\" height=\"{Math.Max(1, shape.Height - 2)}\" fill=\"{EscapeXml(fill)}\" stroke=\"{EscapeXml(stroke)}\" stroke-width=\"{strokeWidth}\" />"
+                        $"      <rect x=\"{shape.X + 1}\" y=\"{shape.Y + 1}\" width=\"{Math.Max(1, shape.Width - 2)}\" height=\"{Math.Max(1, shape.Height - 2)}\" {shapeStyleAttrs} />"
                     )
                 );
                 break;
@@ -632,6 +723,135 @@ public static class BoardSvgExporter
         }
 
         sb.AppendLine("    </g>");
+    }
+
+    private static void RenderCoordinateGrid(
+        StringBuilder sb,
+        int minX,
+        int minY,
+        int width,
+        int height,
+        bool isDark
+    )
+    {
+        const int step = 200;
+        var maxX = minX + width;
+        var maxY = minY + height;
+        var labelColor = isDark ? "#94a3b8" : "#64748b";
+
+        sb.AppendLine("  <!-- Annotation Grid -->");
+        sb.AppendLine("  <g class=\"annotations-grid\">");
+
+        var firstX = ((int)Math.Ceiling(minX / (double)step)) * step;
+        for (var x = firstX; x < maxX; x += step)
+        {
+            sb.AppendLine(
+                FormattableString.Invariant(
+                    $"    <line x1=\"{x}\" y1=\"{minY}\" x2=\"{x}\" y2=\"{maxY}\" stroke=\"#94a3b8\" stroke-opacity=\"0.28\" stroke-dasharray=\"4,4\" stroke-width=\"1\" />"
+                )
+            );
+            sb.AppendLine(
+                FormattableString.Invariant(
+                    $"    <text x=\"{x + 4}\" y=\"{minY + 13}\" font-size=\"10\" fill=\"{labelColor}\" fill-opacity=\"0.85\">{x}</text>"
+                )
+            );
+        }
+
+        var firstY = ((int)Math.Ceiling(minY / (double)step)) * step;
+        for (var y = firstY; y < maxY; y += step)
+        {
+            sb.AppendLine(
+                FormattableString.Invariant(
+                    $"    <line x1=\"{minX}\" y1=\"{y}\" x2=\"{maxX}\" y2=\"{y}\" stroke=\"#94a3b8\" stroke-opacity=\"0.28\" stroke-dasharray=\"4,4\" stroke-width=\"1\" />"
+                )
+            );
+            sb.AppendLine(
+                FormattableString.Invariant(
+                    $"    <text x=\"{minX + 4}\" y=\"{Math.Max(minY + 12, y - 4)}\" font-size=\"10\" fill=\"{labelColor}\" fill-opacity=\"0.85\">{y}</text>"
+                )
+            );
+        }
+
+        sb.AppendLine("  </g>");
+    }
+
+    private static void RenderAnnotationsOverlay(
+        StringBuilder sb,
+        IReadOnlyList<CanvasShapeDto> shapes,
+        IReadOnlyList<RenderedSvgConnection> connections,
+        int minX,
+        int minY,
+        bool isDark
+    )
+    {
+        var pillBg = isDark ? "#e2e8f0" : "#0f172a";
+        var pillText = isDark ? "#0f172a" : "#ffffff";
+        var connBg = isDark ? "#1e293b" : "#f1f5f9";
+        var connStroke = isDark ? "#64748b" : "#475569";
+        var connText = isDark ? "#e2e8f0" : "#334155";
+
+        sb.AppendLine("  <!-- Annotations -->");
+        sb.AppendLine("  <g class=\"annotations-layer\">");
+
+        foreach (var shape in shapes)
+        {
+            if (shape.Type == "frame")
+            {
+                var tag = $"[{shape.Id}]";
+                var tabW = tag.Length * 6.2 + 10;
+                var bx = Math.Max(minX + 2, shape.X + shape.Width - tabW - 4);
+                var by = Math.Max(minY + 2, shape.Y + 4);
+                sb.AppendLine(
+                    FormattableString.Invariant(
+                        $"    <rect x=\"{bx:0.##}\" y=\"{by:0.##}\" width=\"{tabW:0.##}\" height=\"16\" rx=\"3\" fill=\"{pillBg}\" fill-opacity=\"0.78\" />"
+                    )
+                );
+                sb.AppendLine(
+                    FormattableString.Invariant(
+                        $"    <text x=\"{bx + 5:0.##}\" y=\"{by + 11.5:0.##}\" font-size=\"10\" font-weight=\"600\" fill=\"{pillText}\">{EscapeXml(tag)}</text>"
+                    )
+                );
+                continue;
+            }
+
+            var idW = shape.Id.Length * 6.2 + 10;
+            var idX = Math.Max(minX + 2, shape.X);
+            var idY = shape.Y - 17 >= minY + 2 ? shape.Y - 17 : shape.Y + 2;
+            sb.AppendLine(
+                FormattableString.Invariant(
+                    $"    <rect x=\"{idX:0.##}\" y=\"{idY:0.##}\" width=\"{idW:0.##}\" height=\"16\" rx=\"3\" fill=\"{pillBg}\" fill-opacity=\"0.85\" />"
+                )
+            );
+            sb.AppendLine(
+                FormattableString.Invariant(
+                    $"    <text x=\"{idX + 5:0.##}\" y=\"{idY + 11.5:0.##}\" font-size=\"10\" font-weight=\"600\" fill=\"{pillText}\">{EscapeXml(shape.Id)}</text>"
+                )
+            );
+        }
+
+        foreach (var conn in connections)
+        {
+            var tag = $"[{conn.Source.Id}]";
+            var tagW = tag.Length * 5.8 + 8;
+            var tagX = Math.Max(minX + 2, conn.Route.Midpoint.X - tagW / 2.0);
+            var tagY = string.IsNullOrWhiteSpace(conn.Source.Text)
+                ? conn.Route.Midpoint.Y - 8
+                : conn.Route.Midpoint.Y + 14;
+            tagY = Math.Max(minY + 2, tagY);
+
+            sb.AppendLine(
+                FormattableString.Invariant(
+                    $"    <rect x=\"{tagX:0.##}\" y=\"{tagY:0.##}\" width=\"{tagW:0.##}\" height=\"15\" rx=\"3\" fill=\"{connBg}\" fill-opacity=\"0.9\" stroke=\"{connStroke}\" stroke-width=\"0.75\" />"
+                )
+            );
+            sb.AppendLine(
+                FormattableString.Invariant(
+                    $"    <text x=\"{tagX + tagW / 2.0:0.##}\" y=\"{tagY + 10.5:0.##}\" text-anchor=\"middle\" font-size=\"9\" fill=\"{connText}\">{EscapeXml(tag)}</text>"
+                )
+            );
+        }
+
+        sb.AppendLine("  </g>");
     }
 
     private static void AppendTextLines(
@@ -705,572 +925,6 @@ public static class BoardSvgExporter
         sb.AppendLine("</text>");
     }
 
-    private static List<RenderedSvgConnection> BuildRenderedConnections(
-        IReadOnlyList<CanvasConnectionDto> connections,
-        IReadOnlyDictionary<string, CanvasShapeDto> shapeMap
-    )
-    {
-        var result = new List<RenderedSvgConnection>(connections.Count);
-        foreach (var conn in connections)
-        {
-            if (!shapeMap.TryGetValue(conn.SourceShapeId, out var sourceShape))
-            {
-                continue;
-            }
-
-            var start = GetShapeAnchorPoint(sourceShape, conn.SourceAnchor);
-            CanvasPointDto end;
-            if (
-                !string.IsNullOrWhiteSpace(conn.TargetShapeId)
-                && shapeMap.TryGetValue(conn.TargetShapeId, out var targetShape)
-                && !string.IsNullOrWhiteSpace(conn.TargetAnchor)
-            )
-            {
-                end = GetShapeAnchorPoint(targetShape, conn.TargetAnchor);
-            }
-            else if (conn.TargetPoint is not null)
-            {
-                end = conn.TargetPoint;
-            }
-            else
-            {
-                continue;
-            }
-
-            var isSelfLoop =
-                conn.TargetShapeId == conn.SourceShapeId
-                && !string.IsNullOrWhiteSpace(conn.TargetAnchor)
-                && conn.SourceAnchor != conn.TargetAnchor;
-
-            var (path, midpoint, points) = ComputeConnectionPath(
-                start,
-                end,
-                conn.Routing,
-                conn.SourceAnchor,
-                conn.TargetAnchor,
-                conn.Waypoints,
-                isSelfLoop ? sourceShape : null
-            );
-
-            var dashArray = conn.Pattern switch
-            {
-                "dashed" => "6,4",
-                "dotted" => "2,3",
-                _ => null,
-            };
-
-            result.Add(new RenderedSvgConnection(conn, path, midpoint, points, dashArray));
-        }
-        return result;
-    }
-
-    private static CanvasPointDto GetShapeAnchorPoint(CanvasShapeDto shape, string anchor) =>
-        anchor switch
-        {
-            "top" => new CanvasPointDto(shape.X + shape.Width / 2.0, shape.Y),
-            "right" => new CanvasPointDto(shape.X + shape.Width, shape.Y + shape.Height / 2.0),
-            "bottom" => new CanvasPointDto(shape.X + shape.Width / 2.0, shape.Y + shape.Height),
-            "left" => new CanvasPointDto(shape.X, shape.Y + shape.Height / 2.0),
-            _ => new CanvasPointDto(shape.X + shape.Width, shape.Y + shape.Height / 2.0),
-        };
-
-    private static (
-        string Path,
-        CanvasPointDto Midpoint,
-        List<CanvasPointDto> Points
-    ) ComputeConnectionPath(
-        CanvasPointDto start,
-        CanvasPointDto end,
-        string routing,
-        string? sourceAnchor,
-        string? targetAnchor,
-        IReadOnlyList<CanvasPointDto>? waypoints,
-        CanvasShapeDto? selfLoopShape
-    )
-    {
-        if (
-            selfLoopShape is not null
-            && !string.IsNullOrWhiteSpace(sourceAnchor)
-            && !string.IsNullOrWhiteSpace(targetAnchor)
-            && sourceAnchor != targetAnchor
-            && (waypoints is null || waypoints.Count == 0)
-        )
-        {
-            const double stub = 28;
-            var xLeft = selfLoopShape.X - stub;
-            var xRight = selfLoopShape.X + selfLoopShape.Width + stub;
-            var yTop = selfLoopShape.Y - stub;
-            var yBottom = selfLoopShape.Y + selfLoopShape.Height + stub;
-
-            List<CanvasPointDto> loopPts = (sourceAnchor, targetAnchor) switch
-            {
-                ("bottom", "left") =>
-                [
-                    start,
-                    new(start.X, yBottom),
-                    new(xLeft, yBottom),
-                    new(xLeft, end.Y),
-                    end,
-                ],
-                ("bottom", "right") =>
-                [
-                    start,
-                    new(start.X, yBottom),
-                    new(xRight, yBottom),
-                    new(xRight, end.Y),
-                    end,
-                ],
-                ("bottom", "top") =>
-                [
-                    start,
-                    new(start.X, yBottom),
-                    new(xRight, yBottom),
-                    new(xRight, yTop),
-                    new(end.X, yTop),
-                    end,
-                ],
-                ("top", "left") =>
-                [
-                    start,
-                    new(start.X, yTop),
-                    new(xLeft, yTop),
-                    new(xLeft, end.Y),
-                    end,
-                ],
-                ("top", "right") =>
-                [
-                    start,
-                    new(start.X, yTop),
-                    new(xRight, yTop),
-                    new(xRight, end.Y),
-                    end,
-                ],
-                ("top", "bottom") =>
-                [
-                    start,
-                    new(start.X, yTop),
-                    new(xRight, yTop),
-                    new(xRight, yBottom),
-                    new(end.X, yBottom),
-                    end,
-                ],
-                ("left", "top") =>
-                [
-                    start,
-                    new(xLeft, start.Y),
-                    new(xLeft, yTop),
-                    new(end.X, yTop),
-                    end,
-                ],
-                ("left", "bottom") =>
-                [
-                    start,
-                    new(xLeft, start.Y),
-                    new(xLeft, yBottom),
-                    new(end.X, yBottom),
-                    end,
-                ],
-                ("left", "right") =>
-                [
-                    start,
-                    new(xLeft, start.Y),
-                    new(xLeft, yBottom),
-                    new(xRight, yBottom),
-                    new(xRight, end.Y),
-                    end,
-                ],
-                ("right", "top") =>
-                [
-                    start,
-                    new(xRight, start.Y),
-                    new(xRight, yTop),
-                    new(end.X, yTop),
-                    end,
-                ],
-                ("right", "bottom") =>
-                [
-                    start,
-                    new(xRight, start.Y),
-                    new(xRight, yBottom),
-                    new(end.X, yBottom),
-                    end,
-                ],
-                ("right", "left") =>
-                [
-                    start,
-                    new(xRight, start.Y),
-                    new(xRight, yBottom),
-                    new(xLeft, yBottom),
-                    new(xLeft, end.Y),
-                    end,
-                ],
-                _ => [start, end],
-            };
-
-            return BuildPolylinePath(loopPts);
-        }
-
-        var pts = new List<CanvasPointDto> { start };
-        if (waypoints is { Count: > 0 })
-        {
-            pts.AddRange(waypoints);
-        }
-        pts.Add(end);
-
-        if (routing == "straight")
-        {
-            return BuildPolylinePath(pts);
-        }
-
-        if (routing == "curved")
-        {
-            var startNormal = GetAnchorNormal(sourceAnchor);
-            var endNormal = GetAnchorNormal(targetAnchor);
-
-            if (pts.Count == 2)
-            {
-                var dist = double.Hypot(end.X - start.X, end.Y - start.Y);
-                var stubLen = Math.Max(28, dist * 0.35);
-
-                var cx1 = startNormal.HasValue
-                    ? start.X + startNormal.Value.dx * stubLen
-                    : start.X + (end.X - start.X) * 0.35;
-                var cy1 = startNormal.HasValue ? start.Y + startNormal.Value.dy * stubLen : start.Y;
-
-                var cx2 = endNormal.HasValue
-                    ? end.X + endNormal.Value.dx * stubLen
-                    : end.X - (end.X - start.X) * 0.35;
-                var cy2 = endNormal.HasValue ? end.Y + endNormal.Value.dy * stubLen : end.Y;
-
-                var path = FormattableString.Invariant(
-                    $"M {start.X} {start.Y} C {cx1:0.##} {cy1:0.##}, {cx2:0.##} {cy2:0.##}, {end.X} {end.Y}"
-                );
-                var mid = new CanvasPointDto(
-                    Math.Round(0.125 * start.X + 0.375 * cx1 + 0.375 * cx2 + 0.125 * end.X),
-                    Math.Round(0.125 * start.Y + 0.375 * cy1 + 0.375 * cy2 + 0.125 * end.Y)
-                );
-                return (path, mid, pts);
-            }
-
-            var splinePath = new StringBuilder(
-                FormattableString.Invariant($"M {pts[0].X} {pts[0].Y}")
-            );
-            for (var i = 0; i < pts.Count - 1; i++)
-            {
-                var p1 = pts[i];
-                var p2 = pts[i + 1];
-                var segDist = double.Hypot(p2.X - p1.X, p2.Y - p1.Y);
-                var tangentScale = Math.Max(28, segDist * 0.4);
-
-                double cp1x,
-                    cp1y;
-                if (i == 0 && startNormal.HasValue)
-                {
-                    cp1x = p1.X + startNormal.Value.dx * tangentScale;
-                    cp1y = p1.Y + startNormal.Value.dy * tangentScale;
-                }
-                else
-                {
-                    var p0 = i > 0 ? pts[i - 1] : p1;
-                    cp1x = p1.X + (p2.X - p0.X) / 6.0;
-                    cp1y = p1.Y + (p2.Y - p0.Y) / 6.0;
-                }
-
-                double cp2x,
-                    cp2y;
-                if (i == pts.Count - 2 && endNormal.HasValue)
-                {
-                    cp2x = p2.X + endNormal.Value.dx * tangentScale;
-                    cp2y = p2.Y + endNormal.Value.dy * tangentScale;
-                }
-                else
-                {
-                    var p3 = i + 2 < pts.Count ? pts[i + 2] : p2;
-                    cp2x = p2.X - (p3.X - p1.X) / 6.0;
-                    cp2y = p2.Y - (p3.Y - p1.Y) / 6.0;
-                }
-
-                splinePath.Append(
-                    FormattableString.Invariant(
-                        $" C {cp1x:0.##} {cp1y:0.##}, {cp2x:0.##} {cp2y:0.##}, {p2.X} {p2.Y}"
-                    )
-                );
-            }
-
-            return (splinePath.ToString(), pts[pts.Count / 2], pts);
-        }
-
-        // Orthogonal routing
-        const double stubDist = 20;
-        var pStartStub = GetAnchorOffset(start, sourceAnchor, stubDist);
-        var pEndStub = GetAnchorOffset(end, targetAnchor, stubDist);
-        List<CanvasPointDto> orthoPts;
-
-        if (waypoints is { Count: > 0 })
-        {
-            var allPts = new List<CanvasPointDto> { start, pStartStub };
-            allPts.AddRange(waypoints);
-            allPts.Add(pEndStub);
-            allPts.Add(end);
-
-            orthoPts = [start];
-            for (var i = 1; i < allPts.Count; i++)
-            {
-                var pPrev = allPts[i - 1];
-                var pCurr = allPts[i];
-                if (Math.Abs(pPrev.X - pCurr.X) > 1 && Math.Abs(pPrev.Y - pCurr.Y) > 1)
-                {
-                    var midX = (pPrev.X + pCurr.X) / 2.0;
-                    orthoPts.Add(new(midX, pPrev.Y));
-                    orthoPts.Add(new(midX, pCurr.Y));
-                }
-                orthoPts.Add(pCurr);
-            }
-        }
-        else if (
-            !string.IsNullOrEmpty(sourceAnchor)
-            && !string.IsNullOrEmpty(targetAnchor)
-            && sourceAnchor == targetAnchor
-        )
-        {
-            orthoPts = sourceAnchor switch
-            {
-                "bottom" =>
-                [
-                    start,
-                    new(start.X, Math.Max(start.Y, end.Y) + stubDist),
-                    new(end.X, Math.Max(start.Y, end.Y) + stubDist),
-                    end,
-                ],
-                "top" =>
-                [
-                    start,
-                    new(start.X, Math.Min(start.Y, end.Y) - stubDist),
-                    new(end.X, Math.Min(start.Y, end.Y) - stubDist),
-                    end,
-                ],
-                "left" =>
-                [
-                    start,
-                    new(Math.Min(start.X, end.X) - stubDist, start.Y),
-                    new(Math.Min(start.X, end.X) - stubDist, end.Y),
-                    end,
-                ],
-                _ =>
-                [
-                    start,
-                    new(Math.Max(start.X, end.X) + stubDist, start.Y),
-                    new(Math.Max(start.X, end.X) + stubDist, end.Y),
-                    end,
-                ],
-            };
-        }
-        else if (sourceAnchor is "top" or "bottom")
-        {
-            if (targetAnchor is "top" or "bottom")
-            {
-                var isOpposite =
-                    (
-                        sourceAnchor == "bottom"
-                        && targetAnchor == "top"
-                        && end.Y >= start.Y + 2 * stubDist
-                    )
-                    || (
-                        sourceAnchor == "top"
-                        && targetAnchor == "bottom"
-                        && start.Y >= end.Y + 2 * stubDist
-                    );
-                if (isOpposite)
-                {
-                    var midY = (start.Y + end.Y) / 2.0;
-                    orthoPts = [start, new(start.X, midY), new(end.X, midY), end];
-                }
-                else
-                {
-                    var commonX =
-                        start.X <= end.X
-                            ? Math.Min(start.X, end.X) - 2 * stubDist
-                            : Math.Max(start.X, end.X) + 2 * stubDist;
-                    orthoPts =
-                    [
-                        start,
-                        pStartStub,
-                        new(commonX, pStartStub.Y),
-                        new(commonX, pEndStub.Y),
-                        pEndStub,
-                        end,
-                    ];
-                }
-            }
-            else
-            {
-                var isTargetInDir =
-                    sourceAnchor == "bottom" ? end.Y >= pStartStub.Y : end.Y <= pStartStub.Y;
-                var isSourceEntering = targetAnchor switch
-                {
-                    "left" => start.X <= pEndStub.X,
-                    "right" => start.X >= pEndStub.X,
-                    _ => true,
-                };
-                if (isTargetInDir && isSourceEntering)
-                {
-                    orthoPts = [start, new(start.X, end.Y), end];
-                }
-                else
-                {
-                    var midY = isTargetInDir ? (pStartStub.Y + end.Y) / 2.0 : pStartStub.Y;
-                    orthoPts = [start, new(start.X, midY), new(pEndStub.X, midY), pEndStub, end];
-                }
-            }
-        }
-        else if (sourceAnchor is "left" or "right")
-        {
-            if (targetAnchor is "left" or "right")
-            {
-                var isOpposite =
-                    (
-                        sourceAnchor == "right"
-                        && targetAnchor == "left"
-                        && end.X >= start.X + 2 * stubDist
-                    )
-                    || (
-                        sourceAnchor == "left"
-                        && targetAnchor == "right"
-                        && start.X >= end.X + 2 * stubDist
-                    );
-                if (isOpposite)
-                {
-                    var midX = (start.X + end.X) / 2.0;
-                    orthoPts = [start, new(midX, start.Y), new(midX, end.Y), end];
-                }
-                else
-                {
-                    var commonY =
-                        start.Y <= end.Y
-                            ? Math.Min(start.Y, end.Y) - 2 * stubDist
-                            : Math.Max(start.Y, end.Y) + 2 * stubDist;
-                    orthoPts =
-                    [
-                        start,
-                        pStartStub,
-                        new(pStartStub.X, commonY),
-                        new(pEndStub.X, commonY),
-                        pEndStub,
-                        end,
-                    ];
-                }
-            }
-            else
-            {
-                var isTargetInDir =
-                    sourceAnchor == "right" ? end.X >= pStartStub.X : end.X <= pStartStub.X;
-                var isSourceEntering = targetAnchor switch
-                {
-                    "top" => start.Y <= pEndStub.Y,
-                    "bottom" => start.Y >= pEndStub.Y,
-                    _ => true,
-                };
-                if (isTargetInDir && isSourceEntering)
-                {
-                    orthoPts = [start, new(end.X, start.Y), end];
-                }
-                else
-                {
-                    var midX = isTargetInDir ? (pStartStub.X + end.X) / 2.0 : pStartStub.X;
-                    orthoPts = [start, new(midX, start.Y), new(midX, pEndStub.Y), pEndStub, end];
-                }
-            }
-        }
-        else
-        {
-            var midX = (start.X + end.X) / 2.0;
-            orthoPts = [start, new(midX, start.Y), new(midX, end.Y), end];
-        }
-
-        // Collapse nearly collinear intermediate points
-        var simplified = new List<CanvasPointDto>();
-        foreach (var pt in orthoPts)
-        {
-            if (simplified.Count >= 2)
-            {
-                var p1 = simplified[^2];
-                var p2 = simplified[^1];
-                if (
-                    (Math.Abs(p1.X - p2.X) <= 4 && Math.Abs(p2.X - pt.X) <= 4)
-                    || (Math.Abs(p1.Y - p2.Y) <= 4 && Math.Abs(p2.Y - pt.Y) <= 4)
-                )
-                {
-                    simplified[^1] = pt;
-                    continue;
-                }
-            }
-            simplified.Add(pt);
-        }
-
-        return BuildPolylinePath(simplified.Count >= 2 ? simplified : orthoPts);
-    }
-
-    private static (
-        string Path,
-        CanvasPointDto Midpoint,
-        List<CanvasPointDto> Points
-    ) BuildPolylinePath(List<CanvasPointDto> pts)
-    {
-        var path = new StringBuilder(FormattableString.Invariant($"M {pts[0].X} {pts[0].Y}"));
-        double totalLength = 0;
-        var segLengths = new double[Math.Max(0, pts.Count - 1)];
-
-        for (var i = 1; i < pts.Count; i++)
-        {
-            path.Append(FormattableString.Invariant($" L {pts[i].X} {pts[i].Y}"));
-            var len = double.Hypot(pts[i].X - pts[i - 1].X, pts[i].Y - pts[i - 1].Y);
-            segLengths[i - 1] = len;
-            totalLength += len;
-        }
-
-        var mid = pts[0];
-        if (totalLength > 0)
-        {
-            var half = totalLength / 2.0;
-            double acc = 0;
-            for (var i = 0; i < segLengths.Length; i++)
-            {
-                if (acc + segLengths[i] >= half && segLengths[i] > 0)
-                {
-                    var ratio = (half - acc) / segLengths[i];
-                    mid = new CanvasPointDto(
-                        Math.Round(pts[i].X + (pts[i + 1].X - pts[i].X) * ratio),
-                        Math.Round(pts[i].Y + (pts[i + 1].Y - pts[i].Y) * ratio)
-                    );
-                    break;
-                }
-                acc += segLengths[i];
-            }
-        }
-
-        return (path.ToString(), mid, pts);
-    }
-
-    private static (double dx, double dy)? GetAnchorNormal(string? anchor) =>
-        anchor switch
-        {
-            "top" => (0, -1),
-            "bottom" => (0, 1),
-            "left" => (-1, 0),
-            "right" => (1, 0),
-            _ => null,
-        };
-
-    private static CanvasPointDto GetAnchorOffset(CanvasPointDto pt, string? anchor, double stub) =>
-        anchor switch
-        {
-            "top" => new(pt.X, pt.Y - stub),
-            "bottom" => new(pt.X, pt.Y + stub),
-            "left" => new(pt.X - stub, pt.Y),
-            "right" => new(pt.X + stub, pt.Y),
-            _ => pt,
-        };
-
     private static (int MinX, int MinY, int Width, int Height) ComputeExportBounds(
         IReadOnlyList<CanvasShapeDto> shapes,
         IReadOnlyList<RenderedSvgConnection> connections,
@@ -1299,35 +953,7 @@ public static class BoardSvgExporter
 
         foreach (var s in shapes)
         {
-            var sHeight = s.Height;
-            if (s.Type == "uml-class")
-            {
-                var (cn, attrs, methods) = DiagramCatalog.ParseUmlClassText(s.Text);
-                sHeight = Math.Max(
-                    sHeight,
-                    DiagramCatalog.ComputeUmlClassRequiredHeight(
-                        cn,
-                        attrs,
-                        methods,
-                        s.FontSize ?? 13,
-                        s.Width
-                    )
-                );
-            }
-            else if (s.Type == "uml-interface")
-            {
-                var (iface, methods) = DiagramCatalog.ParseUmlInterfaceText(s.Text);
-                sHeight = Math.Max(
-                    sHeight,
-                    DiagramCatalog.ComputeUmlInterfaceRequiredHeight(
-                        iface,
-                        methods,
-                        s.FontSize ?? 13,
-                        s.Width
-                    )
-                );
-            }
-
+            var sHeight = DiagramGeometryAnalyzer.GetEffectiveShapeHeight(s);
             minX = Math.Min(minX, s.X);
             minY = Math.Min(minY, s.Type == "frame" ? s.Y - 24 : s.Y);
             maxX = Math.Max(maxX, s.X + s.Width);
@@ -1336,13 +962,10 @@ public static class BoardSvgExporter
 
         foreach (var conn in connections)
         {
-            foreach (var pt in conn.Points)
-            {
-                minX = Math.Min(minX, pt.X);
-                minY = Math.Min(minY, pt.Y);
-                maxX = Math.Max(maxX, pt.X);
-                maxY = Math.Max(maxY, pt.Y);
-            }
+            minX = Math.Min(minX, conn.Route.Bounds.Left);
+            minY = Math.Min(minY, conn.Route.Bounds.Top);
+            maxX = Math.Max(maxX, conn.Route.Bounds.Right);
+            maxY = Math.Max(maxY, conn.Route.Bounds.Bottom);
         }
 
         if (!double.IsFinite(minX) || !double.IsFinite(minY))
@@ -1358,6 +981,42 @@ public static class BoardSvgExporter
 
         return (pMinX, pMinY, Math.Max(1, pMaxX - pMinX), Math.Max(1, pMaxY - pMinY));
     }
+
+    private static SvgColorValue ResolveSvgColor(string? color, bool isDark, string fallback)
+    {
+        var resolved = DiagramCatalog.ResolveCssColorHex(color, isDark, fallback);
+        var match = RgbaColorRegex().Match(resolved);
+        if (!match.Success)
+        {
+            return new SvgColorValue(resolved, null);
+        }
+
+        var r = Math.Clamp(int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture), 0, 255);
+        var g = Math.Clamp(int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture), 0, 255);
+        var b = Math.Clamp(int.Parse(match.Groups[3].Value, CultureInfo.InvariantCulture), 0, 255);
+        var hex = string.Create(CultureInfo.InvariantCulture, $"#{r:x2}{g:x2}{b:x2}");
+
+        double? opacity = null;
+        if (
+            match.Groups[4].Success
+            && double.TryParse(
+                match.Groups[4].Value,
+                NumberStyles.Float,
+                CultureInfo.InvariantCulture,
+                out var alpha
+            )
+        )
+        {
+            opacity = Math.Clamp(alpha, 0.0, 1.0);
+        }
+
+        return new SvgColorValue(hex, opacity);
+    }
+
+    private static string FormatOpacityAttr(string attributeName, double? opacity) =>
+        opacity.HasValue && opacity.Value < 1.0
+            ? FormattableString.Invariant($" {attributeName}=\"{opacity.Value:0.###}\"")
+            : string.Empty;
 
     private static double ComputeFittingFontSize(
         string? text,
@@ -1521,4 +1180,10 @@ public static class BoardSvgExporter
             .Replace("\"", "&quot;", StringComparison.Ordinal)
             .Replace("'", "&apos;", StringComparison.Ordinal);
     }
+
+    [GeneratedRegex(
+        @"^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([0-9]*\.?[0-9]+)\s*)?\)$",
+        RegexOptions.IgnoreCase
+    )]
+    private static partial Regex RgbaColorRegex();
 }
