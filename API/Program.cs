@@ -65,7 +65,7 @@ builder.Services.AddCors(options =>
                     ) && Uri.TryCreate(origin, UriKind.Absolute, out var uri)
                 )
                 {
-                    return uri.IsLoopback;
+                    return DevCorsOriginValidator.IsAllowedDevelopmentOrigin(uri);
                 }
 
                 return false;
