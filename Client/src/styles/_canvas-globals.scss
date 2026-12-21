@@ -50,22 +50,23 @@
   flex-shrink: 0;
 
   &.role-owner {
+    background-color: var(--mat-sys-primary);
+    color: var(--mat-sys-on-primary);
+  }
+
+  &.role-admin {
     background-color: var(--mat-sys-primary-container);
     color: var(--mat-sys-on-primary-container);
   }
 
-  &.role-admin {
-    background-color: var(--mat-sys-secondary-container);
-    color: var(--mat-sys-on-secondary-container);
-  }
-
   &.role-editor {
-    background-color: var(--mat-sys-tertiary-container);
-    color: var(--mat-sys-on-tertiary-container);
+    background-color: transparent;
+    color: var(--mat-sys-primary);
+    border: 1px solid color-mix(in srgb, var(--mat-sys-primary) 45%, transparent);
   }
 
   &.role-viewer {
-    background-color: var(--mat-sys-surface-variant);
+    background-color: var(--mat-sys-surface-container-highest);
     color: var(--mat-sys-on-surface-variant);
   }
 }

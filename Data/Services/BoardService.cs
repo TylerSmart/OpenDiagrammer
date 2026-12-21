@@ -2,12 +2,16 @@ using System.Text.Json;
 using App.Core.Authentication;
 using App.Core.Boards;
 using App.Core.Exceptions;
+using App.Core.Notifications;
 using App.Data.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace App.Data.Services;
 
-public sealed class BoardService(AppDbContext dbContext) : IBoardService
+public sealed class BoardService(
+    AppDbContext dbContext,
+    INotificationService? notificationService = null
+) : IBoardService
 {
     public async Task<IReadOnlyList<BoardSummaryDto>> GetBoardsAsync(
         Guid userId,
@@ -595,6 +599,30 @@ public sealed class BoardService(AppDbContext dbContext) : IBoardService
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+
+        if (notificationService is not null)
+        {
+            try
+            {
+                await notificationService.NotifyAsync(
+                    new CreateNotificationInput(
+                        newOwnerId,
+                        NotificationType.OwnershipTransferred,
+                        "Board Ownership Transferred",
+                        $"You are now the owner of \"{board.Name}\".",
+                        ActionUrl: $"/boards/{board.Id}",
+                        DeduplicationKey: null,
+                        BridgeToWebPush: true,
+                        PushTag: $"opendiagrammer-board-owner-{board.Id}"
+                    ),
+                    cancellationToken
+                );
+            }
+            catch
+            {
+                // Notification failures must not fail ownership transfer
+            }
+        }
 
         return true;
     }

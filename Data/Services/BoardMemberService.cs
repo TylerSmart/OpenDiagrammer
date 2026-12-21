@@ -1,5 +1,6 @@
 using App.Core.Boards;
 using App.Core.Exceptions;
+using App.Core.Notifications;
 using App.Core.Push;
 using App.Data.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -8,7 +9,8 @@ namespace App.Data.Services;
 
 public sealed class BoardMemberService(
     AppDbContext dbContext,
-    IPushNotificationService? pushNotificationService = null
+    IPushNotificationService? pushNotificationService = null,
+    INotificationService? notificationService = null
 ) : IBoardMemberService
 {
     public async Task<IReadOnlyList<BoardMemberDto>?> GetMembersAsync(
@@ -114,16 +116,14 @@ public sealed class BoardMemberService(
         dbContext.BoardMembers.Add(newMember);
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        await TrySendBoardPushAsync(
+        await TryNotifyBoardMemberAsync(
             currentUserId,
             targetUser.Id,
-            new PushNotificationMessage(
-                Title: "Board Shared With You",
-                Body: $"You were added to \"{board.Name}\" as {newMember.Role}.",
-                Url: $"/boards/{board.Id}",
-                Tag: $"opendiagrammer-board-share-{board.Id}",
-                Urgency: PushNotificationUrgency.Normal
-            ),
+            NotificationType.BoardShared,
+            "Board Shared With You",
+            $"You were added to \"{board.Name}\" as {newMember.Role}.",
+            $"/boards/{board.Id}",
+            $"opendiagrammer-board-share-{board.Id}",
             cancellationToken
         );
 
@@ -195,16 +195,14 @@ public sealed class BoardMemberService(
         targetMember.Role = request.Role;
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        await TrySendBoardPushAsync(
+        await TryNotifyBoardMemberAsync(
             currentUserId,
             targetMember.UserId,
-            new PushNotificationMessage(
-                Title: "Board Role Updated",
-                Body: $"Your role on \"{board.Name}\" is now {targetMember.Role}.",
-                Url: $"/boards/{board.Id}",
-                Tag: $"opendiagrammer-board-role-{board.Id}",
-                Urgency: PushNotificationUrgency.Normal
-            ),
+            NotificationType.BoardRoleUpdated,
+            "Board Role Updated",
+            $"Your role on \"{board.Name}\" is now {targetMember.Role}.",
+            $"/boards/{board.Id}",
+            $"opendiagrammer-board-role-{board.Id}",
             cancellationToken
         );
 
@@ -267,7 +265,74 @@ public sealed class BoardMemberService(
         dbContext.BoardMembers.Remove(targetMember);
         await dbContext.SaveChangesAsync(cancellationToken);
 
+        await TryNotifyBoardMemberAsync(
+            currentUserId,
+            targetMember.UserId,
+            NotificationType.BoardRemoved,
+            "Removed From Board",
+            $"You were removed from \"{board.Name}\".",
+            "/dashboard",
+            $"opendiagrammer-board-removed-{board.Id}",
+            cancellationToken
+        );
+
         return true;
+    }
+
+    private async Task TryNotifyBoardMemberAsync(
+        Guid currentUserId,
+        Guid recipientUserId,
+        NotificationType type,
+        string title,
+        string body,
+        string url,
+        string tag,
+        CancellationToken cancellationToken
+    )
+    {
+        if (recipientUserId == currentUserId)
+        {
+            return;
+        }
+
+        if (notificationService is not null)
+        {
+            try
+            {
+                await notificationService.NotifyAsync(
+                    new CreateNotificationInput(
+                        recipientUserId,
+                        type,
+                        title,
+                        body,
+                        ActionUrl: url,
+                        DeduplicationKey: null,
+                        BridgeToWebPush: true,
+                        PushTag: tag
+                    ),
+                    cancellationToken
+                );
+            }
+            catch
+            {
+                // Notification failures must not fail board membership updates
+            }
+
+            return;
+        }
+
+        await TrySendBoardPushAsync(
+            currentUserId,
+            recipientUserId,
+            new PushNotificationMessage(
+                Title: title,
+                Body: body,
+                Url: url,
+                Tag: tag,
+                Urgency: PushNotificationUrgency.Normal
+            ),
+            cancellationToken
+        );
     }
 
     private async Task TrySendBoardPushAsync(

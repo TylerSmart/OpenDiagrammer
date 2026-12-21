@@ -2,10 +2,11 @@ import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { provideRouter } from '@angular/router';
-import { Subject } from 'rxjs';
+import { Subject, of } from 'rxjs';
 import { APP_BRAND_ICON, APP_BRAND_MARK_SRC, APP_NAME } from '../../../app.branding';
 import { AccountService } from '../../../core/services/account/account.service';
 import { AuthService } from '../../../core/services/auth/auth.service';
+import { NotificationService } from '../../../core/services/notification/notification.service';
 import { PwaService } from '../../../core/services/pwa/pwa.service';
 import { ThemeService } from '../../../core/services/theme/theme.service';
 import { GlobalSearchDialogComponent } from '../global-search-dialog/global-search-dialog.component';
@@ -21,6 +22,7 @@ describe('AppShellComponent', () => {
   const mockBackendRecovered$ = new Subject<boolean>();
   const mockAuthService = {
     currentUser: () => ({ id: '1', username: 'alice', email: 'alice@example.com' }),
+    isAuthenticated: () => true,
     isBackendUnreachable: mockIsBackendUnreachable.asReadonly(),
     isRetryingConnection: mockIsRetryingConnection.asReadonly(),
     backendRecovered$: mockBackendRecovered$,
@@ -30,6 +32,16 @@ describe('AppShellComponent', () => {
 
   const mockAccountService = {
     openAccountSettingsDialog: vi.fn(),
+  };
+
+  const mockUnreadCount = signal<number>(0);
+  const mockNotificationService = {
+    unreadCount: mockUnreadCount.asReadonly(),
+    refreshUnreadCountSafe: vi.fn(),
+    syncBrowserTimeZoneSafe: vi.fn(),
+    getFeed: vi.fn(() => of({ unreadCount: mockUnreadCount(), items: [] })),
+    markAllRead: vi.fn(() => of(undefined)),
+    markRead: vi.fn(() => of(undefined)),
   };
 
   const mockThemeService = {
@@ -77,6 +89,7 @@ describe('AppShellComponent', () => {
         provideRouter([]),
         { provide: AuthService, useValue: mockAuthService },
         { provide: AccountService, useValue: mockAccountService },
+        { provide: NotificationService, useValue: mockNotificationService },
         { provide: ThemeService, useValue: mockThemeService },
         { provide: PwaService, useValue: mockPwaService },
         { provide: MatDialog, useValue: mockDialog },
