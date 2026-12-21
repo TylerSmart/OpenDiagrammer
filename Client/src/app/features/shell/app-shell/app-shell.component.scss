@@ -32,6 +32,7 @@
   display: flex;
   align-items: center;
   gap: 1rem;
+  min-height: var(--app-top-bar-height, 60px);
   padding: calc(0.65rem + env(safe-area-inset-top))
     max(var(--app-page-gutter), env(safe-area-inset-right)) 0.65rem
     max(var(--app-page-gutter), env(safe-area-inset-left));
@@ -122,12 +123,12 @@
   min-width: 0;
 
   .nav-link {
-    --mat-button-text-container-height: 40px;
-    --mat-button-text-horizontal-padding: 0.75rem;
-    --mat-button-text-with-icon-horizontal-padding: 0.75rem;
+    --mat-button-text-container-height: 38px;
+    --mat-button-text-horizontal-padding: 0.85rem;
+    --mat-button-text-with-icon-horizontal-padding: 0.85rem;
     --mat-button-text-leading-icon-leading-space: 0;
-    --mat-button-text-leading-icon-trailing-space: 0.35rem;
-    padding-inline: 0.75rem;
+    --mat-button-text-leading-icon-trailing-space: 0.4rem;
+    padding-inline: 0.85rem;
     min-width: 0;
     flex-shrink: 0;
     font-size: 0.875rem;
@@ -319,5 +320,18 @@
 
   .top-actions {
     gap: 0.1rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .top-actions {
+    gap: 0;
+  }
+
+  .top-actions ::ng-deep .mat-mdc-icon-button.mat-mdc-button-base {
+    --mdc-icon-button-state-layer-size: 36px;
+    width: 36px;
+    height: 36px;
+    padding: 6px;
   }
 }

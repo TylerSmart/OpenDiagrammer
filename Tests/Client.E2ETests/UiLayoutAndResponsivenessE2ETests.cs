@@ -114,6 +114,14 @@ public sealed class UiLayoutAndResponsivenessE2ETests : E2ETestBase
             );
         }
 
+        await Page.SetViewportSizeAsync(1280, 800);
+        await Expect(Page.GetByTestId("global-search-btn")).ToBeVisibleAsync();
+        await Page.Keyboard.PressAsync("Control+k");
+        var searchDialog = Page.GetByTestId("global-search-dialog");
+        await Expect(searchDialog).ToBeVisibleAsync();
+        await Page.Keyboard.PressAsync("Control+k");
+        await Expect(searchDialog).Not.ToBeVisibleAsync();
+
         await Page.SetViewportSizeAsync(360, 800);
         await Page.WaitForTimeoutAsync(150);
 
@@ -145,6 +153,17 @@ public sealed class UiLayoutAndResponsivenessE2ETests : E2ETestBase
         await createDialog.Locator("button", new() { HasText = "Create Board" }).ClickAsync();
         await Expect(Page).ToHaveURLAsync(new Regex(".*/board/.*"), new() { Timeout = 10000 });
         await Expect(Page.Locator(".board-header")).ToBeVisibleAsync();
+
+        await Page.Locator("button[aria-label='More board options']").ClickAsync();
+        await Page.GetByTestId("mobile-board-search-item").ClickAsync();
+        await Expect(Page.GetByTestId("global-search-dialog")).ToBeVisibleAsync();
+        await Page.GetByTestId("global-search-input").FillAsync(boardName);
+        await Expect(
+                Page.GetByTestId("global-search-board-hit").Filter(new() { HasText = boardName })
+            )
+            .ToBeVisibleAsync();
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(Page.GetByTestId("global-search-dialog")).Not.ToBeVisibleAsync();
 
         await AssertButtonCircularAndCenteredAsync(
             Page.Locator(".board-header button.user-profile-btn"),

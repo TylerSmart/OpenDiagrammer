@@ -26,6 +26,18 @@
     </nav>
 
     <div class="top-actions">
+      <!-- Global Spotlight Search -->
+      <button
+        type="button"
+        mat-icon-button
+        data-testid="global-search-btn"
+        (click)="openGlobalSearch()"
+        aria-label="Search boards (Ctrl+K)"
+        matTooltip="Search boards (Ctrl+K)"
+      >
+        <mat-icon>search</mat-icon>
+      </button>
+
       <!-- Theme Switcher -->
       <button
         mat-icon-button

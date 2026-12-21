@@ -43,6 +43,7 @@ import { NetworkStatusService } from '../../../core/services/network/network-sta
 import { PwaService } from '../../../core/services/pwa/pwa.service';
 import { BoardRealtimeService } from '../../../core/services/realtime/board-realtime.service';
 import { ThemeMode, ThemeService } from '../../../core/services/theme/theme.service';
+import { GlobalSearchDialogComponent } from '../../shell/global-search-dialog/global-search-dialog.component';
 import {
   BoardMembersDialogComponent,
   BoardMembersDialogData,
@@ -97,6 +98,7 @@ const THEME_LABELS: Record<ThemeMode, string> = {
   host: {
     '(window:beforeunload)': 'flushPendingSave()',
     '(window:pagehide)': 'flushPendingSave()',
+    '(window:keydown)': 'onGlobalKeydown($event)',
   },
 })
 export class BoardViewComponent implements OnInit {
@@ -174,6 +176,31 @@ export class BoardViewComponent implements OnInit {
 
   protected readonly themeIcon = computed(() => THEME_ICONS[this.themeService.mode()]);
   protected readonly themeLabel = computed(() => THEME_LABELS[this.themeService.mode()]);
+
+  onGlobalKeydown(event: KeyboardEvent): void {
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k') {
+      event.preventDefault();
+      this.openGlobalSearch();
+    }
+  }
+
+  openGlobalSearch(): void {
+    const existing = this.dialog.openDialogs?.find(
+      (d) => d.componentInstance instanceof GlobalSearchDialogComponent,
+    );
+    if (existing) {
+      existing.close();
+      return;
+    }
+
+    this.dialog.open(GlobalSearchDialogComponent, {
+      width: '620px',
+      maxWidth: '95vw',
+      position: { top: 'min(8vh, 64px)' },
+      panelClass: 'search-dialog-panel',
+      autoFocus: false,
+    });
+  }
 
   constructor() {
     this.crdtService.localUpdate$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((update) => {

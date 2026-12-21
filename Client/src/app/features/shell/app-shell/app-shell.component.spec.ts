@@ -8,6 +8,7 @@ import { AccountService } from '../../../core/services/account/account.service';
 import { AuthService } from '../../../core/services/auth/auth.service';
 import { PwaService } from '../../../core/services/pwa/pwa.service';
 import { ThemeService } from '../../../core/services/theme/theme.service';
+import { GlobalSearchDialogComponent } from '../global-search-dialog/global-search-dialog.component';
 import { AppShellComponent } from './app-shell.component';
 
 describe('AppShellComponent', () => {
@@ -211,5 +212,33 @@ describe('AppShellComponent', () => {
 
     expect(document.querySelector('[data-testid="pwa-check-update-menu-item"]')).toBeNull();
     expect(document.querySelector('[data-testid="pwa-update-menu-item"]')).toBeTruthy();
+  });
+
+  it('opens and toggles Spotlight search on Ctrl+K and button click', () => {
+    const searchBtn = fixture.nativeElement.querySelector(
+      '[data-testid="global-search-btn"]',
+    ) as HTMLButtonElement | null;
+    expect(searchBtn).toBeTruthy();
+    expect(searchBtn?.hasAttribute('mat-icon-button')).toBe(true);
+
+    const mockClose = vi.fn();
+    mockDialog.open.mockReturnValue({ close: mockClose });
+
+    const event = new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, cancelable: true });
+    component.onGlobalKeydown(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(mockDialog.open).toHaveBeenCalledTimes(1);
+
+    const config = mockDialog.open.mock.calls[0]?.[1];
+    expect(config?.width).toBe('620px');
+    expect(config?.autoFocus).toBe(false);
+
+    mockDialog.openDialogs.push({
+      componentInstance: Object.create(GlobalSearchDialogComponent.prototype),
+      close: mockClose,
+    });
+    component.onGlobalKeydown(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }));
+    expect(mockDialog.open).toHaveBeenCalledTimes(1);
+    expect(mockClose).toHaveBeenCalledTimes(1);
   });
 });

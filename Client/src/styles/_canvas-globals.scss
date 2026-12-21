@@ -46,6 +46,8 @@
   line-height: 1.3;
   display: inline-flex;
   align-items: center;
+  white-space: nowrap;
+  flex-shrink: 0;
 
   &.role-owner {
     background-color: var(--mat-sys-primary-container);

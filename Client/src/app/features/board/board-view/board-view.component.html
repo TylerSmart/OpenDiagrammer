@@ -263,6 +263,11 @@
           <mat-icon>more_vert</mat-icon>
         </button>
         <mat-menu #mobileBoardMenu="matMenu">
+          <button mat-menu-item (click)="openGlobalSearch()" data-testid="mobile-board-search-item">
+            <mat-icon>search</mat-icon>
+            <span>Search Boards</span>
+          </button>
+          <mat-divider></mat-divider>
           <button mat-menu-item (click)="toggleFramesNavigator()">
             <mat-icon>art_track</mat-icon>
             <span>Frames &amp; Pages ({{ framesList().length }})</span>
@@ -307,6 +312,18 @@
             <span>{{ fullscreenService.isFullscreen() ? 'Exit Fullscreen' : 'Fullscreen' }}</span>
           </button>
         </mat-menu>
+
+        <!-- Global Search button -->
+        <button
+          mat-icon-button
+          class="compact-icon-btn header-icon-btn desktop-only-action"
+          data-testid="board-global-search-btn"
+          (click)="openGlobalSearch()"
+          aria-label="Search boards (Ctrl+K)"
+          matTooltip="Search boards (Ctrl+K)"
+        >
+          <mat-icon>search</mat-icon>
+        </button>
 
         <!-- Theme menu -->
         <button
