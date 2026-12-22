@@ -45,7 +45,11 @@
   @if (!isLoading() && boards().length > 0) {
     <section class="filter-card" aria-label="Search and filter boards">
       <div class="search-and-sort-row">
-        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="search-field">
+        <mat-form-field
+          appearance="outline"
+          subscriptSizing="dynamic"
+          class="compact-mat-field search-field"
+        >
           <mat-icon matPrefix class="search-prefix-icon" aria-hidden="true">search</mat-icon>
           <mat-label>Search boards</mat-label>
           <input
@@ -69,7 +73,11 @@
           }
         </mat-form-field>
 
-        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="sort-field">
+        <mat-form-field
+          appearance="outline"
+          subscriptSizing="dynamic"
+          class="compact-mat-field sort-field"
+        >
           <mat-label>Sort by</mat-label>
           <mat-select [value]="sortBy()" (valueChange)="sortBy.set($event)">
             <mat-option value="modified">Recently updated</mat-option>

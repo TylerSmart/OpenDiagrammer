@@ -29,12 +29,17 @@
       </h3>
       <form [formGroup]="form" (ngSubmit)="handleCreateSnapshot()" class="snapshot-form">
         <div class="snapshot-fields-grid">
-          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="compact-mat-field">
             <mat-label>Snapshot Name</mat-label>
-            <input matInput formControlName="title" placeholder="e.g., Major Release v1.0" />
+            <input
+              matInput
+              cdkFocusInitial
+              formControlName="title"
+              placeholder="e.g., Major Release v1.0"
+            />
           </mat-form-field>
 
-          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="compact-mat-field">
             <mat-label>Description (optional)</mat-label>
             <input
               matInput

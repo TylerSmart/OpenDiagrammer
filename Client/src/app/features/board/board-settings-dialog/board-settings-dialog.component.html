@@ -29,9 +29,20 @@
     }
 
     <form [formGroup]="form" class="dialog-form" (ngSubmit)="onSave()">
-      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+      <mat-form-field
+        appearance="outline"
+        subscriptSizing="dynamic"
+        class="compact-mat-field full-width"
+      >
         <mat-label>Board Name</mat-label>
-        <input matInput formControlName="name" placeholder="Board Name" required maxlength="200" />
+        <input
+          matInput
+          cdkFocusInitial
+          formControlName="name"
+          placeholder="Board Name"
+          required
+          maxlength="200"
+        />
         @if (form.controls.name.hasError('required') && form.controls.name.touched) {
           <mat-error>Name is required</mat-error>
         }
@@ -42,7 +53,7 @@
         <textarea
           matInput
           formControlName="description"
-          rows="3"
+          rows="2"
           placeholder="Description of the diagram"
           maxlength="2000"
         ></textarea>
@@ -72,7 +83,11 @@
         </div>
       </div>
 
-      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+      <mat-form-field
+        appearance="outline"
+        subscriptSizing="dynamic"
+        class="compact-mat-field full-width"
+      >
         <mat-label>Board Mode</mat-label>
         <mat-select formControlName="mode">
           <mat-option [value]="BoardMode.Normal">Normal Mode</mat-option>
@@ -88,7 +103,11 @@
           Transfer full ownership of this board to another user by their user ID.
         </p>
         <div class="transfer-row">
-          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="transfer-input">
+          <mat-form-field
+            appearance="outline"
+            subscriptSizing="dynamic"
+            class="compact-mat-field transfer-input"
+          >
             <mat-label>New Owner User ID</mat-label>
             <input
               matInput

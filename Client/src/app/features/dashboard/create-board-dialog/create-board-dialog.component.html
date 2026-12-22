@@ -22,10 +22,15 @@
 
   <mat-dialog-content class="dialog-content">
     <form [formGroup]="form" class="dialog-form" (ngSubmit)="onSubmit()">
-      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+      <mat-form-field
+        appearance="outline"
+        subscriptSizing="dynamic"
+        class="compact-mat-field full-width"
+      >
         <mat-label>Board Name</mat-label>
         <input
           matInput
+          cdkFocusInitial
           formControlName="name"
           placeholder="e.g., Architecture Roadmap"
           required

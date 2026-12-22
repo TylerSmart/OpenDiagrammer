@@ -1,3 +1,4 @@
+import { A11yModule } from '@angular/cdk/a11y';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -32,6 +33,7 @@ export interface BoardMembersDialogData {
 
 @Component({
   imports: [
+    A11yModule,
     ReactiveFormsModule,
     MatDialogTitle,
     MatDialogContent,

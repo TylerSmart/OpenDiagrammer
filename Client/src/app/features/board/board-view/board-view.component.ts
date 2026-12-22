@@ -535,6 +535,7 @@ export class BoardViewComponent implements OnInit {
       width: '560px',
       maxWidth: '95vw',
       maxHeight: '90dvh',
+      autoFocus: 'dialog',
       data: {
         boardName: current.name,
         shapes,
@@ -613,6 +614,7 @@ export class BoardViewComponent implements OnInit {
     >(ThinkModeDialogComponent, {
       width: '540px',
       maxWidth: '95vw',
+      autoFocus: 'dialog',
       data: {
         boardId: current.id,
         isCurrentlyActive: current.mode === BoardMode.ThinkMode,

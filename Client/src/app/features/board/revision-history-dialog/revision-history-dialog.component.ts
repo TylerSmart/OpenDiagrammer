@@ -1,3 +1,4 @@
+import { A11yModule } from '@angular/cdk/a11y';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -29,6 +30,7 @@ export interface RevisionHistoryDialogResult {
 @Component({
   selector: 'app-revision-history-dialog',
   imports: [
+    A11yModule,
     ReactiveFormsModule,
     DatePipe,
     MatDialogModule,

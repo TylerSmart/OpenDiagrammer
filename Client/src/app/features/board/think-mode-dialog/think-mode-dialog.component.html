@@ -25,7 +25,11 @@
   <mat-dialog-content class="dialog-content">
     <form [formGroup]="form" class="think-form">
       <!-- Timer Duration -->
-      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+      <mat-form-field
+        appearance="outline"
+        subscriptSizing="dynamic"
+        class="compact-mat-field full-width"
+      >
         <mat-label>Session Timer</mat-label>
         <mat-select formControlName="timerPreset">
           <mat-option [value]="0">No timer (manual end)</mat-option>
@@ -40,7 +44,11 @@
       </mat-form-field>
 
       @if (form.value.timerPreset === -1) {
-        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+        <mat-form-field
+          appearance="outline"
+          subscriptSizing="dynamic"
+          class="compact-mat-field full-width"
+        >
           <mat-label>Duration (minutes)</mat-label>
           <input
             matInput
@@ -94,7 +102,11 @@
 
         @for (grp of groups(); track grp.id) {
           <div class="group-row">
-            <mat-form-field appearance="outline" subscriptSizing="dynamic" class="group-name-field">
+            <mat-form-field
+              appearance="outline"
+              subscriptSizing="dynamic"
+              class="compact-mat-field group-name-field"
+            >
               <mat-label>Group Name</mat-label>
               <input
                 matInput
@@ -107,7 +119,7 @@
             <mat-form-field
               appearance="outline"
               subscriptSizing="dynamic"
-              class="group-members-field"
+              class="compact-mat-field group-members-field"
             >
               <mat-label>Usernames (comma separated)</mat-label>
               <input

@@ -294,6 +294,19 @@
 
 @media (max-width: 420px) {
   .format-cards-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.45rem;
+  }
+
+  .format-card {
+    padding: 0.55rem 0.65rem;
+  }
+
+  .format-card-header .format-label {
+    font-size: 0.84rem;
+  }
+
+  .format-card-desc {
+    font-size: 0.72rem;
   }
 }

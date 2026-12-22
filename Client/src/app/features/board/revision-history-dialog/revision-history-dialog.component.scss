@@ -217,10 +217,9 @@
 
     .revision-header {
       display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 0.35rem 0.75rem;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.15rem;
 
       .revision-title {
         font-weight: 650;

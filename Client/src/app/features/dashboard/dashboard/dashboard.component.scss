@@ -461,9 +461,12 @@
     }
 
     .header-actions {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 0.5rem;
       width: 100%;
 
-      .new-board-btn {
+      button {
         width: 100%;
       }
     }

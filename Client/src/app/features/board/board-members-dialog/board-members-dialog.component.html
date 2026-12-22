@@ -35,10 +35,15 @@
           <span>Add Collaborator</span>
         </h3>
         <form [formGroup]="addMemberForm" (ngSubmit)="onAddMember()" class="add-member-form">
-          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="add-input">
+          <mat-form-field
+            appearance="outline"
+            subscriptSizing="dynamic"
+            class="compact-mat-field add-input"
+          >
             <mat-label>Email or Username</mat-label>
             <input
               matInput
+              cdkFocusInitial
               formControlName="emailOrUsername"
               placeholder="colleague@example.com"
               required
@@ -52,7 +57,11 @@
           </mat-form-field>
 
           <div class="role-and-submit-row">
-            <mat-form-field appearance="outline" subscriptSizing="dynamic" class="role-select">
+            <mat-form-field
+              appearance="outline"
+              subscriptSizing="dynamic"
+              class="compact-mat-field role-select"
+            >
               <mat-label>Role</mat-label>
               <mat-select formControlName="role">
                 @if (data.currentUserRole === BoardRole.Owner) {
@@ -109,7 +118,7 @@
                   <mat-form-field
                     appearance="outline"
                     subscriptSizing="dynamic"
-                    class="mini-role-select"
+                    class="compact-mat-field mini-role-select"
                   >
                     <mat-select
                       [value]="member.role"
