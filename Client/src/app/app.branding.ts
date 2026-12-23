@@ -46,3 +46,40 @@ export const APP_MCP_CAPABILITIES: readonly { readonly icon: string; readonly la
   { icon: 'psychology', label: 'Think Mode' },
   { icon: 'history', label: 'Revisions & Export' },
 ];
+
+export interface AppLegalScope {
+  readonly scope: string;
+  readonly purpose: string;
+}
+
+export interface AppLegalConfig {
+  readonly appSummary: string;
+  readonly features: readonly string[];
+  readonly dataCollected: readonly string[];
+  readonly googleApiScopes?: readonly AppLegalScope[];
+  readonly thirdPartyServices: readonly string[];
+  readonly repositoryUrl: string;
+  readonly lastUpdated: string;
+}
+
+export const APP_LEGAL: AppLegalConfig = {
+  appSummary:
+    'Self-hosted real-time collaborative diagramming studio with structured boards, frames, connectors, Think Mode focus, revision history, and Model Context Protocol (MCP) integration.',
+  features: [
+    'Create architecture diagrams, flowcharts, and whiteboards with real-time multi-user collaboration',
+    'Organize complex diagrams using frames, sticky notes, smart connectors, and distraction-free Think Mode',
+    'Track revision snapshots, export clean vector graphics, and collaborate via shared permissions',
+    'Inspect and edit boards programmatically through scoped OAuth / personal access tokens and MCP',
+  ],
+  dataCollected: [
+    'Account identity information (username, email address, and external sign-in provider identifier)',
+    'Diagram boards, shapes, connectors, frames, revision history, board sharing permissions, and theme settings',
+    'Optional Web Push notification subscriptions and personal access / OAuth client tokens',
+  ],
+  thirdPartyServices: [
+    'Optional OIDC/OAuth identity providers configured by your instance administrator (such as Google or Microsoft)',
+    'Google Fonts stylesheets loaded by the web client unless customized or disabled by your deployment',
+  ],
+  repositoryUrl: 'https://github.com/TylerSmart/OpenDiagrammer',
+  lastUpdated: 'December 23, 2026',
+};
