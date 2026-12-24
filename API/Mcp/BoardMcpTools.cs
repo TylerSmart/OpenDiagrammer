@@ -19,7 +19,13 @@ public sealed class BoardMcpTools(
 {
     private Guid CurrentUserId => Guid.Parse(userContext.UserId);
 
-    [McpServerTool(Name = "get_diagram_catalog", ReadOnly = true, Idempotent = true)]
+    [McpServerTool(
+        Name = "get_diagram_catalog",
+        ReadOnly = true,
+        Destructive = false,
+        Idempotent = true,
+        OpenWorld = false
+    )]
     [Description(
         "List all supported OpenDiagrammer shape types, aliases, theme-adaptive color presets, frame presets, anchor positions, connector routings, patterns, markers, and layout modes."
     )]
@@ -31,7 +37,13 @@ public sealed class BoardMcpTools(
         );
     }
 
-    [McpServerTool(Name = "list_boards", ReadOnly = true, Idempotent = true)]
+    [McpServerTool(
+        Name = "list_boards",
+        ReadOnly = true,
+        Destructive = false,
+        Idempotent = true,
+        OpenWorld = false
+    )]
     [Description(
         "List diagram boards accessible to the authenticated user, with optional case-insensitive search filtering on board name or description."
     )]
@@ -71,7 +83,13 @@ public sealed class BoardMcpTools(
         );
     }
 
-    [McpServerTool(Name = "get_board", ReadOnly = true, Idempotent = true)]
+    [McpServerTool(
+        Name = "get_board",
+        ReadOnly = true,
+        Destructive = false,
+        Idempotent = true,
+        OpenWorld = false
+    )]
     [Description(
         "Get detailed metadata, Think Mode configuration, members, and live CRDT-decoded diagram shapes, frames, connectors, explicit shapeBounds, effective connectionRoutes (including computed polylines, labelBounds, and anchor points), and layout diagnostics for a board."
     )]
@@ -105,7 +123,13 @@ public sealed class BoardMcpTools(
         );
     }
 
-    [McpServerTool(Name = "create_board")]
+    [McpServerTool(
+        Name = "create_board",
+        ReadOnly = false,
+        Destructive = false,
+        Idempotent = false,
+        OpenWorld = false
+    )]
     [Description("Create a new empty diagram board owned by the authenticated user.")]
     public Task<CallToolResult> CreateBoardAsync(
         [Description("Board name (max 200 chars).")] string name,
@@ -162,7 +186,13 @@ public sealed class BoardMcpTools(
         );
     }
 
-    [McpServerTool(Name = "update_board_settings", Idempotent = true)]
+    [McpServerTool(
+        Name = "update_board_settings",
+        ReadOnly = false,
+        Destructive = false,
+        Idempotent = true,
+        OpenWorld = false
+    )]
     [Description("Update board metadata (name, description, and canvas background settings).")]
     public Task<CallToolResult> UpdateBoardSettingsAsync(
         [Description("Board unique ID (Guid).")] Guid boardId,
@@ -220,7 +250,13 @@ public sealed class BoardMcpTools(
         );
     }
 
-    [McpServerTool(Name = "delete_board", Destructive = true)]
+    [McpServerTool(
+        Name = "delete_board",
+        ReadOnly = false,
+        Destructive = true,
+        Idempotent = false,
+        OpenWorld = false
+    )]
     [Description("Permanently delete a board (requires board Owner or instance Admin).")]
     public Task<CallToolResult> DeleteBoardAsync(
         [Description("Board unique ID (Guid).")] Guid boardId,
@@ -247,7 +283,13 @@ public sealed class BoardMcpTools(
         );
     }
 
-    [McpServerTool(Name = "create_diagram")]
+    [McpServerTool(
+        Name = "create_diagram",
+        ReadOnly = false,
+        Destructive = false,
+        Idempotent = false,
+        OpenWorld = false
+    )]
     [Description(
         "Create a complete, automatically laid-out diagram on a new board or an existing board in a single call with frames, shapes (flowchart, UML, sticky notes, basic), connectors (with automatic shared-trunk separation), shapeBounds, connectionRoutes, diagnostics, and live SignalR CRDT broadcast."
     )]
@@ -311,7 +353,13 @@ public sealed class BoardMcpTools(
         );
     }
 
-    [McpServerTool(Name = "apply_diagram_changes")]
+    [McpServerTool(
+        Name = "apply_diagram_changes",
+        ReadOnly = false,
+        Destructive = true,
+        Idempotent = false,
+        OpenWorld = false
+    )]
     [Description(
         "Apply a transactional batch of diagram edits (upserting frames, shapes, and connections; deleting elements; optionally clearing existing content, running auto-layout, or saving a named revision), returning updated shapeBounds, connectionRoutes, and diagnostics while broadcasting changes live."
     )]
@@ -370,7 +418,13 @@ public sealed class BoardMcpTools(
         );
     }
 
-    [McpServerTool(Name = "upsert_shapes", Idempotent = true)]
+    [McpServerTool(
+        Name = "upsert_shapes",
+        ReadOnly = false,
+        Destructive = false,
+        Idempotent = true,
+        OpenWorld = false
+    )]
     [Description(
         "Add new shapes (rectangles, flowchart nodes, UML classes/interfaces, sticky notes) or partially update existing shapes on a board."
     )]
@@ -404,7 +458,13 @@ public sealed class BoardMcpTools(
         );
     }
 
-    [McpServerTool(Name = "connect_shapes", Idempotent = true)]
+    [McpServerTool(
+        Name = "connect_shapes",
+        ReadOnly = false,
+        Destructive = false,
+        Idempotent = true,
+        OpenWorld = false
+    )]
     [Description(
         "Create or update connectors between shapes on a board, automatically selecting optimal anchors when omitted."
     )]
@@ -428,7 +488,13 @@ public sealed class BoardMcpTools(
         );
     }
 
-    [McpServerTool(Name = "create_frame")]
+    [McpServerTool(
+        Name = "create_frame",
+        ReadOnly = false,
+        Destructive = false,
+        Idempotent = false,
+        OpenWorld = false
+    )]
     [Description(
         "Create or update a frame/page on a board using a preset or custom dimensions, optionally wrapping existing shapes."
     )]
@@ -476,7 +542,13 @@ public sealed class BoardMcpTools(
         );
     }
 
-    [McpServerTool(Name = "delete_diagram_elements", Destructive = true)]
+    [McpServerTool(
+        Name = "delete_diagram_elements",
+        ReadOnly = false,
+        Destructive = true,
+        Idempotent = true,
+        OpenWorld = false
+    )]
     [Description(
         "Delete shapes/frames (and automatically remove attached connections) or delete specific connections from a board."
     )]
@@ -505,7 +577,13 @@ public sealed class BoardMcpTools(
         );
     }
 
-    [McpServerTool(Name = "auto_layout_diagram")]
+    [McpServerTool(
+        Name = "auto_layout_diagram",
+        ReadOnly = false,
+        Destructive = false,
+        Idempotent = true,
+        OpenWorld = false
+    )]
     [Description(
         "Automatically arrange shapes and frames cleanly using TopToBottom, LeftToRight, or Grid layout, recompute connector anchors, separate shared orthogonal connector trunks, and return updated shapeBounds, connectionRoutes, and diagnostics."
     )]
@@ -543,7 +621,13 @@ public sealed class BoardMcpTools(
         );
     }
 
-    [McpServerTool(Name = "configure_think_mode")]
+    [McpServerTool(
+        Name = "configure_think_mode",
+        ReadOnly = false,
+        Destructive = false,
+        Idempotent = false,
+        OpenWorld = false
+    )]
     [Description(
         "Start, update, or end Think Mode brainstorming on a board (timer, viewer sticky-note participation, blind ideation, and breakout groups) with live SignalR sync."
     )]
@@ -580,7 +664,13 @@ public sealed class BoardMcpTools(
         );
     }
 
-    [McpServerTool(Name = "list_board_revisions", ReadOnly = true, Idempotent = true)]
+    [McpServerTool(
+        Name = "list_board_revisions",
+        ReadOnly = true,
+        Destructive = false,
+        Idempotent = true,
+        OpenWorld = false
+    )]
     [Description("List saved revision history snapshots for a board.")]
     public Task<CallToolResult> ListBoardRevisionsAsync(
         [Description("Board unique ID (Guid).")] Guid boardId,
@@ -595,7 +685,13 @@ public sealed class BoardMcpTools(
         );
     }
 
-    [McpServerTool(Name = "create_board_revision")]
+    [McpServerTool(
+        Name = "create_board_revision",
+        ReadOnly = false,
+        Destructive = false,
+        Idempotent = false,
+        OpenWorld = false
+    )]
     [Description("Save a named point-in-time revision snapshot of a board's current state.")]
     public Task<CallToolResult> CreateBoardRevisionAsync(
         [Description("Board unique ID (Guid).")] Guid boardId,
@@ -637,7 +733,13 @@ public sealed class BoardMcpTools(
         );
     }
 
-    [McpServerTool(Name = "restore_board_revision", Destructive = true)]
+    [McpServerTool(
+        Name = "restore_board_revision",
+        ReadOnly = false,
+        Destructive = true,
+        Idempotent = false,
+        OpenWorld = false
+    )]
     [Description(
         "Restore a saved revision snapshot onto a board (automatically creates a pre-restore backup revision and broadcasts CRDT updates live)."
     )]
@@ -660,7 +762,13 @@ public sealed class BoardMcpTools(
         );
     }
 
-    [McpServerTool(Name = "export_board_svg", ReadOnly = true, Idempotent = true)]
+    [McpServerTool(
+        Name = "export_board_svg",
+        ReadOnly = true,
+        Destructive = false,
+        Idempotent = true,
+        OpenWorld = false
+    )]
     [Description("Export an entire board or a specific frame as a standalone SVG graphic.")]
     public Task<CallToolResult> ExportBoardSvgAsync(
         [Description("Board unique ID (Guid).")] Guid boardId,
@@ -698,7 +806,13 @@ public sealed class BoardMcpTools(
         );
     }
 
-    [McpServerTool(Name = "render_board_image", ReadOnly = true, Idempotent = true)]
+    [McpServerTool(
+        Name = "render_board_image",
+        ReadOnly = true,
+        Destructive = false,
+        Idempotent = true,
+        OpenWorld = false
+    )]
     [Description(
         "Render the board (or a specific frame) as a PNG image for visual inspection along with layout geometry metadata and diagnostics (shape overlaps, shared connector trunks, and connector-shape crossings). Set includeAnnotations=true to overlay shape IDs, connector IDs, and 200px world coordinate grid lines."
     )]
@@ -774,7 +888,13 @@ public sealed class BoardMcpTools(
         );
     }
 
-    [McpServerTool(Name = "manage_board_members")]
+    [McpServerTool(
+        Name = "manage_board_members",
+        ReadOnly = false,
+        Destructive = true,
+        Idempotent = false,
+        OpenWorld = false
+    )]
     [Description(
         "List, add, update roles, or remove board members with live SignalR role/eviction enforcement."
     )]

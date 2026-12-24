@@ -94,35 +94,64 @@ public sealed class McpServerIntegrationTests
 
         var tools = await mcpClient.ListToolsAsync();
         Assert.IsNotNull(tools);
-        var toolNames = tools.Select(t => t.Name).ToHashSet();
 
-        string[] expectedTools =
-        [
-            "get_diagram_catalog",
-            "list_boards",
-            "get_board",
-            "create_board",
-            "update_board_settings",
-            "delete_board",
-            "create_diagram",
-            "apply_diagram_changes",
-            "upsert_shapes",
-            "connect_shapes",
-            "create_frame",
-            "delete_diagram_elements",
-            "auto_layout_diagram",
-            "configure_think_mode",
-            "list_board_revisions",
-            "create_board_revision",
-            "restore_board_revision",
-            "export_board_svg",
-            "render_board_image",
-            "manage_board_members",
-        ];
-
-        foreach (var expected in expectedTools)
+        var expectedAnnotations = new Dictionary<
+            string,
+            (bool ReadOnly, bool Destructive, bool Idempotent, bool OpenWorld)
+        >(StringComparer.Ordinal)
         {
-            Assert.Contains(expected, toolNames, $"Missing expected MCP tool: {expected}");
+            ["get_diagram_catalog"] = (true, false, true, false),
+            ["list_boards"] = (true, false, true, false),
+            ["get_board"] = (true, false, true, false),
+            ["create_board"] = (false, false, false, false),
+            ["update_board_settings"] = (false, false, true, false),
+            ["delete_board"] = (false, true, false, false),
+            ["create_diagram"] = (false, false, false, false),
+            ["apply_diagram_changes"] = (false, true, false, false),
+            ["upsert_shapes"] = (false, false, true, false),
+            ["connect_shapes"] = (false, false, true, false),
+            ["create_frame"] = (false, false, false, false),
+            ["delete_diagram_elements"] = (false, true, true, false),
+            ["auto_layout_diagram"] = (false, false, true, false),
+            ["configure_think_mode"] = (false, false, false, false),
+            ["list_board_revisions"] = (true, false, true, false),
+            ["create_board_revision"] = (false, false, false, false),
+            ["restore_board_revision"] = (false, true, false, false),
+            ["export_board_svg"] = (true, false, true, false),
+            ["render_board_image"] = (true, false, true, false),
+            ["manage_board_members"] = (false, true, false, false),
+        };
+
+        Assert.HasCount(expectedAnnotations.Count, tools);
+        foreach (var expected in expectedAnnotations)
+        {
+            var tool = tools.FirstOrDefault(t => t.Name == expected.Key);
+            Assert.IsNotNull(tool, $"Missing expected MCP tool: {expected.Key}");
+            var annotations = tool.ProtocolTool.Annotations;
+            Assert.IsNotNull(
+                annotations,
+                $"Expected explicit ToolAnnotations for '{expected.Key}'."
+            );
+            Assert.AreEqual(
+                expected.Value.ReadOnly,
+                annotations.ReadOnlyHint,
+                $"ReadOnlyHint mismatch for '{expected.Key}'."
+            );
+            Assert.AreEqual(
+                expected.Value.Destructive,
+                annotations.DestructiveHint,
+                $"DestructiveHint mismatch for '{expected.Key}'."
+            );
+            Assert.AreEqual(
+                expected.Value.Idempotent,
+                annotations.IdempotentHint,
+                $"IdempotentHint mismatch for '{expected.Key}'."
+            );
+            Assert.AreEqual(
+                expected.Value.OpenWorld,
+                annotations.OpenWorldHint,
+                $"OpenWorldHint mismatch for '{expected.Key}'."
+            );
         }
 
         var createResult = await mcpClient.CallToolAsync(
