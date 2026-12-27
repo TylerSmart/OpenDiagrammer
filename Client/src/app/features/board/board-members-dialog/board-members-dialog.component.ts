@@ -1,5 +1,5 @@
 import { A11yModule } from '@angular/cdk/a11y';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import {
@@ -24,6 +24,7 @@ import {
 } from '../../../core/models/board.models';
 import { BoardService } from '../../../core/services/board/board.service';
 import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
+import { UserSearchFieldComponent } from '../../../shared/components/user-search-field/user-search-field.component';
 
 export interface BoardMembersDialogData {
   boardId: string;
@@ -44,6 +45,7 @@ export interface BoardMembersDialogData {
     MatButtonModule,
     MatIconModule,
     MatProgressSpinnerModule,
+    UserSearchFieldComponent,
   ],
   selector: 'app-board-members-dialog',
   templateUrl: './board-members-dialog.component.html',
@@ -60,6 +62,9 @@ export class BoardMembersDialogComponent implements OnInit {
   protected readonly getRoleName = getRoleName;
 
   protected readonly members = signal<BoardMemberDto[]>([]);
+  protected readonly excludedUserIds = computed<readonly string[]>(() =>
+    this.members().map((m) => m.userId),
+  );
   protected readonly isLoading = signal<boolean>(false);
   protected readonly isAdding = signal<boolean>(false);
   protected readonly errorMessage = signal<string | null>(null);

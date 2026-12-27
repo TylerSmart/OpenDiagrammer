@@ -3,6 +3,7 @@ import { MAT_DIALOG_DATA, MatDialog, MatDialogRef } from '@angular/material/dial
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { of } from 'rxjs';
 import { BoardMemberDto, BoardRole } from '../../../core/models/board.models';
+import { AccountService } from '../../../core/services/account/account.service';
 import { BoardService } from '../../../core/services/board/board.service';
 import {
   BoardMembersDialogComponent,
@@ -40,6 +41,7 @@ describe('BoardMembersDialogComponent', () => {
     currentUserId: 'u-owner',
   };
 
+  let mockAccountService: { searchUsers: ReturnType<typeof vi.fn> };
   let mockBoardService: {
     getMembers: ReturnType<typeof vi.fn>;
     addMember: ReturnType<typeof vi.fn>;
@@ -51,6 +53,14 @@ describe('BoardMembersDialogComponent', () => {
   let mockSnackBar: { open: ReturnType<typeof vi.fn> };
 
   beforeEach(async () => {
+    mockAccountService = {
+      searchUsers: vi.fn().mockReturnValue(
+        of([
+          { id: 'u-member', username: 'collaborator', email: 'collab@example.com' },
+          { id: 'u-new', username: 'newmember', email: 'new@example.com' },
+        ]),
+      ),
+    };
     mockBoardService = {
       getMembers: vi.fn().mockReturnValue(of(mockMembers)),
       addMember: vi.fn().mockReturnValue(
@@ -86,6 +96,7 @@ describe('BoardMembersDialogComponent', () => {
       providers: [
         { provide: MAT_DIALOG_DATA, useValue: dialogData },
         { provide: MatDialogRef, useValue: mockDialogRef },
+        { provide: AccountService, useValue: mockAccountService },
         { provide: BoardService, useValue: mockBoardService },
         { provide: MatDialog, useValue: mockDialog },
         { provide: MatSnackBar, useValue: mockSnackBar },
@@ -135,5 +146,34 @@ describe('BoardMembersDialogComponent', () => {
     expect(mockBoardService.removeMember).toHaveBeenCalledWith('b-members-id', 'u-member');
     expect(component['members']().length).toBe(1);
     expect(component['hasChanges']()).toBe(true);
+  });
+
+  it('should populate non-member users when searching and add selected user', async () => {
+    const input = fixture.nativeElement.querySelector(
+      '[data-testid="board-member-search-input"]',
+    ) as HTMLInputElement;
+    input.click();
+    fixture.detectChanges();
+
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    fixture.detectChanges();
+
+    expect(document.querySelector('[data-testid="user-search-option-collaborator"]')).toBeNull();
+    const newOpt = document.querySelector(
+      '[data-testid="user-search-option-newmember"]',
+    ) as HTMLElement | null;
+    expect(newOpt).not.toBeNull();
+    newOpt!.click();
+    fixture.detectChanges();
+
+    const submitBtn = fixture.nativeElement.querySelector(
+      '[data-testid="add-member-submit-btn"]',
+    ) as HTMLButtonElement;
+    submitBtn.click();
+
+    expect(mockBoardService.addMember).toHaveBeenCalledWith('b-members-id', {
+      emailOrUsername: 'newmember',
+      role: BoardRole.Editor,
+    });
   });
 });

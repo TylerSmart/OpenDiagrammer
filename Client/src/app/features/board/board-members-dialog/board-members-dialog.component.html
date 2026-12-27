@@ -1,4 +1,4 @@
-<div class="app-dialog-container">
+<div class="app-dialog-container" data-testid="board-members-dialog">
   <div class="dialog-header">
     <div class="header-title-group">
       <div class="header-icon-badge" aria-hidden="true">
@@ -35,26 +35,21 @@
           <span>Add Collaborator</span>
         </h3>
         <form [formGroup]="addMemberForm" (ngSubmit)="onAddMember()" class="add-member-form">
-          <mat-form-field
-            appearance="outline"
-            subscriptSizing="dynamic"
-            class="compact-mat-field add-input"
-          >
-            <mat-label>Email or Username</mat-label>
-            <input
-              matInput
-              cdkFocusInitial
-              formControlName="emailOrUsername"
-              placeholder="colleague@example.com"
-              required
-            />
-            @if (
+          <app-user-search-field
+            class="add-input"
+            label="Email or Username"
+            placeholder="Search by username or email..."
+            formControlName="emailOrUsername"
+            [compact]="true"
+            [required]="true"
+            [excludeUserIds]="excludedUserIds()"
+            [showError]="
               addMemberForm.controls.emailOrUsername.hasError('required') &&
               addMemberForm.controls.emailOrUsername.touched
-            ) {
-              <mat-error>Email or username is required</mat-error>
-            }
-          </mat-form-field>
+            "
+            errorMessage="Email or username is required"
+            inputTestId="board-member-search-input"
+          />
 
           <div class="role-and-submit-row">
             <mat-form-field
@@ -77,6 +72,7 @@
               color="primary"
               type="submit"
               class="add-btn"
+              data-testid="add-member-submit-btn"
               [disabled]="addMemberForm.invalid || isAdding()"
             >
               @if (!isAdding()) {

@@ -8,6 +8,7 @@ import {
   BoardRole,
   BoardDetailDto,
 } from '../../../core/models/board.models';
+import { AccountService } from '../../../core/services/account/account.service';
 import { BoardService } from '../../../core/services/board/board.service';
 import {
   BoardSettingsDialogComponent,
@@ -42,6 +43,7 @@ describe('BoardSettingsDialogComponent', () => {
     isAdmin: true,
   };
 
+  let mockAccountService: { searchUsers: ReturnType<typeof vi.fn> };
   let mockBoardService: {
     updateBoard: ReturnType<typeof vi.fn>;
     transferOwnership: ReturnType<typeof vi.fn>;
@@ -52,6 +54,17 @@ describe('BoardSettingsDialogComponent', () => {
   let mockSnackBar: { open: ReturnType<typeof vi.fn> };
 
   beforeEach(async () => {
+    mockAccountService = {
+      searchUsers: vi.fn().mockReturnValue(
+        of([
+          {
+            id: '11111111-2222-3333-4444-555555555555',
+            username: 'successor',
+            email: 'successor@example.com',
+          },
+        ]),
+      ),
+    };
     mockBoardService = {
       updateBoard: vi.fn().mockReturnValue(of({ ...mockBoard, name: 'Updated Name' })),
       transferOwnership: vi.fn().mockReturnValue(of({ message: 'Success' })),
@@ -66,6 +79,7 @@ describe('BoardSettingsDialogComponent', () => {
       providers: [
         { provide: MAT_DIALOG_DATA, useValue: dialogData },
         { provide: MatDialogRef, useValue: mockDialogRef },
+        { provide: AccountService, useValue: mockAccountService },
         { provide: BoardService, useValue: mockBoardService },
         { provide: MatDialog, useValue: mockDialog },
         { provide: MatSnackBar, useValue: mockSnackBar },
@@ -121,5 +135,35 @@ describe('BoardSettingsDialogComponent', () => {
     component.onDeleteBoard();
     expect(mockBoardService.deleteBoard).toHaveBeenCalledWith('b-settings-id');
     expect(mockDialogRef.close).toHaveBeenCalledWith({ action: 'deleted' });
+  });
+
+  it('should search for new owner and transfer ownership using selected user id', async () => {
+    const input = fixture.nativeElement.querySelector(
+      '[data-testid="transfer-owner-input"]',
+    ) as HTMLInputElement;
+    input.click();
+    fixture.detectChanges();
+
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    fixture.detectChanges();
+
+    const opt = document.querySelector(
+      '[data-testid="user-search-option-successor"]',
+    ) as HTMLElement | null;
+    expect(opt).not.toBeNull();
+    opt!.click();
+    fixture.detectChanges();
+
+    expect(component['newOwnerIdControl'].value).toBe('11111111-2222-3333-4444-555555555555');
+    expect(input.value).toBe('successor (successor@example.com)');
+
+    const btn = fixture.nativeElement.querySelector(
+      '[data-testid="transfer-owner-btn"]',
+    ) as HTMLButtonElement;
+    btn.click();
+
+    expect(mockBoardService.transferOwnership).toHaveBeenCalledWith('b-settings-id', {
+      newOwnerId: '11111111-2222-3333-4444-555555555555',
+    });
   });
 });

@@ -1,5 +1,5 @@
 import { A11yModule } from '@angular/cdk/a11y';
-import { Component, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import {
@@ -15,6 +15,8 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { catchError, of } from 'rxjs';
+import { UserDirectoryEntryDto } from '../../../core/models/account.models';
 import {
   BoardBackgroundType,
   BoardDetailDto,
@@ -24,6 +26,7 @@ import {
 } from '../../../core/models/board.models';
 import { BoardService } from '../../../core/services/board/board.service';
 import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
+import { UserSearchFieldComponent } from '../../../shared/components/user-search-field/user-search-field.component';
 
 export interface BoardSettingsDialogData {
   board: BoardDetailDto | BoardSummaryDto;
@@ -46,12 +49,13 @@ export type BoardSettingsDialogResult =
     MatSelectModule,
     MatButtonModule,
     MatIconModule,
+    UserSearchFieldComponent,
   ],
   selector: 'app-board-settings-dialog',
   templateUrl: './board-settings-dialog.component.html',
   styleUrl: './board-settings-dialog.component.scss',
 })
-export class BoardSettingsDialogComponent {
+export class BoardSettingsDialogComponent implements OnInit {
   protected readonly data = inject<BoardSettingsDialogData>(MAT_DIALOG_DATA);
   protected readonly dialogRef =
     inject<MatDialogRef<BoardSettingsDialogComponent, BoardSettingsDialogResult>>(MatDialogRef);
@@ -76,6 +80,8 @@ export class BoardSettingsDialogComponent {
   protected readonly isTransferring = signal<boolean>(false);
   protected readonly isDeleting = signal<boolean>(false);
   protected readonly errorMessage = signal<string | null>(null);
+  protected readonly boardMemberCandidates = signal<readonly UserDirectoryEntryDto[]>([]);
+  protected readonly selectedNewOwner = signal<UserDirectoryEntryDto | null>(null);
 
   protected readonly form = new FormGroup({
     name: new FormControl(this.data.board.name, {
@@ -102,6 +108,34 @@ export class BoardSettingsDialogComponent {
       ),
     ],
   });
+
+  ngOnInit(): void {
+    if (!this.data.isOwner) {
+      return;
+    }
+
+    if ('members' in this.data.board && this.data.board.members.length > 0) {
+      this.boardMemberCandidates.set(
+        this.data.board.members
+          .filter((m) => m.userId !== this.data.board.ownerId)
+          .map((m) => ({ id: m.userId, username: m.username, email: m.email })),
+      );
+      return;
+    }
+
+    if (typeof this.boardService.getMembers === 'function') {
+      this.boardService
+        .getMembers(this.data.board.id)
+        .pipe(catchError(() => of([])))
+        .subscribe((members) => {
+          this.boardMemberCandidates.set(
+            members
+              .filter((m) => m.userId !== this.data.board.ownerId)
+              .map((m) => ({ id: m.userId, username: m.username, email: m.email })),
+          );
+        });
+    }
+  }
 
   selectBackground(type: BoardBackgroundType): void {
     this.form.controls.backgroundType.setValue(type);

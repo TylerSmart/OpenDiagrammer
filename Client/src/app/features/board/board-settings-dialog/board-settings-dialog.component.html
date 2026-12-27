@@ -100,26 +100,27 @@
       <section class="section-card owner-section">
         <h3 class="section-heading">Ownership Transfer</h3>
         <p class="section-hint">
-          Transfer full ownership of this board to another user by their user ID.
+          Search by username or email to transfer full ownership of this board to another user.
         </p>
         <div class="transfer-row">
-          <mat-form-field
-            appearance="outline"
-            subscriptSizing="dynamic"
-            class="compact-mat-field transfer-input"
-          >
-            <mat-label>New Owner User ID</mat-label>
-            <input
-              matInput
-              [formControl]="newOwnerIdControl"
-              placeholder="00000000-0000-0000-0000-000000000000"
-            />
-          </mat-form-field>
+          <app-user-search-field
+            class="transfer-input"
+            label="New Owner"
+            placeholder="Search by username or email..."
+            [compact]="true"
+            valueMode="userId"
+            [excludeUserIds]="[data.board.ownerId]"
+            [priorityUsers]="boardMemberCandidates()"
+            inputTestId="transfer-owner-input"
+            [formControl]="newOwnerIdControl"
+            (userSelected)="selectedNewOwner.set($event)"
+          />
           <button
             mat-stroked-button
             color="primary"
             type="button"
             class="transfer-btn"
+            data-testid="transfer-owner-btn"
             [disabled]="newOwnerIdControl.invalid || isTransferring()"
             (click)="onTransferOwnership()"
           >

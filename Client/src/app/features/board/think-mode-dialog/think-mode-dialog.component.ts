@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
@@ -7,7 +7,11 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
+import { catchError, of } from 'rxjs';
+import { UserDirectoryEntryDto } from '../../../core/models/account.models';
 import { ThinkModeConfig, ThinkModeGroup } from '../../../core/models/board.models';
+import { BoardService } from '../../../core/services/board/board.service';
+import { UserSearchFieldComponent } from '../../../shared/components/user-search-field/user-search-field.component';
 
 export interface ThinkModeDialogData {
   boardId: string;
@@ -23,6 +27,7 @@ export interface ThinkModeDialogResult {
 interface GroupEntry {
   id: string;
   name: string;
+  members: string[];
   membersText: string;
 }
 
@@ -37,16 +42,19 @@ interface GroupEntry {
     MatSelectModule,
     MatSlideToggleModule,
     MatIconModule,
+    UserSearchFieldComponent,
   ],
   templateUrl: './think-mode-dialog.component.html',
   styleUrl: './think-mode-dialog.component.scss',
 })
-export class ThinkModeDialogComponent {
+export class ThinkModeDialogComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
+  private readonly boardService = inject(BoardService, { optional: true });
   protected readonly dialogRef = inject(MatDialogRef<ThinkModeDialogComponent>);
   readonly data = inject<ThinkModeDialogData>(MAT_DIALOG_DATA);
 
   readonly groups = signal<GroupEntry[]>([]);
+  protected readonly boardMemberOptions = signal<readonly UserDirectoryEntryDto[]>([]);
 
   readonly form = this.fb.nonNullable.group({
     timerPreset: [300],
@@ -80,10 +88,24 @@ export class ThinkModeDialogComponent {
           config.groups.map((g) => ({
             id: g.id,
             name: g.name,
+            members: [...g.memberUsernames],
             membersText: g.memberUsernames.join(', '),
           })),
         );
       }
+    }
+  }
+
+  ngOnInit(): void {
+    if (this.boardService && typeof this.boardService.getMembers === 'function') {
+      this.boardService
+        .getMembers(this.data.boardId)
+        .pipe(catchError(() => of([])))
+        .subscribe((members) => {
+          this.boardMemberOptions.set(
+            members.map((m) => ({ id: m.userId, username: m.username, email: m.email })),
+          );
+        });
     }
   }
 
@@ -94,6 +116,7 @@ export class ThinkModeDialogComponent {
       {
         id: `g_${Date.now()}`,
         name: `Team ${String.fromCharCode(64 + count)}`,
+        members: [],
         membersText: '',
       },
     ]);
@@ -107,8 +130,45 @@ export class ThinkModeDialogComponent {
     this.groups.update((list) => list.map((g) => (g.id === id ? { ...g, name } : g)));
   }
 
+  addMemberToGroup(groupId: string, username: string): void {
+    const trimmed = username.trim();
+    if (!trimmed) {
+      return;
+    }
+    this.groups.update((list) =>
+      list.map((g) => {
+        if (g.id !== groupId) {
+          return g;
+        }
+        if (g.members.some((m) => m.toLowerCase() === trimmed.toLowerCase())) {
+          return g;
+        }
+        const nextMembers = [...g.members, trimmed];
+        return { ...g, members: nextMembers, membersText: nextMembers.join(', ') };
+      }),
+    );
+  }
+
+  removeMemberFromGroup(groupId: string, username: string): void {
+    this.groups.update((list) =>
+      list.map((g) => {
+        if (g.id !== groupId) {
+          return g;
+        }
+        const nextMembers = g.members.filter((m) => m !== username);
+        return { ...g, members: nextMembers, membersText: nextMembers.join(', ') };
+      }),
+    );
+  }
+
   updateGroupMembers(id: string, membersText: string): void {
-    this.groups.update((list) => list.map((g) => (g.id === id ? { ...g, membersText } : g)));
+    const parsed = membersText
+      .split(',')
+      .map((m) => m.trim())
+      .filter((m) => m.length > 0);
+    this.groups.update((list) =>
+      list.map((g) => (g.id === id ? { ...g, members: parsed, membersText } : g)),
+    );
   }
 
   onSubmit(): void {
@@ -128,10 +188,7 @@ export class ThinkModeDialogComponent {
       .map((g) => ({
         id: g.id,
         name: g.name.trim() || 'Team',
-        memberUsernames: g.membersText
-          .split(',')
-          .map((m) => m.trim())
-          .filter((m) => m.length > 0),
+        memberUsernames: [...g.members],
       }))
       .filter((g) => g.memberUsernames.length > 0);
 

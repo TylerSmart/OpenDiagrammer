@@ -1,12 +1,17 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
-import { ThinkModeDialogComponent, ThinkModeDialogData } from './think-mode-dialog.component';
+import { of } from 'rxjs';
 import { ThinkModeConfig } from '../../../core/models/board.models';
+import { AccountService } from '../../../core/services/account/account.service';
+import { BoardService } from '../../../core/services/board/board.service';
+import { ThinkModeDialogComponent, ThinkModeDialogData } from './think-mode-dialog.component';
 
 describe('ThinkModeDialogComponent', () => {
   let component: ThinkModeDialogComponent;
   let fixture: ComponentFixture<ThinkModeDialogComponent>;
   let mockDialogRef: { close: ReturnType<typeof vi.fn> };
+  let mockAccountService: { searchUsers: ReturnType<typeof vi.fn> };
+  let mockBoardService: { getMembers: ReturnType<typeof vi.fn> };
 
   const defaultData: ThinkModeDialogData = {
     boardId: 'test-board',
@@ -16,12 +21,25 @@ describe('ThinkModeDialogComponent', () => {
 
   beforeEach(async () => {
     mockDialogRef = { close: vi.fn() };
+    mockAccountService = {
+      searchUsers: vi.fn().mockReturnValue(
+        of([
+          { id: 'u-alice', username: 'Alice', email: 'alice@example.com' },
+          { id: 'u-bob', username: 'Bob', email: 'bob@example.com' },
+        ]),
+      ),
+    };
+    mockBoardService = {
+      getMembers: vi.fn().mockReturnValue(of([])),
+    };
 
     await TestBed.configureTestingModule({
       imports: [ThinkModeDialogComponent],
       providers: [
         { provide: MatDialogRef, useValue: mockDialogRef },
         { provide: MAT_DIALOG_DATA, useValue: defaultData },
+        { provide: AccountService, useValue: mockAccountService },
+        { provide: BoardService, useValue: mockBoardService },
       ],
     }).compileComponents();
 
@@ -57,6 +75,8 @@ describe('ThinkModeDialogComponent', () => {
         imports: [ThinkModeDialogComponent],
         providers: [
           { provide: MatDialogRef, useValue: mockDialogRef },
+          { provide: AccountService, useValue: mockAccountService },
+          { provide: BoardService, useValue: mockBoardService },
           {
             provide: MAT_DIALOG_DATA,
             useValue: {
@@ -118,5 +138,33 @@ describe('ThinkModeDialogComponent', () => {
   it('should close dialog with end action on onEndThinkMode', () => {
     component.onEndThinkMode();
     expect(mockDialogRef.close).toHaveBeenCalledWith({ action: 'end' });
+  });
+
+  it('should add and remove group members via user search autocomplete', async () => {
+    component.addGroup();
+    fixture.detectChanges();
+
+    const groupId = component.groups()[0].id;
+    const input = fixture.nativeElement.querySelector(
+      `[data-testid="think-group-member-input-${groupId}"]`,
+    ) as HTMLInputElement;
+    input.click();
+    fixture.detectChanges();
+
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    fixture.detectChanges();
+
+    const aliceOpt = document.querySelector(
+      '[data-testid="user-search-option-Alice"]',
+    ) as HTMLElement | null;
+    expect(aliceOpt).not.toBeNull();
+    aliceOpt!.click();
+    fixture.detectChanges();
+
+    expect(component.groups()[0].members).toEqual(['Alice']);
+    expect(input.value).toBe('');
+
+    component.removeMemberFromGroup(groupId, 'Alice');
+    expect(component.groups()[0].members).toEqual([]);
   });
 });
