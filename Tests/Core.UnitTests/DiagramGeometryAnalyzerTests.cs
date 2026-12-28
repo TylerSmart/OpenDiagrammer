@@ -291,4 +291,125 @@ public sealed class DiagramGeometryAnalyzerTests
         );
         Assert.IsEmpty(cleanFanoutReport.Diagnostics.SharedConnectorTrunks);
     }
+
+    [TestMethod]
+    public void Analyze_DistributesMultiplePortsAlongSamePerimeterSideWithoutOverlap()
+    {
+        var hub = new CanvasShapeDto("hub", "rectangle", 100, 100, 140, 120, "#fff", "#000", 2);
+        var topTarget = new CanvasShapeDto("t1", "rectangle", 400, 20, 120, 60, "#fff", "#000", 2);
+        var midTarget = new CanvasShapeDto("t2", "rectangle", 400, 130, 120, 60, "#fff", "#000", 2);
+        var botTarget = new CanvasShapeDto("t3", "rectangle", 400, 240, 120, 60, "#fff", "#000", 2);
+
+        var c1 = new CanvasConnectionDto("c1", "hub", "right", "t1", "left", Routing: "orthogonal");
+        var c2 = new CanvasConnectionDto("c2", "hub", "right", "t2", "left", Routing: "orthogonal");
+        var c3 = new CanvasConnectionDto("c3", "hub", "right", "t3", "left", Routing: "orthogonal");
+
+        var report = DiagramGeometryAnalyzer.Analyze(
+            [hub, topTarget, midTarget, botTarget],
+            [c1, c2, c3]
+        );
+
+        var y1 = report.ConnectionRoutes.Single(r => r.Id == "c1").StartPoint.Y;
+        var y2 = report.ConnectionRoutes.Single(r => r.Id == "c2").StartPoint.Y;
+        var y3 = report.ConnectionRoutes.Single(r => r.Id == "c3").StartPoint.Y;
+
+        Assert.IsLessThan(y2, y1);
+        Assert.IsLessThan(y3, y2);
+        Assert.IsEmpty(report.Diagnostics.SharedConnectorTrunks);
+    }
+
+    [TestMethod]
+    public void Analyze_SmartOrthogonalRouterAvoidsBlockingObstacleWithZeroCrossings()
+    {
+        var src = new CanvasShapeDto("src", "rectangle", 100, 200, 120, 80, "#fff", "#000", 2);
+        var blocker = new CanvasShapeDto(
+            "blocker",
+            "rectangle",
+            340,
+            190,
+            120,
+            100,
+            "#fff",
+            "#000",
+            2
+        );
+        var dst = new CanvasShapeDto("dst", "rectangle", 580, 200, 120, 80, "#fff", "#000", 2);
+
+        var conn = new CanvasConnectionDto(
+            "c-smart",
+            "src",
+            "right",
+            "dst",
+            "left",
+            Routing: "orthogonal"
+        );
+        var report = DiagramGeometryAnalyzer.Analyze([src, blocker, dst], [conn]);
+
+        var route = report.ConnectionRoutes.Single(r => r.Id == "c-smart");
+        Assert.IsGreaterThan(4, route.RoutePoints.Count);
+        Assert.IsEmpty(report.Diagnostics.ConnectorShapeCrossings);
+    }
+
+    [TestMethod]
+    public void Analyze_CurvedSelfLoopAndCurvedDiagnosticsMatchBezierCurve()
+    {
+        var node = new CanvasShapeDto("n1", "rectangle", 200, 200, 140, 80, "#fff", "#000", 2);
+        var selfCurved = new CanvasConnectionDto(
+            "loop-c",
+            "n1",
+            "right",
+            "n1",
+            "bottom",
+            Routing: "curved"
+        );
+
+        var s1 = new CanvasShapeDto("s1", "rectangle", 100, 400, 120, 80, "#fff", "#000", 2);
+        var s2 = new CanvasShapeDto("s2", "rectangle", 100, 700, 120, 80, "#fff", "#000", 2);
+        // Curve exits 'right' of s1 (220, 440) and enters 'right' of s2 (220, 740), bowing rightward to ~298.75 at y=590
+        var middleChordBox = new CanvasShapeDto(
+            "chord-box",
+            "rectangle",
+            180,
+            550,
+            80,
+            80,
+            "#fff",
+            "#000",
+            2
+        );
+        var rightArcBox = new CanvasShapeDto(
+            "arc-box",
+            "rectangle",
+            275,
+            550,
+            80,
+            80,
+            "#fff",
+            "#000",
+            2
+        );
+        var bowedCurve = new CanvasConnectionDto(
+            "c-bow",
+            "s1",
+            "right",
+            "s2",
+            "right",
+            Routing: "curved"
+        );
+
+        var shapeMap = new[] { node, s1, s2, middleChordBox, rightArcBox }.ToDictionary(s => s.Id);
+        var loopComputed = DiagramGeometryAnalyzer.ComputeConnectionRoute(selfCurved, shapeMap);
+        Assert.IsNotNull(loopComputed);
+        StringAssert.Contains(loopComputed.Value.Path, " C ");
+        Assert.IsGreaterThan(node.X + node.Width, loopComputed.Value.Route.Bounds.Right);
+
+        // Curve bows rightward around x ~ 298.75: hits rightArcBox cleanly and misses middleChordBox
+        var report = DiagramGeometryAnalyzer.Analyze(
+            [s1, s2, middleChordBox, rightArcBox],
+            [bowedCurve]
+        );
+        var crossings = report.Diagnostics.ConnectorShapeCrossings;
+        Assert.IsFalse(crossings.Any(c => c.ShapeId == "chord-box"));
+        Assert.IsTrue(crossings.Any(c => c.ShapeId == "arc-box"));
+    }
 }

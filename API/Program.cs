@@ -196,6 +196,7 @@ builder.Services.AddAppRateLimiting(builder.Configuration);
 builder.Services.AddCoreServices();
 builder.Services.AddInfrastructureServices(builder.Configuration);
 builder.Services.AddDataServices(builder.Configuration);
+builder.Services.AddHostedService<BoardCrdtRoomHostedService>();
 builder.Services.AddAppAuthentication(builder.Configuration);
 builder.Services.AddAppMcpServer(builder.Configuration);
 builder.AddLenser(options =>

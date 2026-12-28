@@ -116,4 +116,42 @@ public sealed class DiagramMcpResources(
             rendered.MimeType
         );
     }
+
+    [McpServerResource(
+        UriTemplate = "opendiagrammer://boards/{boardId}/mermaid",
+        Name = "board_mermaid",
+        Title = "OpenDiagrammer Board Mermaid Export",
+        MimeType = "text/plain"
+    )]
+    [Description(
+        "Live Mermaid source export (auto-detected flowchart, classDiagram, or erDiagram) of an OpenDiagrammer board accessible to the authenticated user."
+    )]
+    public async Task<TextResourceContents> GetBoardMermaidAsync(
+        [Description("Board unique ID (Guid).")] string boardId,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (!Guid.TryParse(boardId, out var parsedBoardId))
+        {
+            throw new DomainValidationException(
+                $"Invalid board ID '{boardId}'. Expected a GUID.",
+                "Invalid board ID"
+            );
+        }
+
+        var currentUserId = Guid.Parse(userContext.UserId);
+        var export = await boardDiagramService.ExportMermaidAsync(
+            currentUserId,
+            parsedBoardId,
+            diagramType: "auto",
+            cancellationToken: cancellationToken
+        );
+
+        return new TextResourceContents
+        {
+            Uri = $"opendiagrammer://boards/{parsedBoardId}/mermaid",
+            MimeType = "text/plain",
+            Text = export.MermaidCode,
+        };
+    }
 }

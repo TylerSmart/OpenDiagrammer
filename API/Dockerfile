@@ -42,7 +42,7 @@ RUN dotnet publish -c Release -a $TARGETARCH --no-restore -o /app/publish
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libfontconfig1 fonts-dejavu-core \
+    && apt-get install -y --no-install-recommends libfontconfig1 fonts-dejavu-core fonts-noto-color-emoji \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=api-build /app/publish .
 # Copy client build to wwwroot

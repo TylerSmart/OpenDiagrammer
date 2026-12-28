@@ -25,7 +25,8 @@ public sealed record BoardSummaryDto(
     BoardMode Mode,
     int MemberCount,
     DateTimeOffset CreatedAt,
-    DateTimeOffset ModifiedAt
+    DateTimeOffset ModifiedAt,
+    bool IsFavorite = false
 );
 
 public sealed record BoardDetailDto(
@@ -52,8 +53,13 @@ public sealed record CreateBoardRequest(
     [MaxLength(2000)] string? Description,
     BoardBackgroundType? BackgroundType,
     [MaxLength(50)] string? BackgroundColor,
-    [Range(0.0, 1.0)] double? BackgroundOpacity
+    [Range(0.0, 1.0)] double? BackgroundOpacity,
+    string? CanvasDataJson = null
 );
+
+public sealed record DuplicateBoardRequest([MaxLength(200)] string? Name = null);
+
+public sealed record RestoreRevisionAsNewBoardRequest([MaxLength(200)] string? Name = null);
 
 public sealed record UpdateBoardRequest(
     [Required, MinLength(1), MaxLength(200)] string Name,
@@ -85,6 +91,15 @@ public sealed record CanvasCursorDto(
     string Color,
     double X,
     double Y
+);
+
+public sealed record CanvasViewportDto(
+    Guid UserId,
+    string Username,
+    string Color,
+    double PanX,
+    double PanY,
+    double Zoom
 );
 
 public sealed record TransferOwnershipRequest([Required] Guid NewOwnerId);

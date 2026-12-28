@@ -54,5 +54,32 @@ public sealed class OpenDiagrammerUserDeletionHandler(AppDbContext dbContext) : 
         {
             revision.CreatedById = actorAdminUserId;
         }
+
+        var shareLinks = await dbContext
+            .BoardShareLinks.Where(l => l.CreatedById == targetUserId)
+            .ToListAsync(cancellationToken);
+
+        foreach (var link in shareLinks)
+        {
+            link.CreatedById = actorAdminUserId;
+        }
+
+        var authoredComments = await dbContext
+            .BoardComments.Where(c => c.AuthorId == targetUserId)
+            .ToListAsync(cancellationToken);
+
+        foreach (var comment in authoredComments)
+        {
+            comment.AuthorId = actorAdminUserId;
+        }
+
+        var resolvedComments = await dbContext
+            .BoardComments.Where(c => c.ResolvedById == targetUserId)
+            .ToListAsync(cancellationToken);
+
+        foreach (var comment in resolvedComments)
+        {
+            comment.ResolvedById = actorAdminUserId;
+        }
     }
 }

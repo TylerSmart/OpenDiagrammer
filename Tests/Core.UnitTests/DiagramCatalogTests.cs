@@ -122,4 +122,102 @@ public sealed class DiagramCatalogTests
         var (selfSrc, selfDst) = DiagramCatalog.ResolveSmartAnchors(left, left, "top", "top");
         Assert.AreNotEqual(selfSrc, selfDst);
     }
+
+    [TestMethod]
+    public void ResolveMarker_NormalizesUmlAndErdMarkersAndAliases()
+    {
+        Assert.AreEqual("open-arrow", DiagramCatalog.ResolveMarker("open", "arrow"));
+        Assert.AreEqual("hollow-triangle", DiagramCatalog.ResolveMarker("inheritance", "arrow"));
+        Assert.AreEqual("hollow-diamond", DiagramCatalog.ResolveMarker("aggregation", "none"));
+        Assert.AreEqual("filled-diamond", DiagramCatalog.ResolveMarker("composition", "none"));
+        Assert.AreEqual("crow-one", DiagramCatalog.ResolveMarker("one", "arrow"));
+        Assert.AreEqual("crow-many", DiagramCatalog.ResolveMarker("many", "arrow"));
+        Assert.AreEqual("crow-zero-one", DiagramCatalog.ResolveMarker("0..1", "arrow"));
+        Assert.AreEqual("crow-zero-many", DiagramCatalog.ResolveMarker("0..*", "arrow"));
+    }
+
+    [TestMethod]
+    public void ParseErTableAndSanitizeImageUrl_ValidatesAndFormatsCleanly()
+    {
+        var erItem = DiagramCatalog.ResolveShapeType("erd");
+        Assert.AreEqual("er-table", erItem.Type);
+
+        var (text, width, height) = DiagramCatalog.FormatShapeTextAndDimensions(
+            erItem,
+            rawText: null,
+            umlClass: null,
+            umlInterface: null,
+            requestedWidth: null,
+            requestedHeight: null,
+            requestedFontSize: null,
+            erTable: new ErTableSectionInput(
+                "Users",
+                ["PK id: uuid", "FK org_id: uuid", "email: varchar(255)", "created_at: timestamptz"]
+            )
+        );
+        StringAssert.Contains(text, "Users\n---\n");
+        Assert.IsGreaterThanOrEqualTo(190, width);
+        Assert.IsGreaterThanOrEqualTo(140, height);
+
+        var safeSvgBytes = global::System.Text.Encoding.UTF8.GetBytes(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"80\" height=\"80\"><rect width=\"80\" height=\"80\"/></svg>"
+        );
+        var validDataUrl = $"data:image/svg+xml;base64,{Convert.ToBase64String(safeSvgBytes)}";
+        Assert.AreEqual(validDataUrl, DiagramCatalog.SanitizeAndValidateImageUrl(validDataUrl));
+
+        var xssSvgBytes = global::System.Text.Encoding.UTF8.GetBytes(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>"
+        );
+        var unsafeSvgUrl = $"data:image/svg+xml;base64,{Convert.ToBase64String(xssSvgBytes)}";
+        Assert.Throws<DomainValidationException>(() =>
+            DiagramCatalog.SanitizeAndValidateImageUrl(unsafeSvgUrl)
+        );
+        Assert.Throws<DomainValidationException>(() =>
+            DiagramCatalog.SanitizeAndValidateImageUrl("https://evil.example/a.png")
+        );
+    }
+
+    [TestMethod]
+    public void SanitizeC4LinkFields_ValidatesUrlsAndGuidsAndRejectsUnsafeSchemes()
+    {
+        var guid = Guid.NewGuid();
+        Assert.AreEqual(
+            guid.ToString("D"),
+            DiagramCatalog.SanitizeAndValidateLinkBoardId($"  {guid:N}  ")
+        );
+        Assert.IsNull(DiagramCatalog.SanitizeAndValidateLinkBoardId("   "));
+        Assert.Throws<DomainValidationException>(() =>
+            DiagramCatalog.SanitizeAndValidateLinkBoardId("not-a-guid")
+        );
+        Assert.Throws<DomainValidationException>(() =>
+            DiagramCatalog.SanitizeAndValidateLinkBoardId(Guid.Empty.ToString())
+        );
+
+        Assert.AreEqual("frame-1", DiagramCatalog.SanitizeLinkFrameId("  frame-1  "));
+        Assert.IsNull(DiagramCatalog.SanitizeLinkFrameId(""));
+        Assert.Throws<DomainValidationException>(() =>
+            DiagramCatalog.SanitizeLinkFrameId(new string('x', 121))
+        );
+
+        Assert.AreEqual(
+            "https://example.com/docs/c4",
+            DiagramCatalog.SanitizeAndValidateExternalUrl("  https://example.com/docs/c4 ")
+        );
+        Assert.AreEqual(
+            "http://localhost:8080/health",
+            DiagramCatalog.SanitizeAndValidateExternalUrl("http://localhost:8080/health")
+        );
+        Assert.IsNull(DiagramCatalog.SanitizeAndValidateExternalUrl("   "));
+        Assert.Throws<DomainValidationException>(() =>
+            DiagramCatalog.SanitizeAndValidateExternalUrl("javascript:alert(1)")
+        );
+        Assert.Throws<DomainValidationException>(() =>
+            DiagramCatalog.SanitizeAndValidateExternalUrl(
+                "data:text/html,<script>alert(1)</script>"
+            )
+        );
+        Assert.Throws<DomainValidationException>(() =>
+            DiagramCatalog.SanitizeAndValidateExternalUrl("/relative/path")
+        );
+    }
 }

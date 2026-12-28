@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using App.Core.Authentication;
@@ -13,7 +15,8 @@ public sealed class BoardDiagramService(
     IBoardService boardService,
     IYDotNetDiagramCodec codec,
     IBoardRealtimeNotifier realtimeNotifier,
-    IBoardImageRenderer imageRenderer
+    IBoardImageRenderer imageRenderer,
+    IBoardCrdtRoomManager? roomManager = null
 ) : IBoardDiagramService
 {
     private static readonly JsonSerializerOptions ThinkModeJsonOptions = new()
@@ -103,150 +106,174 @@ public sealed class BoardDiagramService(
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var board = await dbContext
-            .Boards.Include(b => b.Owner)
-            .Include(b => b.Members)
-            .FirstOrDefaultAsync(b => b.Id == boardId, cancellationToken);
-
-        if (board is null)
+        async Task<
+            SerializedBoardMutation<(DiagramMutationResultDto Result, byte[]? Delta)>
+        > ExecuteAsync(byte[]? roomCrdtState, string? roomCanvasJson, CancellationToken ct)
         {
-            throw new NotFoundException($"Board '{boardId}' was not found.");
-        }
+            var board = await dbContext
+                .Boards.Include(b => b.Owner)
+                .Include(b => b.Members)
+                .FirstOrDefaultAsync(b => b.Id == boardId, ct);
 
-        var user = await dbContext.Users.FirstAsync(u => u.Id == userId, cancellationToken);
-        var member = board.Members.FirstOrDefault(m => m.UserId == userId);
-        var userRole = ResolveBoardRole(board, member, user);
-
-        if (userRole is null)
-        {
-            throw new ForbiddenException("You are not a member of this board.");
-        }
-
-        var isViewerParticipant =
-            userRole == BoardRole.Viewer
-            && board.Mode == BoardMode.ThinkMode
-            && IsViewerParticipationEnabled(board.ThinkModeConfigJson);
-
-        if (!userRole.Value.CanEditBoard() && !isViewerParticipant)
-        {
-            throw new ForbiddenException("You do not have permission to edit this board.");
-        }
-
-        if (isViewerParticipant)
-        {
-            ValidateViewerThinkModeChanges(request, user.Username);
-        }
-
-        if (
-            !string.IsNullOrWhiteSpace(request.SaveRevisionTitle)
-            && !userRole.Value.CanCreateRevision()
-        )
-        {
-            throw new ForbiddenException("Your role does not permit creating revisions.");
-        }
-
-        var upsertedShapeIds = new List<string>();
-        var upsertedConnectionIds = new List<string>();
-        var deletedShapeIds = new List<string>();
-        var deletedConnectionIds = new List<string>();
-
-        var hasChanges =
-            request.ClearExisting
-            || (request.UpsertFrames is { Count: > 0 })
-            || (request.UpsertShapes is { Count: > 0 })
-            || (request.UpsertConnections is { Count: > 0 })
-            || (request.DeleteShapeIds is { Count: > 0 })
-            || (request.DeleteConnectionIds is { Count: > 0 })
-            || (request.Layout is not null && request.Layout != DiagramLayoutMode.Manual);
-
-        CrdtDiagramTransformResult? transformResult = null;
-        if (hasChanges)
-        {
-            transformResult = codec.ApplyDiagramTransform(
-                board.CrdtState,
-                board.CanvasDataJson,
-                (existingShapes, existingConnections) =>
-                    TransformDiagram(
-                        existingShapes,
-                        existingConnections,
-                        request,
-                        user.Username,
-                        isViewerParticipant,
-                        upsertedShapeIds,
-                        upsertedConnectionIds,
-                        deletedShapeIds,
-                        deletedConnectionIds
-                    )
-            );
-
-            board.CrdtState = transformResult.FullCrdtState;
-            board.CanvasDataJson = transformResult.CanvasDataJson;
-            board.ModifiedAt = DateTimeOffset.UtcNow;
-            board.ModifiedBy = user.Username;
-        }
-
-        Guid? savedRevisionId = null;
-        if (!string.IsNullOrWhiteSpace(request.SaveRevisionTitle))
-        {
-            var title = request.SaveRevisionTitle.Trim();
-            if (title.Length > 200)
+            if (board is null)
             {
-                throw new DomainValidationException(
-                    "Revision title must be 200 characters or fewer.",
-                    "Invalid revision title"
-                );
+                throw new NotFoundException($"Board '{boardId}' was not found.");
             }
 
-            var revision = new BoardRevision
+            var user = await dbContext.Users.FirstAsync(u => u.Id == userId, ct);
+            var member = board.Members.FirstOrDefault(m => m.UserId == userId);
+            var userRole = ResolveBoardRole(board, member, user);
+
+            if (userRole is null)
             {
-                Id = Guid.NewGuid(),
-                BoardId = board.Id,
-                CreatedById = userId,
-                Title = title,
-                CanvasDataJson = board.CanvasDataJson,
-                CrdtState = board.CrdtState,
-                CreatedAt = DateTimeOffset.UtcNow,
-            };
-            dbContext.BoardRevisions.Add(revision);
-            savedRevisionId = revision.Id;
-        }
+                throw new ForbiddenException("You are not a member of this board.");
+            }
 
-        if (hasChanges || savedRevisionId.HasValue)
-        {
-            await dbContext.SaveChangesAsync(cancellationToken);
-        }
+            var isViewerParticipant =
+                userRole == BoardRole.Viewer
+                && board.Mode == BoardMode.ThinkMode
+                && IsViewerParticipationEnabled(board.ThinkModeConfigJson);
 
-        if (transformResult is { DeltaCrdtUpdate.Length: > 0 })
-        {
-            await realtimeNotifier.NotifyCrdtUpdateAsync(
-                board.Id,
-                transformResult.DeltaCrdtUpdate,
-                cancellationToken
+            if (!userRole.Value.CanEditBoard() && !isViewerParticipant)
+            {
+                throw new ForbiddenException("You do not have permission to edit this board.");
+            }
+
+            if (isViewerParticipant)
+            {
+                ValidateViewerThinkModeChanges(request, user.Username);
+            }
+
+            if (
+                !string.IsNullOrWhiteSpace(request.SaveRevisionTitle)
+                && !userRole.Value.CanCreateRevision()
+            )
+            {
+                throw new ForbiddenException("Your role does not permit creating revisions.");
+            }
+
+            var baselineCrdt = roomCrdtState ?? board.CrdtState;
+            var baselineJson = roomCanvasJson ?? board.CanvasDataJson;
+
+            var upsertedShapeIds = new List<string>();
+            var upsertedConnectionIds = new List<string>();
+            var deletedShapeIds = new List<string>();
+            var deletedConnectionIds = new List<string>();
+
+            var hasChanges =
+                request.ClearExisting
+                || (request.UpsertFrames is { Count: > 0 })
+                || (request.UpsertShapes is { Count: > 0 })
+                || (request.UpsertConnections is { Count: > 0 })
+                || (request.DeleteShapeIds is { Count: > 0 })
+                || (request.DeleteConnectionIds is { Count: > 0 })
+                || (request.Layout is not null && request.Layout != DiagramLayoutMode.Manual);
+
+            CrdtDiagramTransformResult? transformResult = null;
+            if (hasChanges)
+            {
+                transformResult = codec.ApplyDiagramTransform(
+                    baselineCrdt,
+                    baselineJson,
+                    (existingShapes, existingConnections) =>
+                        TransformDiagram(
+                            existingShapes,
+                            existingConnections,
+                            request,
+                            user.Username,
+                            isViewerParticipant,
+                            upsertedShapeIds,
+                            upsertedConnectionIds,
+                            deletedShapeIds,
+                            deletedConnectionIds
+                        )
+                );
+
+                board.CrdtState = transformResult.FullCrdtState;
+                board.CanvasDataJson = transformResult.CanvasDataJson;
+                board.ModifiedAt = DateTimeOffset.UtcNow;
+                board.ModifiedBy = user.Username;
+            }
+
+            Guid? savedRevisionId = null;
+            if (!string.IsNullOrWhiteSpace(request.SaveRevisionTitle))
+            {
+                var title = request.SaveRevisionTitle.Trim();
+                if (title.Length > 200)
+                {
+                    throw new DomainValidationException(
+                        "Revision title must be 200 characters or fewer.",
+                        "Invalid revision title"
+                    );
+                }
+
+                var revision = new BoardRevision
+                {
+                    Id = Guid.NewGuid(),
+                    BoardId = board.Id,
+                    CreatedById = userId,
+                    Title = title,
+                    CanvasDataJson = board.CanvasDataJson ?? baselineJson,
+                    CrdtState = board.CrdtState ?? baselineCrdt,
+                    CreatedAt = DateTimeOffset.UtcNow,
+                };
+                dbContext.BoardRevisions.Add(revision);
+                savedRevisionId = revision.Id;
+            }
+
+            if (hasChanges || savedRevisionId.HasValue)
+            {
+                await dbContext.SaveChangesAsync(ct);
+            }
+
+            var finalDiagram =
+                transformResult?.Diagram
+                ?? codec.ReadDiagram(
+                    board.CrdtState ?? baselineCrdt,
+                    board.CanvasDataJson ?? baselineJson
+                );
+            var frameCount = finalDiagram.Shapes.Count(s => s.Type == "frame");
+            var report = DiagramGeometryAnalyzer.Analyze(
+                finalDiagram.Shapes,
+                finalDiagram.Connections
+            );
+
+            var dto = new DiagramMutationResultDto(
+                BoardId: board.Id,
+                BoardName: board.Name,
+                BoardPath: $"/board/{board.Id}",
+                TotalShapes: finalDiagram.Shapes.Count,
+                TotalFrames: frameCount,
+                TotalConnections: finalDiagram.Connections.Count,
+                UpsertedShapeIds: upsertedShapeIds,
+                UpsertedConnectionIds: upsertedConnectionIds,
+                DeletedShapeIds: deletedShapeIds,
+                DeletedConnectionIds: deletedConnectionIds,
+                SavedRevisionId: savedRevisionId,
+                Bounds: report.Bounds,
+                ShapeBounds: report.ShapeBounds,
+                ConnectionRoutes: report.ConnectionRoutes,
+                Diagnostics: report.Diagnostics
+            );
+
+            return new SerializedBoardMutation<(DiagramMutationResultDto Result, byte[]? Delta)>(
+                (dto, transformResult?.DeltaCrdtUpdate),
+                board.CrdtState,
+                board.CanvasDataJson,
+                Persist: hasChanges
             );
         }
 
-        var finalDiagram =
-            transformResult?.Diagram ?? codec.ReadDiagram(board.CrdtState, board.CanvasDataJson);
-        var frameCount = finalDiagram.Shapes.Count(s => s.Type == "frame");
-        var report = DiagramGeometryAnalyzer.Analyze(finalDiagram.Shapes, finalDiagram.Connections);
+        var (result, delta) = roomManager is not null
+            ? await roomManager.ExecuteSerializedAsync(boardId, ExecuteAsync, cancellationToken)
+            : (await ExecuteAsync(null, null, cancellationToken)).Result;
 
-        return new DiagramMutationResultDto(
-            BoardId: board.Id,
-            BoardName: board.Name,
-            BoardPath: $"/board/{board.Id}",
-            TotalShapes: finalDiagram.Shapes.Count,
-            TotalFrames: frameCount,
-            TotalConnections: finalDiagram.Connections.Count,
-            UpsertedShapeIds: upsertedShapeIds,
-            UpsertedConnectionIds: upsertedConnectionIds,
-            DeletedShapeIds: deletedShapeIds,
-            DeletedConnectionIds: deletedConnectionIds,
-            SavedRevisionId: savedRevisionId,
-            Bounds: report.Bounds,
-            ShapeBounds: report.ShapeBounds,
-            ConnectionRoutes: report.ConnectionRoutes,
-            Diagnostics: report.Diagnostics
-        );
+        if (delta is { Length: > 0 })
+        {
+            await realtimeNotifier.NotifyCrdtUpdateAsync(boardId, delta, cancellationToken);
+        }
+
+        return result;
     }
 
     public async Task<DiagramMutationResultDto> AutoLayoutDiagramAsync(
@@ -258,80 +285,94 @@ public sealed class BoardDiagramService(
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var board = await dbContext
-            .Boards.Include(b => b.Members)
-            .FirstOrDefaultAsync(b => b.Id == boardId, cancellationToken);
-
-        if (board is null)
+        async Task<
+            SerializedBoardMutation<(DiagramMutationResultDto Result, byte[]? Delta)>
+        > ExecuteAsync(byte[]? roomCrdtState, string? roomCanvasJson, CancellationToken ct)
         {
-            throw new NotFoundException($"Board '{boardId}' was not found.");
-        }
+            var board = await dbContext
+                .Boards.Include(b => b.Members)
+                .FirstOrDefaultAsync(b => b.Id == boardId, ct);
 
-        var user = await dbContext.Users.FirstAsync(u => u.Id == userId, cancellationToken);
-        var member = board.Members.FirstOrDefault(m => m.UserId == userId);
-        var userRole = ResolveBoardRole(board, member, user);
+            if (board is null)
+            {
+                throw new NotFoundException($"Board '{boardId}' was not found.");
+            }
 
-        if (userRole is null || !userRole.Value.CanEditBoard())
-        {
-            throw new ForbiddenException("You do not have permission to edit this board.");
-        }
+            var user = await dbContext.Users.FirstAsync(u => u.Id == userId, ct);
+            var member = board.Members.FirstOrDefault(m => m.UserId == userId);
+            var userRole = ResolveBoardRole(board, member, user);
 
-        var transformResult = codec.ApplyDiagramTransform(
-            board.CrdtState,
-            board.CanvasDataJson,
-            (shapes, connections) =>
-                DiagramLayoutEngine.ApplyLayout(
-                    shapes,
-                    connections,
-                    request.Layout,
-                    request.FrameId,
-                    explicitFrameAssignments: null,
-                    autoSizedFrameIds: null,
-                    request.HorizontalSpacing,
-                    request.VerticalSpacing,
-                    request.RecomputeAnchors
-                )
-        );
+            if (userRole is null || !userRole.Value.CanEditBoard())
+            {
+                throw new ForbiddenException("You do not have permission to edit this board.");
+            }
 
-        board.CrdtState = transformResult.FullCrdtState;
-        board.CanvasDataJson = transformResult.CanvasDataJson;
-        board.ModifiedAt = DateTimeOffset.UtcNow;
-        board.ModifiedBy = user.Username;
+            var transformResult = codec.ApplyDiagramTransform(
+                roomCrdtState ?? board.CrdtState,
+                roomCanvasJson ?? board.CanvasDataJson,
+                (shapes, connections) =>
+                    DiagramLayoutEngine.ApplyLayout(
+                        shapes,
+                        connections,
+                        request.Layout,
+                        request.FrameId,
+                        explicitFrameAssignments: null,
+                        autoSizedFrameIds: null,
+                        request.HorizontalSpacing,
+                        request.VerticalSpacing,
+                        request.RecomputeAnchors
+                    )
+            );
 
-        await dbContext.SaveChangesAsync(cancellationToken);
+            board.CrdtState = transformResult.FullCrdtState;
+            board.CanvasDataJson = transformResult.CanvasDataJson;
+            board.ModifiedAt = DateTimeOffset.UtcNow;
+            board.ModifiedBy = user.Username;
 
-        if (transformResult.DeltaCrdtUpdate.Length > 0)
-        {
-            await realtimeNotifier.NotifyCrdtUpdateAsync(
-                board.Id,
-                transformResult.DeltaCrdtUpdate,
-                cancellationToken
+            await dbContext.SaveChangesAsync(ct);
+
+            var laidOutShapeIds = transformResult.Diagram.Shapes.Select(s => s.Id).ToList();
+            var laidOutConnIds = transformResult.Diagram.Connections.Select(c => c.Id).ToList();
+            var report = DiagramGeometryAnalyzer.Analyze(
+                transformResult.Diagram.Shapes,
+                transformResult.Diagram.Connections
+            );
+
+            var dto = new DiagramMutationResultDto(
+                BoardId: board.Id,
+                BoardName: board.Name,
+                BoardPath: $"/board/{board.Id}",
+                TotalShapes: transformResult.Diagram.Shapes.Count,
+                TotalFrames: transformResult.Diagram.Shapes.Count(s => s.Type == "frame"),
+                TotalConnections: transformResult.Diagram.Connections.Count,
+                UpsertedShapeIds: laidOutShapeIds,
+                UpsertedConnectionIds: laidOutConnIds,
+                DeletedShapeIds: [],
+                DeletedConnectionIds: [],
+                Bounds: report.Bounds,
+                ShapeBounds: report.ShapeBounds,
+                ConnectionRoutes: report.ConnectionRoutes,
+                Diagnostics: report.Diagnostics
+            );
+
+            return new SerializedBoardMutation<(DiagramMutationResultDto Result, byte[]? Delta)>(
+                (dto, transformResult.DeltaCrdtUpdate),
+                board.CrdtState,
+                board.CanvasDataJson,
+                Persist: true
             );
         }
 
-        var laidOutShapeIds = transformResult.Diagram.Shapes.Select(s => s.Id).ToList();
-        var laidOutConnIds = transformResult.Diagram.Connections.Select(c => c.Id).ToList();
-        var report = DiagramGeometryAnalyzer.Analyze(
-            transformResult.Diagram.Shapes,
-            transformResult.Diagram.Connections
-        );
+        var (result, delta) = roomManager is not null
+            ? await roomManager.ExecuteSerializedAsync(boardId, ExecuteAsync, cancellationToken)
+            : (await ExecuteAsync(null, null, cancellationToken)).Result;
 
-        return new DiagramMutationResultDto(
-            BoardId: board.Id,
-            BoardName: board.Name,
-            BoardPath: $"/board/{board.Id}",
-            TotalShapes: transformResult.Diagram.Shapes.Count,
-            TotalFrames: transformResult.Diagram.Shapes.Count(s => s.Type == "frame"),
-            TotalConnections: transformResult.Diagram.Connections.Count,
-            UpsertedShapeIds: laidOutShapeIds,
-            UpsertedConnectionIds: laidOutConnIds,
-            DeletedShapeIds: [],
-            DeletedConnectionIds: [],
-            Bounds: report.Bounds,
-            ShapeBounds: report.ShapeBounds,
-            ConnectionRoutes: report.ConnectionRoutes,
-            Diagnostics: report.Diagnostics
-        );
+        if (delta is { Length: > 0 })
+        {
+            await realtimeNotifier.NotifyCrdtUpdateAsync(boardId, delta, cancellationToken);
+        }
+
+        return result;
     }
 
     public async Task<McpBoardDetailDto> ConfigureThinkModeAsync(
@@ -370,6 +411,19 @@ public sealed class BoardDiagramService(
 
         if (action == "end")
         {
+            if (board.Mode == BoardMode.ThinkMode)
+            {
+                await boardService.CreateBoardRevisionAsync(
+                    userId,
+                    boardId,
+                    new CreateBoardRevisionRequest(
+                        Title: $"Think Mode Checkpoint ({DateTimeOffset.UtcNow:yyyy-MM-dd HH:mm} UTC)",
+                        Description: "Automatic checkpoint saved when ending Think Mode"
+                    ),
+                    cancellationToken
+                );
+            }
+
             nextMode = BoardMode.Normal;
             nextConfigJson = null;
         }
@@ -415,18 +469,49 @@ public sealed class BoardDiagramService(
                 isTimerRunning = true;
             }
 
+            string? nextPhase = existingConfig?.Phase ?? "ideate";
+            if (!string.IsNullOrWhiteSpace(request.Phase))
+            {
+                var normalizedPhase = request.Phase.Trim().ToLowerInvariant();
+                if (normalizedPhase is not ("ideate" or "cluster" or "vote" or "discuss"))
+                {
+                    throw new DomainValidationException(
+                        $"Invalid Think Mode phase '{request.Phase}'. Valid phases: ideate, cluster, vote, discuss.",
+                        "Invalid Think Mode phase"
+                    );
+                }
+                nextPhase = normalizedPhase;
+            }
+
+            var nextVotesPerUser = request.VotesPerUser ?? existingConfig?.VotesPerUser ?? 5;
+            if (nextVotesPerUser is < 1 or > 20)
+            {
+                throw new DomainValidationException(
+                    "VotesPerUser must be between 1 and 20.",
+                    "Invalid VotesPerUser"
+                );
+            }
+
+            var nextAnonymousStickies =
+                request.AnonymousStickies ?? existingConfig?.AnonymousStickies ?? false;
+
             var nextConfig = new ThinkModeConfigDto(
                 TimerSeconds: timerSeconds,
                 TimerStartedAt: timerStartedAt,
                 TimerEndsAt: timerEndsAt,
                 IsTimerRunning: isTimerRunning,
+                PausedRemainingSeconds: existingConfig?.PausedRemainingSeconds,
                 ViewerParticipation: request.ViewerParticipation
                     ?? existingConfig?.ViewerParticipation
                     ?? true,
                 HideOthersWriting: request.HideOthersWriting
                     ?? existingConfig?.HideOthersWriting
                     ?? false,
-                Groups: request.Groups ?? existingConfig?.Groups
+                FacilitatorReveal: request.FacilitatorReveal ?? existingConfig?.FacilitatorReveal,
+                Groups: request.Groups ?? existingConfig?.Groups,
+                Phase: nextPhase,
+                VotesPerUser: nextVotesPerUser,
+                AnonymousStickies: nextAnonymousStickies
             );
 
             nextConfigJson = JsonSerializer.Serialize(nextConfig, ThinkModeJsonOptions);
@@ -467,17 +552,7 @@ public sealed class BoardDiagramService(
         CancellationToken cancellationToken = default
     )
     {
-        var preRestoreBoard = await boardService.GetBoardByIdAsync(
-            userId,
-            boardId,
-            cancellationToken
-        );
-        if (preRestoreBoard is null)
-        {
-            return null;
-        }
-
-        var restoredBoard = await boardService.RestoreBoardRevisionAsync(
+        var (restoredBoard, diagram) = await RestoreRevisionCoreAsync(
             userId,
             boardId,
             revisionId,
@@ -488,44 +563,216 @@ public sealed class BoardDiagramService(
             return null;
         }
 
-        var restoredDiagram = codec.ReadDiagram(
-            restoredBoard.CrdtState,
-            restoredBoard.CanvasDataJson
-        );
-        var transition = codec.ApplyDiagramTransform(
-            preRestoreBoard.CrdtState,
-            preRestoreBoard.CanvasDataJson,
-            (_, _) => (restoredDiagram.Shapes, restoredDiagram.Connections)
-        );
+        var resolvedDiagram =
+            diagram ?? codec.ReadDiagram(restoredBoard.CrdtState, restoredBoard.CanvasDataJson);
+        return ToMcpBoardDetail(restoredBoard, BuildDiagramOverview(resolvedDiagram, null, null));
+    }
 
-        var trackedBoard = await dbContext.Boards.FirstOrDefaultAsync(
-            b => b.Id == boardId,
+    public async Task<BoardDetailDto?> RestoreRevisionWithRealtimeSyncBoardAsync(
+        Guid userId,
+        Guid boardId,
+        Guid revisionId,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var (restoredBoard, _) = await RestoreRevisionCoreAsync(
+            userId,
+            boardId,
+            revisionId,
             cancellationToken
         );
-        if (trackedBoard is not null)
-        {
-            trackedBoard.CrdtState = transition.FullCrdtState;
-            trackedBoard.CanvasDataJson = transition.CanvasDataJson;
-            await dbContext.SaveChangesAsync(cancellationToken);
-        }
+        return restoredBoard;
+    }
 
-        if (transition.DeltaCrdtUpdate.Length > 0)
+    private async Task<(
+        BoardDetailDto? Board,
+        CanvasDiagramDataDto? Diagram
+    )> RestoreRevisionCoreAsync(
+        Guid userId,
+        Guid boardId,
+        Guid revisionId,
+        CancellationToken cancellationToken
+    )
+    {
+        async Task<
+            SerializedBoardMutation<(
+                BoardDetailDto? Board,
+                CanvasDiagramDataDto? Diagram,
+                byte[]? Delta
+            )>
+        > ExecuteAsync(byte[]? roomCrdtState, string? roomCanvasJson, CancellationToken ct)
         {
-            await realtimeNotifier.NotifyCrdtUpdateAsync(
-                boardId,
-                transition.DeltaCrdtUpdate,
-                cancellationToken
+            var board = await dbContext
+                .Boards.Include(b => b.Owner)
+                .Include(b => b.Members)
+                    .ThenInclude(m => m.User)
+                .FirstOrDefaultAsync(b => b.Id == boardId, ct);
+
+            if (board is null)
+            {
+                return new SerializedBoardMutation<(
+                    BoardDetailDto? Board,
+                    CanvasDiagramDataDto? Diagram,
+                    byte[]? Delta
+                )>((null, null, null), null, null, Persist: false);
+            }
+
+            var member = board.Members.FirstOrDefault(m => m.UserId == userId);
+            if (board.OwnerId != userId && member is null)
+            {
+                throw new ForbiddenException(
+                    "You do not have permission to restore revisions on this board."
+                );
+            }
+
+            var userRole = board.OwnerId == userId ? BoardRole.Owner : member!.Role;
+            if (!userRole.CanManageRevisions())
+            {
+                throw new ForbiddenException(
+                    "Only board owners and administrators can restore revisions."
+                );
+            }
+
+            var revision = await dbContext
+                .BoardRevisions.AsNoTracking()
+                .FirstOrDefaultAsync(r => r.Id == revisionId && r.BoardId == boardId, ct);
+
+            if (revision is null)
+            {
+                throw new KeyNotFoundException($"Revision with ID {revisionId} was not found.");
+            }
+
+            var user = await dbContext.Users.FindAsync([userId], ct);
+            var operatorUsername = user?.Username ?? "System";
+
+            var preRestoreCrdt = roomCrdtState ?? board.CrdtState;
+            var preRestoreJson = roomCanvasJson ?? board.CanvasDataJson;
+
+            var backupRevision = new BoardRevision
+            {
+                Id = Guid.NewGuid(),
+                BoardId = board.Id,
+                CreatedById = userId,
+                Title = $"Pre-restore Snapshot (Before '{revision.Title}')",
+                Description =
+                    $"Automatic backup created before restoring revision '{revision.Title}'",
+                CanvasDataJson = preRestoreJson,
+                CrdtState = preRestoreCrdt,
+                CreatedAt = DateTimeOffset.UtcNow,
+            };
+            dbContext.BoardRevisions.Add(backupRevision);
+
+            CanvasDiagramDataDto? resultingDiagram = null;
+            byte[]? deltaToBroadcast = null;
+
+            var usesCrdtOrDiagramJson =
+                (preRestoreCrdt is { Length: > 0 })
+                || (revision.CrdtState is { Length: > 0 })
+                || LooksLikeDiagramJson(revision.CanvasDataJson);
+
+            if (usesCrdtOrDiagramJson)
+            {
+                var restoredDiagram = codec.ReadDiagram(
+                    revision.CrdtState,
+                    revision.CanvasDataJson
+                );
+                var transition = codec.ApplyDiagramTransform(
+                    preRestoreCrdt,
+                    revision.CanvasDataJson ?? preRestoreJson,
+                    (_, _) => (restoredDiagram.Shapes, restoredDiagram.Connections)
+                );
+
+                board.CrdtState = transition.FullCrdtState;
+                board.CanvasDataJson = transition.CanvasDataJson;
+                resultingDiagram = transition.Diagram;
+                deltaToBroadcast = transition.DeltaCrdtUpdate;
+            }
+            else
+            {
+                board.CanvasDataJson = revision.CanvasDataJson;
+                board.CrdtState = revision.CrdtState;
+            }
+
+            board.ModifiedAt = DateTimeOffset.UtcNow;
+            board.ModifiedBy = operatorUsername;
+
+            await dbContext.SaveChangesAsync(ct);
+
+            var memberDtos = board
+                .Members.Select(m => new BoardMemberDto(
+                    Id: m.Id,
+                    BoardId: m.BoardId,
+                    UserId: m.UserId,
+                    Username: m.User.Username,
+                    Email: m.User.Email,
+                    Role: m.Role,
+                    CreatedAt: m.CreatedAt
+                ))
+                .ToList();
+
+            var dto = new BoardDetailDto(
+                Id: board.Id,
+                Name: board.Name,
+                Description: board.Description,
+                OwnerId: board.OwnerId,
+                OwnerUsername: board.Owner.Username,
+                UserRole: userRole,
+                BackgroundType: board.BackgroundType,
+                BackgroundColor: board.BackgroundColor,
+                BackgroundOpacity: board.BackgroundOpacity,
+                Mode: board.Mode,
+                ThinkModeConfigJson: board.ThinkModeConfigJson,
+                CanvasDataJson: board.CanvasDataJson,
+                CreatedAt: board.CreatedAt,
+                ModifiedAt: board.ModifiedAt,
+                Members: memberDtos,
+                CrdtState: board.CrdtState
+            );
+
+            return new SerializedBoardMutation<(
+                BoardDetailDto? Board,
+                CanvasDiagramDataDto? Diagram,
+                byte[]? Delta
+            )>(
+                (dto, resultingDiagram, deltaToBroadcast),
+                board.CrdtState,
+                board.CanvasDataJson,
+                Persist: true
             );
         }
 
-        return ToMcpBoardDetail(
-            restoredBoard with
-            {
-                CanvasDataJson = transition.CanvasDataJson,
-                CrdtState = transition.FullCrdtState,
-            },
-            BuildDiagramOverview(transition.Diagram, null, null)
-        );
+        var (restoredBoard, diagram, delta) = roomManager is not null
+            ? await roomManager.ExecuteSerializedAsync(boardId, ExecuteAsync, cancellationToken)
+            : (await ExecuteAsync(null, null, cancellationToken)).Result;
+
+        if (restoredBoard is not null && delta is { Length: > 0 })
+        {
+            await realtimeNotifier.NotifyCrdtUpdateAsync(boardId, delta, cancellationToken);
+        }
+
+        return (restoredBoard, diagram);
+    }
+
+    private static bool LooksLikeDiagramJson(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && (
+                    doc.RootElement.TryGetProperty("shapes", out _)
+                    || doc.RootElement.TryGetProperty("connections", out _)
+                );
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     public async Task<ExportBoardSvgResultDto> ExportBoardSvgAsync(
@@ -616,6 +863,306 @@ public sealed class BoardDiagramService(
         );
     }
 
+    public Task<DiagramMutationResultDto> ImportMermaidAsync(
+        Guid userId,
+        ImportMermaidRequest request,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var spec = MermaidDiagramConverter.Parse(request.MermaidCode);
+        return ImportParsedSpecAsync(
+            userId,
+            spec,
+            request.BoardId,
+            request.Name,
+            request.Description,
+            request.ReplaceExisting,
+            request.Layout,
+            defaultNamePrefix: "Mermaid Diagram",
+            cancellationToken
+        );
+    }
+
+    public async Task<ExportMermaidResultDto> ExportMermaidAsync(
+        Guid userId,
+        Guid boardId,
+        string? diagramType = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var board = await boardService.GetBoardByIdAsync(userId, boardId, cancellationToken);
+        if (board is null)
+        {
+            throw new NotFoundException($"Board '{boardId}' was not found.");
+        }
+
+        var diagram = codec.ReadDiagram(board.CrdtState, board.CanvasDataJson);
+        return MermaidDiagramConverter.Export(board.Id, board.Name, diagram, diagramType);
+    }
+
+    public Task<DiagramMutationResultDto> ImportSqlErdAsync(
+        Guid userId,
+        ImportSqlErdRequest request,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var spec = SqlDdlErdImporter.Parse(request.SqlDdl);
+        return ImportParsedSpecAsync(
+            userId,
+            spec,
+            request.BoardId,
+            request.Name,
+            request.Description,
+            request.ReplaceExisting,
+            request.Layout,
+            defaultNamePrefix: "SQL ERD",
+            cancellationToken
+        );
+    }
+
+    public Task<DiagramMutationResultDto> ImportArchitectureSpecAsync(
+        Guid userId,
+        ImportArchitectureSpecRequest request,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var spec = ArchitectureSpecImporter.Parse(request.SpecContent, request.Format);
+        return ImportParsedSpecAsync(
+            userId,
+            spec,
+            request.BoardId,
+            request.Name,
+            request.Description,
+            request.ReplaceExisting,
+            request.Layout,
+            defaultNamePrefix: "Architecture Diagram",
+            cancellationToken
+        );
+    }
+
+    private async Task<DiagramMutationResultDto> ImportParsedSpecAsync(
+        Guid userId,
+        ParsedDiagramSpec spec,
+        Guid? boardId,
+        string? name,
+        string? description,
+        bool replaceExisting,
+        DiagramLayoutMode? requestedLayout,
+        string defaultNamePrefix,
+        CancellationToken cancellationToken
+    )
+    {
+        var effectiveLayout = requestedLayout ?? spec.SuggestedLayout;
+        if (effectiveLayout == DiagramLayoutMode.Manual)
+        {
+            effectiveLayout = spec.SuggestedLayout;
+        }
+
+        if (!boardId.HasValue)
+        {
+            var boardName = string.IsNullOrWhiteSpace(name)
+                ? $"{defaultNamePrefix} ({spec.DiagramType})"
+                : name.Trim();
+            return await CreateDiagramAsync(
+                userId,
+                new CreateDiagramRequest(
+                    Name: boardName,
+                    Description: description,
+                    BoardId: null,
+                    ClearExisting: true,
+                    Frames: spec.Frames,
+                    Shapes: spec.Shapes,
+                    Connections: spec.Connections,
+                    Layout: effectiveLayout
+                ),
+                cancellationToken
+            );
+        }
+
+        var existingBoard = await boardService.GetBoardByIdAsync(
+            userId,
+            boardId.Value,
+            cancellationToken
+        );
+        if (existingBoard is null)
+        {
+            throw new NotFoundException($"Board '{boardId.Value}' was not found.");
+        }
+
+        var existingDiagram = codec.ReadDiagram(
+            existingBoard.CrdtState,
+            existingBoard.CanvasDataJson
+        );
+        if (replaceExisting || existingDiagram.Shapes.Count == 0)
+        {
+            return await CreateDiagramAsync(
+                userId,
+                new CreateDiagramRequest(
+                    BoardId: boardId.Value,
+                    ClearExisting: replaceExisting,
+                    Frames: spec.Frames,
+                    Shapes: spec.Shapes,
+                    Connections: spec.Connections,
+                    Layout: effectiveLayout
+                ),
+                cancellationToken
+            );
+        }
+
+        // Non-destructive append: prefix IDs, lay out imported subgraph in isolation, and shift right.
+        var prefix = $"imp_{Guid.NewGuid():N}"[..10] + "_";
+        var idMap = new Dictionary<string, string>(StringComparer.Ordinal);
+        string MapId(string? raw, string fallbackPrefix)
+        {
+            var key = string.IsNullOrWhiteSpace(raw) ? GenerateId(fallbackPrefix) : raw.Trim();
+            if (!idMap.TryGetValue(key, out var mapped))
+            {
+                mapped = $"{prefix}{key}";
+                idMap[key] = mapped;
+            }
+            return mapped;
+        }
+
+        var prefixedFrames = spec
+            .Frames.Select(f =>
+                f with
+                {
+                    Id = MapId(f.Id, "frame"),
+                    ContainShapeIds = f
+                        .ContainShapeIds?.Select(sid => MapId(sid, "shape"))
+                        .ToList(),
+                }
+            )
+            .ToList();
+        var prefixedShapes = spec
+            .Shapes.Select(s =>
+                s with
+                {
+                    Id = MapId(s.Id, "shape"),
+                    FrameId = !string.IsNullOrWhiteSpace(s.FrameId)
+                        ? MapId(s.FrameId, "frame")
+                        : null,
+                }
+            )
+            .ToList();
+        var prefixedConnections = spec
+            .Connections.Select(c =>
+                c with
+                {
+                    Id = MapId(c.Id, "conn"),
+                    SourceShapeId = MapId(c.SourceShapeId, "shape"),
+                    TargetShapeId = !string.IsNullOrWhiteSpace(c.TargetShapeId)
+                        ? MapId(c.TargetShapeId, "shape")
+                        : null,
+                }
+            )
+            .ToList();
+
+        var isolatedReq = new ApplyDiagramChangesRequest(
+            ClearExisting: true,
+            UpsertFrames: prefixedFrames,
+            UpsertShapes: prefixedShapes,
+            UpsertConnections: prefixedConnections,
+            Layout: effectiveLayout
+        );
+
+        var (isolatedShapes, isolatedConnections) = TransformDiagram(
+            [],
+            [],
+            isolatedReq,
+            actorUsername: "import",
+            isViewerParticipant: false,
+            upsertedShapeIds: [],
+            upsertedConnectionIds: [],
+            deletedShapeIds: [],
+            deletedConnectionIds: []
+        );
+
+        var (_, _, existingMaxX, _) = DiagramLayoutEngine.ComputeBounds(existingDiagram.Shapes);
+        var (importedMinX, _, _, _) = DiagramLayoutEngine.ComputeBounds(isolatedShapes);
+        var shiftX = Math.Round(existingMaxX - importedMinX + 120);
+
+        var shiftFrameInputs = isolatedShapes
+            .Where(s => s.Type == "frame")
+            .Select(s => new DiagramFrameInput(
+                Id: s.Id,
+                Title: s.Text,
+                X: Math.Round(s.X + shiftX),
+                Y: s.Y,
+                Width: s.Width,
+                Height: s.Height
+            ))
+            .ToList();
+
+        var shiftShapeInputs = isolatedShapes
+            .Where(s => s.Type != "frame")
+            .Select(s => new DiagramShapeInput(
+                Id: s.Id,
+                Type: s.Type,
+                Text: s.Text,
+                X: Math.Round(s.X + shiftX),
+                Y: s.Y,
+                Width: s.Width,
+                Height: s.Height,
+                FillColor: s.FillColor,
+                StrokeColor: s.StrokeColor,
+                StrokeWidth: s.StrokeWidth,
+                TextAlign: s.TextAlign,
+                VerticalAlign: s.VerticalAlign,
+                FontSize: s.FontSize,
+                IsBold: s.IsBold,
+                IsItalic: s.IsItalic,
+                IsUnderline: s.IsUnderline,
+                ZIndex: s.ZIndex,
+                StrokePattern: s.StrokePattern,
+                TextColor: s.TextColor,
+                ImageUrl: s.ImageUrl,
+                LinkBoardId: s.LinkBoardId,
+                LinkFrameId: s.LinkFrameId,
+                ExternalUrl: s.ExternalUrl
+            ))
+            .ToList();
+
+        var shiftConnInputs = isolatedConnections
+            .Select(c => new DiagramConnectionInput(
+                Id: c.Id,
+                SourceShapeId: c.SourceShapeId,
+                TargetShapeId: c.TargetShapeId,
+                SourceAnchor: c.SourceAnchor,
+                TargetAnchor: c.TargetAnchor,
+                TargetPoint: c.TargetPoint,
+                Text: c.Text,
+                Routing: c.Routing,
+                StrokeColor: c.StrokeColor,
+                StrokeWidth: c.StrokeWidth,
+                Pattern: c.Pattern,
+                StartMarker: c.StartMarker,
+                EndMarker: c.EndMarker,
+                Waypoints: c.Waypoints?.Select(w => new CanvasPointDto(
+                        Math.Round(w.X + shiftX),
+                        w.Y
+                    ))
+                    .ToList()
+            ))
+            .ToList();
+
+        return await ApplyDiagramChangesAsync(
+            userId,
+            boardId.Value,
+            new ApplyDiagramChangesRequest(
+                ClearExisting: false,
+                UpsertFrames: shiftFrameInputs,
+                UpsertShapes: shiftShapeInputs,
+                UpsertConnections: shiftConnInputs,
+                Layout: DiagramLayoutMode.Manual
+            ),
+            cancellationToken
+        );
+    }
+
     private static void ValidateCreateDiagramInputs(CreateDiagramRequest request)
     {
         if (!request.BoardId.HasValue)
@@ -672,6 +1219,26 @@ public sealed class BoardDiagramService(
                 if (!string.IsNullOrWhiteSpace(shape.VerticalAlign))
                 {
                     DiagramCatalog.ResolveVerticalAlign(shape.VerticalAlign);
+                }
+                if (!string.IsNullOrWhiteSpace(shape.StrokePattern))
+                {
+                    DiagramCatalog.ResolvePattern(shape.StrokePattern);
+                }
+                if (!string.IsNullOrWhiteSpace(shape.ImageUrl))
+                {
+                    DiagramCatalog.SanitizeAndValidateImageUrl(shape.ImageUrl);
+                }
+                if (!string.IsNullOrWhiteSpace(shape.LinkBoardId))
+                {
+                    DiagramCatalog.SanitizeAndValidateLinkBoardId(shape.LinkBoardId);
+                }
+                if (!string.IsNullOrWhiteSpace(shape.LinkFrameId))
+                {
+                    DiagramCatalog.SanitizeLinkFrameId(shape.LinkFrameId);
+                }
+                if (!string.IsNullOrWhiteSpace(shape.ExternalUrl))
+                {
+                    DiagramCatalog.SanitizeAndValidateExternalUrl(shape.ExternalUrl);
                 }
             }
         }
@@ -1107,6 +1674,7 @@ public sealed class BoardDiagramService(
                         shapeInput.Text is not null
                         || shapeInput.UmlClass is not null
                         || shapeInput.UmlInterface is not null
+                        || shapeInput.ErTable is not null
                         || shapeInput.Type is not null;
 
                     var fontSize = shapeInput.FontSize ?? existing.FontSize;
@@ -1135,7 +1703,8 @@ public sealed class BoardDiagramService(
                                 shapeInput.UmlInterface,
                                 shapeInput.Width ?? existing.Width,
                                 shapeInput.Height,
-                                fontSize
+                                fontSize,
+                                shapeInput.ErTable
                             );
                         nextText = formattedText;
                         nextWidth = shapeInput.Width.HasValue ? Math.Round(autoW) : existing.Width;
@@ -1144,7 +1713,7 @@ public sealed class BoardDiagramService(
                             nextHeight = Math.Round(autoH);
                         }
                         else if (
-                            catalogItem.Type is "uml-class" or "uml-interface"
+                            catalogItem.Type is "uml-class" or "uml-interface" or "er-table"
                             && hasTextOrUmlChange
                         )
                         {
@@ -1179,6 +1748,28 @@ public sealed class BoardDiagramService(
                         }
                     }
 
+                    var nextStrokePattern = !string.IsNullOrWhiteSpace(shapeInput.StrokePattern)
+                        ? DiagramCatalog.ResolvePattern(shapeInput.StrokePattern)
+                        : existing.StrokePattern;
+                    var nextTextColor = !string.IsNullOrWhiteSpace(shapeInput.TextColor)
+                        ? shapeInput.TextColor.Trim()
+                        : existing.TextColor;
+                    var nextImageUrl = shapeInput.ImageUrl is not null
+                        ? DiagramCatalog.SanitizeAndValidateImageUrl(shapeInput.ImageUrl)
+                        : existing.ImageUrl;
+                    var nextLinkBoardId = shapeInput.LinkBoardId is not null
+                        ? DiagramCatalog.SanitizeAndValidateLinkBoardId(shapeInput.LinkBoardId)
+                        : existing.LinkBoardId;
+                    var nextLinkFrameId = shapeInput.LinkFrameId is not null
+                        ? DiagramCatalog.SanitizeLinkFrameId(shapeInput.LinkFrameId)
+                        : existing.LinkFrameId;
+                    var nextExternalUrl = shapeInput.ExternalUrl is not null
+                        ? DiagramCatalog.SanitizeAndValidateExternalUrl(shapeInput.ExternalUrl)
+                        : existing.ExternalUrl;
+                    var nextVotes = shapeInput.Votes is not null
+                        ? SanitizeVotes(shapeInput.Votes)
+                        : existing.Votes;
+
                     var updated = existing with
                     {
                         Type = catalogItem.Type,
@@ -1207,6 +1798,13 @@ public sealed class BoardDiagramService(
                             ?? (catalogItem.Type == "frame" ? 0 : existing.ZIndex),
                         Locked = shapeInput.Locked ?? existing.Locked,
                         GroupId = shapeInput.GroupId ?? existing.GroupId,
+                        StrokePattern = nextStrokePattern,
+                        TextColor = nextTextColor,
+                        ImageUrl = nextImageUrl,
+                        LinkBoardId = nextLinkBoardId,
+                        LinkFrameId = nextLinkFrameId,
+                        ExternalUrl = nextExternalUrl,
+                        Votes = nextVotes,
                     };
 
                     workingShapes[idx] = updated;
@@ -1227,7 +1825,8 @@ public sealed class BoardDiagramService(
                             shapeInput.UmlInterface,
                             shapeInput.Width,
                             shapeInput.Height,
-                            shapeInput.FontSize
+                            shapeInput.FontSize,
+                            shapeInput.ErTable
                         );
 
                     double x;
@@ -1263,6 +1862,26 @@ public sealed class BoardDiagramService(
                         excludeFromImplicitFrameMembership.Add(id);
                     }
 
+                    var createStrokePattern = !string.IsNullOrWhiteSpace(shapeInput.StrokePattern)
+                        ? DiagramCatalog.ResolvePattern(shapeInput.StrokePattern)
+                        : null;
+                    var createTextColor = !string.IsNullOrWhiteSpace(shapeInput.TextColor)
+                        ? shapeInput.TextColor.Trim()
+                        : null;
+                    var createImageUrl = DiagramCatalog.SanitizeAndValidateImageUrl(
+                        shapeInput.ImageUrl
+                    );
+                    var createLinkBoardId = DiagramCatalog.SanitizeAndValidateLinkBoardId(
+                        shapeInput.LinkBoardId
+                    );
+                    var createLinkFrameId = DiagramCatalog.SanitizeLinkFrameId(
+                        shapeInput.LinkFrameId
+                    );
+                    var createExternalUrl = DiagramCatalog.SanitizeAndValidateExternalUrl(
+                        shapeInput.ExternalUrl
+                    );
+                    var createVotes = SanitizeVotes(shapeInput.Votes);
+
                     workingShapes.Add(
                         new CanvasShapeDto(
                             Id: id,
@@ -1289,7 +1908,14 @@ public sealed class BoardDiagramService(
                             ShowAuthor: shapeInput.ShowAuthor ?? (isSticky ? true : null),
                             ZIndex: zIndex,
                             Locked: shapeInput.Locked,
-                            GroupId: shapeInput.GroupId
+                            GroupId: shapeInput.GroupId,
+                            StrokePattern: createStrokePattern,
+                            TextColor: createTextColor,
+                            ImageUrl: createImageUrl,
+                            LinkBoardId: createLinkBoardId,
+                            LinkFrameId: createLinkFrameId,
+                            ExternalUrl: createExternalUrl,
+                            Votes: createVotes
                         )
                     );
                 }
@@ -1730,6 +2356,202 @@ public sealed class BoardDiagramService(
         {
             return null;
         }
+    }
+
+    public async Task<ThinkModeSynthesisResultDto> SynthesizeThinkModeAsync(
+        Guid userId,
+        Guid boardId,
+        SynthesizeThinkModeRequest? request = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        async Task<
+            SerializedBoardMutation<(ThinkModeSynthesisResultDto Result, byte[]? Delta)>
+        > ExecuteAsync(byte[]? roomCrdtState, string? roomCanvasJson, CancellationToken ct)
+        {
+            var board = await dbContext
+                .Boards.Include(b => b.Members)
+                .FirstOrDefaultAsync(b => b.Id == boardId, ct);
+
+            if (board is null)
+            {
+                throw new NotFoundException($"Board '{boardId}' was not found.");
+            }
+
+            var user = await dbContext.Users.FirstAsync(u => u.Id == userId, ct);
+            var member = board.Members.FirstOrDefault(m => m.UserId == userId);
+            var userRole = ResolveBoardRole(board, member, user);
+
+            if (userRole is null || !userRole.Value.CanEditBoard())
+            {
+                throw new ForbiddenException("You do not have permission to edit this board.");
+            }
+
+            IReadOnlyList<ThinkModeClusterSummaryDto> clusters = [];
+            IReadOnlyList<ThinkModeVotedIdeaDto> topVoted = [];
+
+            var transformResult = codec.ApplyDiagramTransform(
+                roomCrdtState ?? board.CrdtState,
+                roomCanvasJson ?? board.CanvasDataJson,
+                (existingShapes, existingConnections) =>
+                {
+                    var synth = ThinkModeSynthesizer.Synthesize(
+                        existingShapes,
+                        existingConnections,
+                        request
+                    );
+                    clusters = synth.Clusters;
+                    topVoted = synth.TopVotedIdeas;
+                    return (synth.Shapes, synth.Connections);
+                }
+            );
+
+            board.CrdtState = transformResult.FullCrdtState;
+            board.CanvasDataJson = transformResult.CanvasDataJson;
+            board.ModifiedAt = DateTimeOffset.UtcNow;
+            board.ModifiedBy = user.Username;
+
+            if (!string.IsNullOrWhiteSpace(request?.SaveRevisionTitle))
+            {
+                var title = request.SaveRevisionTitle.Trim();
+                if (title.Length > 200)
+                {
+                    throw new DomainValidationException(
+                        "Revision title must be 200 characters or fewer.",
+                        "Invalid revision title"
+                    );
+                }
+
+                dbContext.BoardRevisions.Add(
+                    new BoardRevision
+                    {
+                        Id = Guid.NewGuid(),
+                        BoardId = board.Id,
+                        CreatedById = userId,
+                        Title = title,
+                        CanvasDataJson = board.CanvasDataJson,
+                        CrdtState = board.CrdtState,
+                        CreatedAt = DateTimeOffset.UtcNow,
+                    }
+                );
+            }
+
+            await dbContext.SaveChangesAsync(ct);
+
+            var result = new ThinkModeSynthesisResultDto(
+                BoardId: board.Id,
+                BoardName: board.Name,
+                ClustersCreated: clusters.Count,
+                StickyNotesClustered: clusters.Sum(c => c.StickyNoteIds.Count),
+                TotalVotesCounted: clusters.Sum(c => c.TotalVotes),
+                Clusters: clusters,
+                TopVotedIdeas: topVoted
+            );
+
+            return new SerializedBoardMutation<(ThinkModeSynthesisResultDto Result, byte[]? Delta)>(
+                (result, transformResult.DeltaCrdtUpdate),
+                board.CrdtState,
+                board.CanvasDataJson,
+                Persist: true
+            );
+        }
+
+        var (dto, delta) = roomManager is not null
+            ? await roomManager.ExecuteSerializedAsync(boardId, ExecuteAsync, cancellationToken)
+            : (await ExecuteAsync(null, null, cancellationToken)).Result;
+
+        if (delta is { Length: > 0 })
+        {
+            await realtimeNotifier.NotifyCrdtUpdateAsync(boardId, delta, cancellationToken);
+        }
+
+        return dto;
+    }
+
+    public async Task<BoardSvgPreviewResultDto?> GetBoardThumbnailSvgAsync(
+        Guid userId,
+        Guid boardId,
+        bool isDark = false,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var board = await boardService.GetBoardByIdAsync(userId, boardId, cancellationToken);
+        if (board is null)
+        {
+            return null;
+        }
+
+        var diagram = codec.ReadDiagram(board.CrdtState, board.CanvasDataJson);
+        if (diagram.Shapes.Count == 0)
+        {
+            return new BoardSvgPreviewResultDto(false, null, null);
+        }
+
+        var (_, _, svg) = BoardSvgExporter.ExportSvg(
+            diagram,
+            frameId: null,
+            isDark: isDark,
+            transparentBackground: true
+        );
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(svg)))[..16];
+        return new BoardSvgPreviewResultDto(true, svg, $"\"{hash}\"");
+    }
+
+    public async Task<BoardSvgPreviewResultDto?> GetRevisionSvgAsync(
+        Guid userId,
+        Guid boardId,
+        Guid revisionId,
+        bool isDark = false,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var revision = await boardService.GetBoardRevisionByIdAsync(
+            userId,
+            boardId,
+            revisionId,
+            cancellationToken
+        );
+        if (revision is null)
+        {
+            return null;
+        }
+
+        var diagram = codec.ReadDiagram(revision.CrdtState, revision.CanvasDataJson);
+        if (diagram.Shapes.Count == 0)
+        {
+            return new BoardSvgPreviewResultDto(false, null, null);
+        }
+
+        var (_, _, svg) = BoardSvgExporter.ExportSvg(
+            diagram,
+            frameId: null,
+            isDark: isDark,
+            transparentBackground: false
+        );
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(svg)))[..16];
+        return new BoardSvgPreviewResultDto(true, svg, $"\"{hash}\"");
+    }
+
+    private static IReadOnlyDictionary<string, int>? SanitizeVotes(
+        IReadOnlyDictionary<string, int>? raw
+    )
+    {
+        if (raw is null || raw.Count == 0)
+        {
+            return null;
+        }
+
+        var cleaned = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (voter, count) in raw)
+        {
+            if (string.IsNullOrWhiteSpace(voter) || count <= 0)
+            {
+                continue;
+            }
+            cleaned[voter.Trim()] = Math.Min(99, count);
+        }
+
+        return cleaned.Count > 0 ? cleaned : null;
     }
 
     private static BoardRole? ResolveBoardRole(Board board, BoardMember? member, User user)

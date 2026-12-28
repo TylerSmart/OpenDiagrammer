@@ -42,4 +42,22 @@ public sealed class SignalRBoardRealtimeNotifier(IHubContext<BoardHub, IBoardCli
         Guid userId,
         CancellationToken cancellationToken = default
     ) => BoardHub.EvictUserFromBoardAsync(hubContext, boardId, userId, cancellationToken);
+
+    public Task NotifyCommentCreatedAsync(
+        Guid boardId,
+        BoardCommentDto comment,
+        CancellationToken cancellationToken = default
+    ) => hubContext.Clients.Group($"board_{boardId}").ReceiveCommentCreated(comment);
+
+    public Task NotifyCommentUpdatedAsync(
+        Guid boardId,
+        BoardCommentDto comment,
+        CancellationToken cancellationToken = default
+    ) => hubContext.Clients.Group($"board_{boardId}").ReceiveCommentUpdated(comment);
+
+    public Task NotifyCommentDeletedAsync(
+        Guid boardId,
+        Guid commentId,
+        CancellationToken cancellationToken = default
+    ) => hubContext.Clients.Group($"board_{boardId}").ReceiveCommentDeleted(boardId, commentId);
 }

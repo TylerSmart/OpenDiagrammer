@@ -13,12 +13,16 @@ public interface IBoardClient
     Task UserLeft(Guid userId);
     Task ReceiveCrdtUpdate(byte[] update);
     Task ReceiveCursor(CanvasCursorDto cursor);
+    Task ReceiveViewport(CanvasViewportDto viewport);
     Task ReceivePresenceUpdate(UserPresenceDto user);
     Task ReceiveBoardModeUpdate(BoardMode mode, string? thinkModeConfigJson);
+    Task ReceiveCommentCreated(BoardCommentDto comment);
+    Task ReceiveCommentUpdated(BoardCommentDto comment);
+    Task ReceiveCommentDeleted(Guid boardId, Guid commentId);
 }
 
 [Authorize]
-public sealed class BoardHub(IBoardService boardService, ICrdtMergeService crdtMergeService)
+public sealed class BoardHub(IBoardService boardService, IBoardCrdtRoomManager roomManager)
     : Hub<IBoardClient>
 {
     // boardId -> (connectionId -> presence)
@@ -28,8 +32,10 @@ public sealed class BoardHub(IBoardService boardService, ICrdtMergeService crdtM
     > ActivePresences = new();
 
     // connectionId -> set of boardIds joined
-    private static readonly ConcurrentDictionary<string, ConcurrentBag<Guid>> ConnectionBoards =
-        new();
+    private static readonly ConcurrentDictionary<
+        string,
+        ConcurrentDictionary<Guid, byte>
+    > ConnectionBoards = new();
 
     private static readonly string[] PresenceColors =
     [
@@ -85,15 +91,14 @@ public sealed class BoardHub(IBoardService boardService, ICrdtMergeService crdtM
         var groupName = GetGroupName(boardId);
         await Groups.AddToGroupAsync(Context.ConnectionId, groupName);
 
-        ConnectionBoards.AddOrUpdate(
+        var connBoards = ConnectionBoards.GetOrAdd(
             Context.ConnectionId,
-            [boardId],
-            (_, bag) =>
-            {
-                bag.Add(boardId);
-                return bag;
-            }
+            _ => new ConcurrentDictionary<Guid, byte>()
         );
+        if (connBoards.TryAdd(boardId, 0))
+        {
+            await roomManager.RegisterConnectionAsync(boardId, Context.ConnectionAborted);
+        }
 
         var color = GetDeterministicColor(userId);
         var presence = new UserPresenceDto(
@@ -128,6 +133,14 @@ public sealed class BoardHub(IBoardService boardService, ICrdtMergeService crdtM
         var groupName = GetGroupName(boardId);
         await Groups.RemoveFromGroupAsync(Context.ConnectionId, groupName);
 
+        if (
+            ConnectionBoards.TryGetValue(Context.ConnectionId, out var connBoards)
+            && connBoards.TryRemove(boardId, out _)
+        )
+        {
+            await roomManager.UnregisterConnectionAsync(boardId);
+        }
+
         if (ActivePresences.TryGetValue(boardId, out var roomPresences))
         {
             if (roomPresences.TryRemove(Context.ConnectionId, out var removed))
@@ -138,6 +151,16 @@ public sealed class BoardHub(IBoardService boardService, ICrdtMergeService crdtM
                 {
                     await Clients.OthersInGroup(groupName).UserLeft(removed.UserId);
                 }
+            }
+
+            if (roomPresences.IsEmpty)
+            {
+                ActivePresences.TryRemove(
+                    new KeyValuePair<
+                        Guid,
+                        ConcurrentDictionary<string, (Guid UserId, UserPresenceDto Presence)>
+                    >(boardId, roomPresences)
+                );
             }
         }
     }
@@ -157,21 +180,20 @@ public sealed class BoardHub(IBoardService boardService, ICrdtMergeService crdtM
         var userId = CurrentUserId;
         var groupName = GetGroupName(boardId);
 
-        // Authorize, merge, and persist BEFORE broadcasting so unauthorized viewers/malformed updates never fan out
+        // Authorize, merge, and queue persistence under the per-board CRDT room actor BEFORE broadcasting
         try
         {
-            var currentState = await boardService.GetCrdtStateAsync(
+            await roomManager.ApplyClientUpdateAsync(
                 userId,
                 boardId,
+                update,
+                flushImmediately: false,
                 Context.ConnectionAborted
             );
-            var mergedState = crdtMergeService.MergeUpdate(currentState, update);
-            await boardService.UpdateCrdtStateAsync(
-                userId,
-                boardId,
-                new UpdateCrdtStateRequest(mergedState),
-                Context.ConnectionAborted
-            );
+        }
+        catch (NotFoundException)
+        {
+            throw new HubException("Board not found.");
         }
         catch (ForbiddenException)
         {
@@ -212,6 +234,35 @@ public sealed class BoardHub(IBoardService boardService, ICrdtMergeService crdtM
 
         var groupName = GetGroupName(boardId);
         await Clients.OthersInGroup(groupName).ReceiveCursor(cursor);
+    }
+
+    public async Task SendViewport(Guid boardId, double panX, double panY, double zoom)
+    {
+        if (!double.IsFinite(panX) || !double.IsFinite(panY) || !double.IsFinite(zoom) || zoom <= 0)
+        {
+            return;
+        }
+
+        if (
+            !ActivePresences.TryGetValue(boardId, out var roomPresences)
+            || !roomPresences.TryGetValue(Context.ConnectionId, out var entry)
+        )
+        {
+            return;
+        }
+
+        var clampedZoom = Math.Clamp(zoom, 0.05, 8.0);
+        var viewport = new CanvasViewportDto(
+            UserId: entry.UserId,
+            Username: entry.Presence.Username,
+            Color: entry.Presence.Color,
+            PanX: panX,
+            PanY: panY,
+            Zoom: clampedZoom
+        );
+
+        var groupName = GetGroupName(boardId);
+        await Clients.OthersInGroup(groupName).ReceiveViewport(viewport);
     }
 
     public async Task UpdatePresence(Guid boardId, bool isTyping, string? activeSelectionId = null)
@@ -287,7 +338,7 @@ public sealed class BoardHub(IBoardService boardService, ICrdtMergeService crdtM
     {
         if (ConnectionBoards.TryRemove(Context.ConnectionId, out var boards))
         {
-            foreach (var boardId in boards.Distinct())
+            foreach (var boardId in boards.Keys)
             {
                 if (ActivePresences.TryGetValue(boardId, out var roomPresences))
                 {
@@ -302,7 +353,22 @@ public sealed class BoardHub(IBoardService boardService, ICrdtMergeService crdtM
                             await Clients.OthersInGroup(groupName).UserLeft(removed.UserId);
                         }
                     }
+
+                    if (roomPresences.IsEmpty)
+                    {
+                        ActivePresences.TryRemove(
+                            new KeyValuePair<
+                                Guid,
+                                ConcurrentDictionary<
+                                    string,
+                                    (Guid UserId, UserPresenceDto Presence)
+                                >
+                            >(boardId, roomPresences)
+                        );
+                    }
                 }
+
+                await roomManager.UnregisterConnectionAsync(boardId);
             }
         }
 
@@ -339,6 +405,16 @@ public sealed class BoardHub(IBoardService boardService, ICrdtMergeService crdtM
         if (evictedAny && !roomPresences.Values.Any(v => v.UserId == userId))
         {
             await hubContext.Clients.Group(groupName).UserLeft(userId);
+        }
+
+        if (roomPresences.IsEmpty)
+        {
+            ActivePresences.TryRemove(
+                new KeyValuePair<
+                    Guid,
+                    ConcurrentDictionary<string, (Guid UserId, UserPresenceDto Presence)>
+                >(boardId, roomPresences)
+            );
         }
     }
 

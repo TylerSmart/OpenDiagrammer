@@ -8,7 +8,9 @@ namespace App.Core.Boards;
 public static partial class BoardSvgExporter
 {
     private const string FontFamilyStack =
-        "DejaVu Sans, Liberation Sans, Segoe UI, Helvetica, Arial, sans-serif";
+        "DejaVu Sans, Liberation Sans, Noto Color Emoji, Segoe UI, Helvetica, Arial, sans-serif";
+
+    private sealed record RichTextRun(string Text, bool Bold, bool Italic, bool Underline);
 
     private sealed record SvgColorValue(string ColorHex, double? Opacity);
 
@@ -93,6 +95,22 @@ public static partial class BoardSvgExporter
 
         var framesToRender = shapesToRender.Where(s => s.Type == "frame").ToList();
         var nonFramesToRender = shapesToRender.Where(s => s.Type != "frame").ToList();
+        var themeBg = isDark ? "#1e1e24" : "#ffffff";
+
+        var neededMarkers = new HashSet<(string MarkerType, bool IsStart, int ColorIdx)>();
+        foreach (var conn in renderedConnections)
+        {
+            var startM = ResolveMarkerSafe(conn.Source.StartMarker, "none");
+            var endM = ResolveMarkerSafe(conn.Source.EndMarker, "arrow");
+            if (startM != "none")
+            {
+                neededMarkers.Add((startM, true, conn.MarkerIndex));
+            }
+            if (endM != "none")
+            {
+                neededMarkers.Add((endM, false, conn.MarkerIndex));
+            }
+        }
 
         var sb = new StringBuilder();
         sb.AppendLine(
@@ -101,32 +119,29 @@ public static partial class BoardSvgExporter
             )
         );
         sb.AppendLine("  <defs>");
-        for (var i = 0; i < markerColors.Count; i++)
+        foreach (
+            var (markerType, isStart, colorIdx) in neededMarkers
+                .OrderBy(m => m.ColorIdx)
+                .ThenBy(m => m.MarkerType, StringComparer.Ordinal)
+                .ThenBy(m => m.IsStart)
+        )
         {
-            var markerColor = EscapeXml(markerColors[i]);
-            sb.AppendLine(
-                FormattableString.Invariant(
-                    $"    <marker id=\"arrow-end-{i}\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"6\" markerHeight=\"6\" orient=\"auto\">"
-                )
+            AppendMarkerDefinition(
+                sb,
+                markerType,
+                isStart,
+                colorIdx,
+                markerColors[colorIdx],
+                themeBg
             );
-            sb.AppendLine($"      <path d=\"M 0 1 L 10 5 L 0 9 z\" fill=\"{markerColor}\" />");
-            sb.AppendLine("    </marker>");
-            sb.AppendLine(
-                FormattableString.Invariant(
-                    $"    <marker id=\"arrow-start-{i}\" viewBox=\"0 0 10 10\" refX=\"1\" refY=\"5\" markerWidth=\"6\" markerHeight=\"6\" orient=\"auto\">"
-                )
-            );
-            sb.AppendLine($"      <path d=\"M 10 1 L 0 5 L 10 9 z\" fill=\"{markerColor}\" />");
-            sb.AppendLine("    </marker>");
         }
         sb.AppendLine("    <style>");
         sb.AppendLine(
-            "      text { font-family: \"DejaVu Sans\", \"Liberation Sans\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif; }"
+            "      text { font-family: \"DejaVu Sans\", \"Liberation Sans\", \"Noto Color Emoji\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif; }"
         );
         sb.AppendLine("    </style>");
         sb.AppendLine("  </defs>");
 
-        var themeBg = isDark ? "#1e1e24" : "#ffffff";
         if (!transparentBackground)
         {
             sb.AppendLine(
@@ -176,20 +191,16 @@ public static partial class BoardSvgExporter
                 var dashAttr = conn.DashArray is not null
                     ? $" stroke-dasharray=\"{conn.DashArray}\""
                     : string.Empty;
-                var startAttr = string.Equals(
-                    conn.Source.StartMarker,
-                    "arrow",
-                    StringComparison.OrdinalIgnoreCase
-                )
-                    ? $" marker-start=\"url(#arrow-start-{conn.MarkerIndex})\""
-                    : string.Empty;
-                var endAttr = string.Equals(
-                    conn.Source.EndMarker,
-                    "arrow",
-                    StringComparison.OrdinalIgnoreCase
-                )
-                    ? $" marker-end=\"url(#arrow-end-{conn.MarkerIndex})\""
-                    : string.Empty;
+                var startMarker = ResolveMarkerSafe(conn.Source.StartMarker, "none");
+                var endMarker = ResolveMarkerSafe(conn.Source.EndMarker, "arrow");
+                var startAttr =
+                    startMarker != "none"
+                        ? $" marker-start=\"url(#{startMarker}-start-{conn.MarkerIndex})\""
+                        : string.Empty;
+                var endAttr =
+                    endMarker != "none"
+                        ? $" marker-end=\"url(#{endMarker}-end-{conn.MarkerIndex})\""
+                        : string.Empty;
 
                 sb.AppendLine(
                     FormattableString.Invariant(
@@ -199,7 +210,13 @@ public static partial class BoardSvgExporter
 
                 if (!string.IsNullOrWhiteSpace(conn.Source.Text))
                 {
-                    var labelBg = isDark ? "#1e1e24" : "#ffffff";
+                    var (pillFillHex, pillFillOpacity, pillTextHex) = ResolveConnectionPillColors(
+                        conn.Source.StrokeColor,
+                        conn.StrokeHex,
+                        isDark,
+                        isDark ? "#1e1e24" : "#ffffff"
+                    );
+                    var pillFillOpacityAttr = FormatOpacityAttr("fill-opacity", pillFillOpacity);
                     var rectW = conn.Source.Text.Length * 6.8 + 16;
                     var rectH = 24.0;
                     var rectX = conn.Route.Midpoint.X - (conn.Source.Text.Length * 3.4 + 8);
@@ -208,12 +225,12 @@ public static partial class BoardSvgExporter
                     sb.AppendLine("    <g class=\"connection-label\">");
                     sb.AppendLine(
                         FormattableString.Invariant(
-                            $"      <rect x=\"{rectX:0.##}\" y=\"{rectY:0.##}\" width=\"{rectW:0.##}\" height=\"{rectH:0.##}\" rx=\"4\" fill=\"{labelBg}\" stroke=\"{EscapeXml(conn.StrokeHex)}\" stroke-width=\"1\" />"
+                            $"      <rect x=\"{rectX:0.##}\" y=\"{rectY:0.##}\" width=\"{rectW:0.##}\" height=\"{rectH:0.##}\" rx=\"4\" fill=\"{EscapeXml(pillFillHex)}\"{pillFillOpacityAttr} stroke=\"{EscapeXml(conn.StrokeHex)}\" stroke-width=\"1\" />"
                         )
                     );
                     sb.AppendLine(
                         FormattableString.Invariant(
-                            $"      <text x=\"{conn.Route.Midpoint.X:0.##}\" y=\"{conn.Route.Midpoint.Y + 4:0.##}\" text-anchor=\"middle\" font-size=\"12\" fill=\"{EscapeXml(conn.StrokeHex)}\">{EscapeXml(conn.Source.Text)}</text>"
+                            $"      <text x=\"{conn.Route.Midpoint.X:0.##}\" y=\"{conn.Route.Midpoint.Y + 4:0.##}\" text-anchor=\"middle\" font-size=\"12\" fill=\"{EscapeXml(pillTextHex)}\">{EscapeXml(conn.Source.Text)}</text>"
                         )
                     );
                     sb.AppendLine("    </g>");
@@ -248,10 +265,23 @@ public static partial class BoardSvgExporter
         Dictionary<string, int> markerColorIndex
     )
     {
+        var allShapesList = shapeMap.Values.ToList();
+        var distributedPorts = DiagramGeometryAnalyzer.ComputeDistributedAnchorPoints(
+            connections,
+            shapeMap
+        );
         var result = new List<RenderedSvgConnection>(connections.Count);
         foreach (var conn in connections)
         {
-            if (DiagramGeometryAnalyzer.ComputeConnectionRoute(conn, shapeMap) is not { } computed)
+            if (
+                DiagramGeometryAnalyzer.ComputeConnectionRoute(
+                    conn,
+                    shapeMap,
+                    distributedPorts,
+                    allShapesList
+                )
+                is not { } computed
+            )
             {
                 continue;
             }
@@ -293,14 +323,38 @@ public static partial class BoardSvgExporter
         var fill = ResolveSvgColor(shape.FillColor, isDark, isDark ? "#1e1e24" : "#ffffff");
         var stroke = ResolveSvgColor(shape.StrokeColor, isDark, isDark ? "#d1d5db" : "#374151");
         var strokeWidth = shape.StrokeWidth;
-        var textColor = shape.FillColor.Contains("inverse", StringComparison.OrdinalIgnoreCase)
+        var defaultTextColor = shape.FillColor.Contains(
+            "inverse",
+            StringComparison.OrdinalIgnoreCase
+        )
             ? (isDark ? "#111827" : "#ffffff")
             : (isDark ? "#f3f4f6" : "#1f2937");
+        var textColor = !string.IsNullOrWhiteSpace(shape.TextColor)
+            ? ResolveSvgColor(shape.TextColor, isDark, defaultTextColor).ColorHex
+            : defaultTextColor;
+
+        var strokeDash =
+            shape.Type == "frame"
+                ? shape.StrokePattern switch
+                {
+                    "solid" => null,
+                    "dotted" => "2,3",
+                    _ => "6,4",
+                }
+                : shape.StrokePattern switch
+                {
+                    "dashed" => "6,4",
+                    "dotted" => "2,3",
+                    _ => null,
+                };
 
         var fillOpacityAttr = FormatOpacityAttr("fill-opacity", fill.Opacity);
         var strokeOpacityAttr = FormatOpacityAttr("stroke-opacity", stroke.Opacity);
+        var strokeDashAttr = strokeDash is not null
+            ? $" stroke-dasharray=\"{strokeDash}\""
+            : string.Empty;
         var shapeStyleAttrs =
-            $"fill=\"{EscapeXml(fill.ColorHex)}\"{fillOpacityAttr} stroke=\"{EscapeXml(stroke.ColorHex)}\"{strokeOpacityAttr} stroke-width=\"{strokeWidth}\"";
+            $"fill=\"{EscapeXml(fill.ColorHex)}\"{fillOpacityAttr} stroke=\"{EscapeXml(stroke.ColorHex)}\"{strokeOpacityAttr} stroke-width=\"{strokeWidth}\"{strokeDashAttr}";
 
         sb.AppendLine($"    <g id=\"shape-{EscapeXml(shape.Id)}\" class=\"shape-item\">");
 
@@ -659,7 +713,7 @@ public static partial class BoardSvgExporter
 
                 sb.AppendLine(
                     FormattableString.Invariant(
-                        $"      <rect x=\"{shape.X + 1}\" y=\"{shape.Y + 1}\" rx=\"4\" ry=\"4\" width=\"{Math.Max(1, shape.Width - 2)}\" height=\"{Math.Max(1, shape.Height - 2)}\" fill=\"{EscapeXml(frameFill.ColorHex)}\"{frameFillOpacityAttr} stroke=\"{EscapeXml(frameStroke.ColorHex)}\"{frameStrokeOpacityAttr} stroke-width=\"{frameStrokeW}\" stroke-dasharray=\"6,4\" />"
+                        $"      <rect x=\"{shape.X + 1}\" y=\"{shape.Y + 1}\" rx=\"4\" ry=\"4\" width=\"{Math.Max(1, shape.Width - 2)}\" height=\"{Math.Max(1, shape.Height - 2)}\" fill=\"{EscapeXml(frameFill.ColorHex)}\"{frameFillOpacityAttr} stroke=\"{EscapeXml(frameStroke.ColorHex)}\"{frameStrokeOpacityAttr} stroke-width=\"{frameStrokeW}\"{strokeDashAttr} />"
                     )
                 );
                 var frameTitle = string.IsNullOrWhiteSpace(shape.Text) ? "Frame" : shape.Text;
@@ -679,6 +733,109 @@ public static partial class BoardSvgExporter
                 break;
             }
 
+            case "er-table":
+            {
+                var (tableName, rows) = DiagramCatalog.ParseErTableText(shape.Text);
+                var fontSize = shape.FontSize ?? 13;
+                const double headerH = 34.0;
+                const double rowH = 24.0;
+                var rectH = Math.Max(shape.Height, headerH + Math.Max(1, rows.Count) * rowH + 10);
+                var x1 = shape.X + 1;
+                var y1 = shape.Y + 1;
+                var w = Math.Max(1, shape.Width - 2);
+                var h = Math.Max(1, rectH - 2);
+
+                sb.AppendLine(
+                    FormattableString.Invariant(
+                        $"      <rect x=\"{x1}\" y=\"{y1}\" rx=\"6\" ry=\"6\" width=\"{w}\" height=\"{h}\" {shapeStyleAttrs} />"
+                    )
+                );
+                sb.AppendLine(
+                    FormattableString.Invariant(
+                        $"      <rect x=\"{x1}\" y=\"{y1}\" rx=\"6\" ry=\"6\" width=\"{w}\" height=\"{headerH}\" fill=\"{EscapeXml(stroke.ColorHex)}\" fill-opacity=\"0.12\" />"
+                    )
+                );
+                sb.AppendLine(
+                    FormattableString.Invariant(
+                        $"      <line x1=\"{x1}\" y1=\"{shape.Y + headerH}\" x2=\"{shape.X + shape.Width - 1}\" y2=\"{shape.Y + headerH}\" stroke=\"{EscapeXml(stroke.ColorHex)}\"{strokeOpacityAttr} stroke-width=\"{strokeWidth}\" />"
+                    )
+                );
+                sb.AppendLine(
+                    FormattableString.Invariant(
+                        $"      <text x=\"{shape.X + shape.Width / 2:0.##}\" y=\"{shape.Y + 22:0.##}\" text-anchor=\"middle\" font-size=\"{Math.Max(13, fontSize):0.##}\" font-weight=\"bold\" fill=\"{EscapeXml(textColor)}\">{EscapeXml(tableName)}</text>"
+                    )
+                );
+
+                for (var rIdx = 0; rIdx < rows.Count; rIdx++)
+                {
+                    var row = rows[rIdx];
+                    var rowTop = shape.Y + headerH + 4 + rIdx * rowH;
+                    if (rIdx > 0)
+                    {
+                        sb.AppendLine(
+                            FormattableString.Invariant(
+                                $"      <line x1=\"{shape.X + 8}\" y1=\"{rowTop:0.##}\" x2=\"{shape.X + shape.Width - 8}\" y2=\"{rowTop:0.##}\" stroke=\"{EscapeXml(stroke.ColorHex)}\" stroke-opacity=\"0.22\" stroke-width=\"1\" />"
+                            )
+                        );
+                    }
+
+                    var labelX = shape.X + 10;
+                    if (!string.IsNullOrEmpty(row.Keys))
+                    {
+                        var keyW = row.Keys.Length * 6.5 + 8;
+                        sb.AppendLine(
+                            FormattableString.Invariant(
+                                $"      <rect x=\"{labelX:0.##}\" y=\"{rowTop + 4:0.##}\" width=\"{keyW:0.##}\" height=\"16\" rx=\"3\" fill=\"{EscapeXml(stroke.ColorHex)}\" fill-opacity=\"0.16\" />"
+                            )
+                        );
+                        sb.AppendLine(
+                            FormattableString.Invariant(
+                                $"      <text x=\"{labelX + keyW / 2:0.##}\" y=\"{rowTop + 15.5:0.##}\" text-anchor=\"middle\" font-size=\"9.5\" font-weight=\"700\" fill=\"{EscapeXml(textColor)}\">{EscapeXml(row.Keys)}</text>"
+                            )
+                        );
+                        labelX += keyW + 6;
+                    }
+
+                    sb.AppendLine(
+                        FormattableString.Invariant(
+                            $"      <text x=\"{labelX:0.##}\" y=\"{rowTop + 16:0.##}\" text-anchor=\"start\" font-size=\"{Math.Max(11.5, fontSize - 0.5):0.##}\" fill=\"{EscapeXml(textColor)}\">{EscapeXml(row.Name)}</text>"
+                        )
+                    );
+
+                    if (!string.IsNullOrEmpty(row.DataType))
+                    {
+                        sb.AppendLine(
+                            FormattableString.Invariant(
+                                $"      <text x=\"{shape.X + shape.Width - 10:0.##}\" y=\"{rowTop + 16:0.##}\" text-anchor=\"end\" font-size=\"{Math.Max(11, fontSize - 1):0.##}\" fill=\"{EscapeXml(textColor)}\" fill-opacity=\"0.78\">{EscapeXml(row.DataType)}</text>"
+                            )
+                        );
+                    }
+                }
+                break;
+            }
+
+            case "image":
+            {
+                var safeImage = TrySanitizeImageUrl(shape.ImageUrl);
+                if (safeImage is not null)
+                {
+                    sb.AppendLine(
+                        FormattableString.Invariant(
+                            $"      <image x=\"{shape.X + 1}\" y=\"{shape.Y + 1}\" width=\"{Math.Max(1, shape.Width - 2)}\" height=\"{Math.Max(1, shape.Height - 2)}\" href=\"{EscapeXml(safeImage)}\" preserveAspectRatio=\"xMidYMid meet\" />"
+                        )
+                    );
+                }
+                if (strokeWidth > 0 && stroke.ColorHex != "none")
+                {
+                    sb.AppendLine(
+                        FormattableString.Invariant(
+                            $"      <rect x=\"{shape.X + 1}\" y=\"{shape.Y + 1}\" width=\"{Math.Max(1, shape.Width - 2)}\" height=\"{Math.Max(1, shape.Height - 2)}\" fill=\"none\" stroke=\"{EscapeXml(stroke.ColorHex)}\"{strokeOpacityAttr} stroke-width=\"{strokeWidth}\"{strokeDashAttr} />"
+                        )
+                    );
+                }
+                break;
+            }
+
             default:
                 sb.AppendLine(
                     FormattableString.Invariant(
@@ -689,7 +846,12 @@ public static partial class BoardSvgExporter
         }
 
         if (
-            shape.Type is not "uml-class" and not "uml-interface" and not "frame"
+            shape.Type
+                is not "uml-class"
+                    and not "uml-interface"
+                    and not "er-table"
+                    and not "image"
+                    and not "frame"
             && !string.IsNullOrWhiteSpace(shape.Text)
         )
         {
@@ -701,12 +863,17 @@ public static partial class BoardSvgExporter
                 shape.Height,
                 shape.FontSize ?? 14
             );
-            var lines = WrapTextLines(shape.Text, usableWidth, fontSize, shape.IsBold == true);
-            if (lines.Count > 0)
+            var richLines = WrapRichTextLines(
+                shape.Text,
+                usableWidth,
+                fontSize,
+                shape.IsBold == true
+            );
+            if (richLines.Count > 0)
             {
-                AppendTextLines(
+                AppendRichTextLines(
                     sb,
-                    lines,
+                    richLines,
                     shape.X + padding,
                     shape.Y + padding,
                     shape.Width - padding * 2,
@@ -923,6 +1090,487 @@ public static partial class BoardSvgExporter
             );
         }
         sb.AppendLine("</text>");
+    }
+
+    private static void AppendRichTextLines(
+        StringBuilder sb,
+        IReadOnlyList<List<RichTextRun>> lines,
+        double x,
+        double y,
+        double width,
+        double height,
+        double fontSize,
+        string color,
+        string textAlign = "center",
+        string verticalAlign = "middle",
+        bool isBold = false,
+        bool isItalic = false,
+        bool isUnderline = false
+    )
+    {
+        if (lines.Count == 0)
+        {
+            return;
+        }
+
+        var lineHeight = Math.Max(16, Math.Round(fontSize * 1.35));
+        var totalTextHeight = lines.Count * lineHeight;
+
+        var startY = verticalAlign switch
+        {
+            "top" => y + fontSize,
+            "bottom" => y + height - totalTextHeight + fontSize,
+            _ => y + (height - totalTextHeight) / 2.0 + fontSize * 0.85,
+        };
+
+        double anchorX;
+        string textAnchor;
+        switch (textAlign)
+        {
+            case "left":
+                anchorX = x;
+                textAnchor = "start";
+                break;
+            case "right":
+                anchorX = x + width;
+                textAnchor = "end";
+                break;
+            default:
+                anchorX = x + width / 2.0;
+                textAnchor = "middle";
+                break;
+        }
+
+        var weightAttr = isBold ? " font-weight=\"bold\"" : string.Empty;
+        var styleAttr = isItalic ? " font-style=\"italic\"" : string.Empty;
+        var decorAttr = isUnderline ? " text-decoration=\"underline\"" : string.Empty;
+
+        sb.Append(
+            FormattableString.Invariant(
+                $"      <text x=\"{anchorX:0.##}\" y=\"{startY:0.##}\" text-anchor=\"{textAnchor}\" font-size=\"{fontSize:0.##}\" fill=\"{EscapeXml(color)}\"{weightAttr}{styleAttr}{decorAttr}>"
+            )
+        );
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var dy = i == 0 ? 0 : lineHeight;
+            sb.Append(
+                FormattableString.Invariant($"<tspan x=\"{anchorX:0.##}\" dy=\"{dy:0.##}\">")
+            );
+            var runs = lines[i];
+            if (runs.Count == 0 || runs.All(r => string.IsNullOrEmpty(r.Text)))
+            {
+                sb.Append("&#160;");
+            }
+            else
+            {
+                foreach (var run in runs)
+                {
+                    if (string.IsNullOrEmpty(run.Text))
+                    {
+                        continue;
+                    }
+
+                    var runWeightAttr =
+                        !isBold && run.Bold ? " font-weight=\"bold\"" : string.Empty;
+                    var runStyleAttr =
+                        !isItalic && run.Italic ? " font-style=\"italic\"" : string.Empty;
+                    var runDecorAttr =
+                        !isUnderline && run.Underline
+                            ? " text-decoration=\"underline\""
+                            : string.Empty;
+
+                    if (
+                        runWeightAttr.Length > 0
+                        || runStyleAttr.Length > 0
+                        || runDecorAttr.Length > 0
+                    )
+                    {
+                        sb.Append(
+                            $"<tspan{runWeightAttr}{runStyleAttr}{runDecorAttr}>{EscapeXml(run.Text)}</tspan>"
+                        );
+                    }
+                    else
+                    {
+                        sb.Append(EscapeXml(run.Text));
+                    }
+                }
+            }
+            sb.Append("</tspan>");
+        }
+        sb.AppendLine("</text>");
+    }
+
+    private static (
+        string FillHex,
+        double? FillOpacity,
+        string TextHex
+    ) ResolveConnectionPillColors(
+        string? rawStrokeColor,
+        string resolvedStrokeHex,
+        bool isDark,
+        string themeBg
+    )
+    {
+        if (!string.IsNullOrWhiteSpace(rawStrokeColor))
+        {
+            var match = CanvasColorStrokeVarRegex().Match(rawStrokeColor);
+            if (match.Success)
+            {
+                var colorName = match.Groups[1].Value.ToLowerInvariant();
+                var fillResolved = ResolveSvgColor(
+                    $"var(--canvas-color-{colorName}-fill)",
+                    isDark,
+                    themeBg
+                );
+                var textHex =
+                    colorName == "inverse"
+                        ? ResolveSvgColor(
+                            "var(--canvas-color-inverse-text)",
+                            isDark,
+                            resolvedStrokeHex
+                        ).ColorHex
+                        : resolvedStrokeHex;
+                return (fillResolved.ColorHex, fillResolved.Opacity, textHex);
+            }
+        }
+
+        return (themeBg, null, resolvedStrokeHex);
+    }
+
+    private static List<List<RichTextRun>> ParseRichTextParagraphs(string? raw)
+    {
+        if (string.IsNullOrEmpty(raw))
+        {
+            return [];
+        }
+
+        var normalized = raw.Replace("\r\n", "\n", StringComparison.Ordinal);
+        normalized = EmptyBlockHtmlRegex().Replace(normalized, "\n");
+        normalized = BrHtmlRegex().Replace(normalized, "\n");
+        normalized = OpenBlockHtmlRegex().Replace(normalized, "\n");
+        normalized = CloseBlockHtmlRegex().Replace(normalized, string.Empty);
+
+        if (normalized.StartsWith('\n'))
+        {
+            normalized = normalized[1..];
+        }
+
+        if (normalized.Length == 0)
+        {
+            return [];
+        }
+
+        var paragraphs = new List<List<RichTextRun>> { new() };
+        var boldDepth = 0;
+        var italicDepth = 0;
+        var underlineDepth = 0;
+
+        void AppendDecodedSegment(string segment)
+        {
+            if (string.IsNullOrEmpty(segment))
+            {
+                return;
+            }
+
+            var decoded = segment
+                .Replace("&nbsp;", " ", StringComparison.OrdinalIgnoreCase)
+                .Replace("&amp;", "&", StringComparison.OrdinalIgnoreCase)
+                .Replace("&lt;", "<", StringComparison.OrdinalIgnoreCase)
+                .Replace("&gt;", ">", StringComparison.OrdinalIgnoreCase)
+                .Replace("&quot;", "\"", StringComparison.OrdinalIgnoreCase)
+                .Replace("&#39;", "'", StringComparison.OrdinalIgnoreCase)
+                .Replace("&apos;", "'", StringComparison.OrdinalIgnoreCase);
+
+            var lines = decoded.Split('\n');
+            for (var li = 0; li < lines.Length; li++)
+            {
+                if (li > 0)
+                {
+                    paragraphs.Add(new List<RichTextRun>());
+                }
+
+                var piece = lines[li];
+                if (piece.Length == 0)
+                {
+                    continue;
+                }
+
+                var current = paragraphs[^1];
+                var b = boldDepth > 0;
+                var it = italicDepth > 0;
+                var u = underlineDepth > 0;
+                if (
+                    current.Count > 0
+                    && current[^1].Bold == b
+                    && current[^1].Italic == it
+                    && current[^1].Underline == u
+                )
+                {
+                    current[^1] = current[^1] with { Text = current[^1].Text + piece };
+                }
+                else
+                {
+                    current.Add(new RichTextRun(piece, b, it, u));
+                }
+            }
+        }
+
+        var cursor = 0;
+        foreach (Match tagMatch in HtmlTagTokenRegex().Matches(normalized))
+        {
+            if (tagMatch.Index > cursor)
+            {
+                AppendDecodedSegment(normalized[cursor..tagMatch.Index]);
+            }
+
+            var isClosing = tagMatch.Groups[1].Value == "/";
+            var tagName = tagMatch.Groups[2].Value.ToLowerInvariant();
+            switch (tagName)
+            {
+                case "b":
+                case "strong":
+                    boldDepth = isClosing ? Math.Max(0, boldDepth - 1) : boldDepth + 1;
+                    break;
+                case "i":
+                case "em":
+                    italicDepth = isClosing ? Math.Max(0, italicDepth - 1) : italicDepth + 1;
+                    break;
+                case "u":
+                    underlineDepth = isClosing
+                        ? Math.Max(0, underlineDepth - 1)
+                        : underlineDepth + 1;
+                    break;
+            }
+
+            cursor = tagMatch.Index + tagMatch.Length;
+        }
+
+        if (cursor < normalized.Length)
+        {
+            AppendDecodedSegment(normalized[cursor..]);
+        }
+
+        while (paragraphs.Count > 0 && paragraphs[^1].Count == 0)
+        {
+            paragraphs.RemoveAt(paragraphs.Count - 1);
+        }
+
+        return paragraphs;
+    }
+
+    private static List<List<RichTextRun>> WrapRichTextLines(
+        string? raw,
+        double maxWidth,
+        double fontSize,
+        bool baseBold
+    )
+    {
+        var paragraphs = ParseRichTextParagraphs(raw);
+        if (paragraphs.Count == 0)
+        {
+            return [];
+        }
+
+        if (maxWidth <= 0)
+        {
+            return paragraphs;
+        }
+
+        double EstimateRunsWidth(IEnumerable<RichTextRun> runs)
+        {
+            var sum = 0.0;
+            foreach (var run in runs)
+            {
+                var factor = (baseBold || run.Bold) ? 0.62 : 0.56;
+                sum += run.Text.Length * fontSize * factor;
+            }
+            return sum;
+        }
+
+        double EstimateSingleRunWidth(string text, bool runBold)
+        {
+            var factor = (baseBold || runBold) ? 0.62 : 0.56;
+            return text.Length * fontSize * factor;
+        }
+
+        static List<RichTextRun> TrimTrailingWhitespace(List<RichTextRun> runs)
+        {
+            var copy = new List<RichTextRun>(runs);
+            while (copy.Count > 0)
+            {
+                var last = copy[^1];
+                var trimmed = last.Text.TrimEnd(' ');
+                if (trimmed.Length == 0)
+                {
+                    copy.RemoveAt(copy.Count - 1);
+                }
+                else
+                {
+                    copy[^1] = last with { Text = trimmed };
+                    break;
+                }
+            }
+            return copy;
+        }
+
+        static void AppendStyledRun(List<RichTextRun> target, RichTextRun item)
+        {
+            if (item.Text.Length == 0)
+            {
+                return;
+            }
+
+            if (
+                target.Count > 0
+                && target[^1].Bold == item.Bold
+                && target[^1].Italic == item.Italic
+                && target[^1].Underline == item.Underline
+            )
+            {
+                target[^1] = target[^1] with { Text = target[^1].Text + item.Text };
+            }
+            else
+            {
+                target.Add(item);
+            }
+        }
+
+        var result = new List<List<RichTextRun>>();
+        foreach (var paragraph in paragraphs)
+        {
+            if (paragraph.Count == 0 || paragraph.All(r => string.IsNullOrWhiteSpace(r.Text)))
+            {
+                result.Add([]);
+                continue;
+            }
+
+            var trimmedParagraph = TrimTrailingWhitespace(paragraph);
+            if (EstimateRunsWidth(trimmedParagraph) <= maxWidth)
+            {
+                result.Add(trimmedParagraph);
+                continue;
+            }
+
+            // Group contiguous non-space characters across inline tags into word clusters separated by spaces.
+            var clusters = new List<(List<RichTextRun> Runs, bool IsSpace)>();
+            foreach (var run in trimmedParagraph)
+            {
+                var idx = 0;
+                while (idx < run.Text.Length)
+                {
+                    var isSpace = run.Text[idx] == ' ';
+                    var next = idx + 1;
+                    while (next < run.Text.Length && (run.Text[next] == ' ') == isSpace)
+                    {
+                        next++;
+                    }
+                    var seg = run.Text[idx..next];
+                    if (isSpace)
+                    {
+                        for (var s = 0; s < seg.Length; s++)
+                        {
+                            clusters.Add(
+                                ([new RichTextRun(" ", run.Bold, run.Italic, run.Underline)], true)
+                            );
+                        }
+                    }
+                    else
+                    {
+                        var segRun = new RichTextRun(seg, run.Bold, run.Italic, run.Underline);
+                        if (clusters.Count > 0 && !clusters[^1].IsSpace)
+                        {
+                            AppendStyledRun(clusters[^1].Runs, segRun);
+                        }
+                        else
+                        {
+                            clusters.Add(([segRun], false));
+                        }
+                    }
+                    idx = next;
+                }
+            }
+
+            var currentLine = new List<RichTextRun>();
+            foreach (var cluster in clusters)
+            {
+                if (cluster.IsSpace)
+                {
+                    if (currentLine.Count > 0)
+                    {
+                        var candidate = new List<RichTextRun>(currentLine);
+                        foreach (var r in cluster.Runs)
+                        {
+                            AppendStyledRun(candidate, r);
+                        }
+                        if (EstimateRunsWidth(candidate) <= maxWidth)
+                        {
+                            currentLine = candidate;
+                        }
+                    }
+                    continue;
+                }
+
+                var testLine = new List<RichTextRun>(currentLine);
+                foreach (var r in cluster.Runs)
+                {
+                    AppendStyledRun(testLine, r);
+                }
+
+                if (EstimateRunsWidth(testLine) <= maxWidth)
+                {
+                    currentLine = testLine;
+                    continue;
+                }
+
+                if (currentLine.Count > 0)
+                {
+                    result.Add(TrimTrailingWhitespace(currentLine));
+                    currentLine = [];
+                }
+
+                if (EstimateRunsWidth(cluster.Runs) <= maxWidth)
+                {
+                    foreach (var r in cluster.Runs)
+                    {
+                        AppendStyledRun(currentLine, r);
+                    }
+                }
+                else
+                {
+                    // Break oversized cluster character-by-character preserving inline formatting
+                    foreach (var r in cluster.Runs)
+                    {
+                        foreach (var ch in r.Text)
+                        {
+                            var single = new RichTextRun(
+                                ch.ToString(),
+                                r.Bold,
+                                r.Italic,
+                                r.Underline
+                            );
+                            if (
+                                currentLine.Count > 0
+                                && EstimateRunsWidth(currentLine)
+                                    + EstimateSingleRunWidth(single.Text, single.Bold)
+                                    > maxWidth
+                            )
+                            {
+                                result.Add(TrimTrailingWhitespace(currentLine));
+                                currentLine = [];
+                            }
+                            AppendStyledRun(currentLine, single);
+                        }
+                    }
+                }
+            }
+
+            if (currentLine.Count > 0)
+            {
+                result.Add(TrimTrailingWhitespace(currentLine));
+            }
+        }
+
+        return result;
     }
 
     private static (int MinX, int MinY, int Width, int Height) ComputeExportBounds(
@@ -1181,9 +1829,119 @@ public static partial class BoardSvgExporter
             .Replace("'", "&apos;", StringComparison.Ordinal);
     }
 
+    private static string ResolveMarkerSafe(string? rawMarker, string fallback)
+    {
+        if (string.IsNullOrWhiteSpace(rawMarker))
+        {
+            return fallback;
+        }
+
+        try
+        {
+            return DiagramCatalog.ResolveMarker(rawMarker, fallback);
+        }
+        catch (DomainValidationException)
+        {
+            return fallback;
+        }
+    }
+
+    private static string? TrySanitizeImageUrl(string? imageUrl)
+    {
+        if (string.IsNullOrWhiteSpace(imageUrl))
+        {
+            return null;
+        }
+
+        try
+        {
+            return DiagramCatalog.SanitizeAndValidateImageUrl(imageUrl);
+        }
+        catch (DomainValidationException)
+        {
+            return null;
+        }
+    }
+
+    private static void AppendMarkerDefinition(
+        StringBuilder sb,
+        string markerType,
+        bool isStart,
+        int colorIdx,
+        string colorHex,
+        string bgHex
+    )
+    {
+        var c = EscapeXml(colorHex);
+        var bg = EscapeXml(bgHex);
+        var dir = isStart ? "start" : "end";
+        var refX = isStart ? 1 : (markerType is "arrow" or "open-arrow" ? 14 : 15);
+        sb.AppendLine(
+            FormattableString.Invariant(
+                $"    <marker id=\"{markerType}-{dir}-{colorIdx}\" viewBox=\"0 0 16 14\" refX=\"{refX}\" refY=\"7\" markerWidth=\"8\" markerHeight=\"7\" orient=\"auto\" markerUnits=\"strokeWidth\">"
+            )
+        );
+
+        var body = (markerType, isStart) switch
+        {
+            ("arrow", false) => $"      <path d=\"M 4 2 L 15 7 L 4 12 z\" fill=\"{c}\" />",
+            ("arrow", true) => $"      <path d=\"M 12 2 L 1 7 L 12 12 z\" fill=\"{c}\" />",
+            ("open-arrow", false) =>
+                $"      <path d=\"M 5 2 L 14 7 L 5 12\" fill=\"none\" stroke=\"{c}\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" />",
+            ("open-arrow", true) =>
+                $"      <path d=\"M 11 2 L 2 7 L 11 12\" fill=\"none\" stroke=\"{c}\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" />",
+            ("hollow-triangle", false) =>
+                $"      <path d=\"M 3 2 L 15 7 L 3 12 z\" fill=\"{bg}\" stroke=\"{c}\" stroke-width=\"1.5\" stroke-linejoin=\"round\" />",
+            ("hollow-triangle", true) =>
+                $"      <path d=\"M 13 2 L 1 7 L 13 12 z\" fill=\"{bg}\" stroke=\"{c}\" stroke-width=\"1.5\" stroke-linejoin=\"round\" />",
+            ("hollow-diamond", false) or ("hollow-diamond", true) =>
+                $"      <path d=\"M 1 7 L 8 2.5 L 15 7 L 8 11.5 z\" fill=\"{bg}\" stroke=\"{c}\" stroke-width=\"1.5\" stroke-linejoin=\"round\" />",
+            ("filled-diamond", false) or ("filled-diamond", true) =>
+                $"      <path d=\"M 1 7 L 8 2.5 L 15 7 L 8 11.5 z\" fill=\"{c}\" stroke=\"{c}\" stroke-width=\"1.2\" stroke-linejoin=\"round\" />",
+            ("crow-one", false) =>
+                $"      <line x1=\"11\" y1=\"2\" x2=\"11\" y2=\"12\" stroke=\"{c}\" stroke-width=\"1.6\" stroke-linecap=\"round\" /><line x1=\"0\" y1=\"7\" x2=\"15\" y2=\"7\" stroke=\"{c}\" stroke-width=\"1.4\" />",
+            ("crow-one", true) =>
+                $"      <line x1=\"5\" y1=\"2\" x2=\"5\" y2=\"12\" stroke=\"{c}\" stroke-width=\"1.6\" stroke-linecap=\"round\" /><line x1=\"1\" y1=\"7\" x2=\"16\" y2=\"7\" stroke=\"{c}\" stroke-width=\"1.4\" />",
+            ("crow-many", false) =>
+                $"      <path d=\"M 7 7 L 15 2 M 7 7 L 15 12 M 0 7 L 15 7\" fill=\"none\" stroke=\"{c}\" stroke-width=\"1.5\" stroke-linecap=\"round\" />",
+            ("crow-many", true) =>
+                $"      <path d=\"M 9 7 L 1 2 M 9 7 L 1 12 M 1 7 L 16 7\" fill=\"none\" stroke=\"{c}\" stroke-width=\"1.5\" stroke-linecap=\"round\" />",
+            ("crow-zero-one", false) =>
+                $"      <circle cx=\"5.5\" cy=\"7\" r=\"3\" fill=\"{bg}\" stroke=\"{c}\" stroke-width=\"1.5\" /><line x1=\"11.5\" y1=\"2\" x2=\"11.5\" y2=\"12\" stroke=\"{c}\" stroke-width=\"1.6\" stroke-linecap=\"round\" /><line x1=\"8.5\" y1=\"7\" x2=\"15\" y2=\"7\" stroke=\"{c}\" stroke-width=\"1.4\" />",
+            ("crow-zero-one", true) =>
+                $"      <circle cx=\"10.5\" cy=\"7\" r=\"3\" fill=\"{bg}\" stroke=\"{c}\" stroke-width=\"1.5\" /><line x1=\"4.5\" y1=\"2\" x2=\"4.5\" y2=\"12\" stroke=\"{c}\" stroke-width=\"1.6\" stroke-linecap=\"round\" /><line x1=\"1\" y1=\"7\" x2=\"7.5\" y2=\"7\" stroke=\"{c}\" stroke-width=\"1.4\" />",
+            ("crow-zero-many", false) =>
+                $"      <circle cx=\"4.5\" cy=\"7\" r=\"2.8\" fill=\"{bg}\" stroke=\"{c}\" stroke-width=\"1.5\" /><path d=\"M 8.5 7 L 15 2 M 8.5 7 L 15 12 M 7.3 7 L 15 7\" fill=\"none\" stroke=\"{c}\" stroke-width=\"1.5\" stroke-linecap=\"round\" />",
+            ("crow-zero-many", true) =>
+                $"      <circle cx=\"11.5\" cy=\"7\" r=\"2.8\" fill=\"{bg}\" stroke=\"{c}\" stroke-width=\"1.5\" /><path d=\"M 7.5 7 L 1 2 M 7.5 7 L 1 12 M 8.7 7 L 1 7\" fill=\"none\" stroke=\"{c}\" stroke-width=\"1.5\" stroke-linecap=\"round\" />",
+            _ => $"      <path d=\"M 4 2 L 15 7 L 4 12 z\" fill=\"{c}\" />",
+        };
+
+        sb.AppendLine(body);
+        sb.AppendLine("    </marker>");
+    }
+
     [GeneratedRegex(
         @"^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([0-9]*\.?[0-9]+)\s*)?\)$",
         RegexOptions.IgnoreCase
     )]
     private static partial Regex RgbaColorRegex();
+
+    [GeneratedRegex(@"--canvas-color-([a-z]+)-stroke", RegexOptions.IgnoreCase)]
+    private static partial Regex CanvasColorStrokeVarRegex();
+
+    [GeneratedRegex(@"<(?:div|p)[^>]*>\s*(?:<br\s*/?>)?\s*</(?:div|p)>", RegexOptions.IgnoreCase)]
+    private static partial Regex EmptyBlockHtmlRegex();
+
+    [GeneratedRegex(@"<br\s*/?>", RegexOptions.IgnoreCase)]
+    private static partial Regex BrHtmlRegex();
+
+    [GeneratedRegex(@"<(?:div|p|h[1-6])(?:\s[^>]*)?>", RegexOptions.IgnoreCase)]
+    private static partial Regex OpenBlockHtmlRegex();
+
+    [GeneratedRegex(@"</(?:div|p|h[1-6])>", RegexOptions.IgnoreCase)]
+    private static partial Regex CloseBlockHtmlRegex();
+
+    [GeneratedRegex(@"<(/?)([a-z][a-z0-9]*)(?:\s[^>]*)?>", RegexOptions.IgnoreCase)]
+    private static partial Regex HtmlTagTokenRegex();
 }

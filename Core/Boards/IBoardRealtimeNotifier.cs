@@ -27,6 +27,24 @@ public interface IBoardRealtimeNotifier
         Guid userId,
         CancellationToken cancellationToken = default
     );
+
+    Task NotifyCommentCreatedAsync(
+        Guid boardId,
+        BoardCommentDto comment,
+        CancellationToken cancellationToken = default
+    );
+
+    Task NotifyCommentUpdatedAsync(
+        Guid boardId,
+        BoardCommentDto comment,
+        CancellationToken cancellationToken = default
+    );
+
+    Task NotifyCommentDeletedAsync(
+        Guid boardId,
+        Guid commentId,
+        CancellationToken cancellationToken = default
+    );
 }
 
 public sealed class NullBoardRealtimeNotifier : IBoardRealtimeNotifier
@@ -54,6 +72,24 @@ public sealed class NullBoardRealtimeNotifier : IBoardRealtimeNotifier
     public Task NotifyMemberEvictedAsync(
         Guid boardId,
         Guid userId,
+        CancellationToken cancellationToken = default
+    ) => Task.CompletedTask;
+
+    public Task NotifyCommentCreatedAsync(
+        Guid boardId,
+        BoardCommentDto comment,
+        CancellationToken cancellationToken = default
+    ) => Task.CompletedTask;
+
+    public Task NotifyCommentUpdatedAsync(
+        Guid boardId,
+        BoardCommentDto comment,
+        CancellationToken cancellationToken = default
+    ) => Task.CompletedTask;
+
+    public Task NotifyCommentDeletedAsync(
+        Guid boardId,
+        Guid commentId,
         CancellationToken cancellationToken = default
     ) => Task.CompletedTask;
 }

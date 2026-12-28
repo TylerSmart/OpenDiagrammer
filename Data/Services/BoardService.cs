@@ -10,7 +10,9 @@ namespace App.Data.Services;
 
 public sealed class BoardService(
     AppDbContext dbContext,
-    INotificationService? notificationService = null
+    INotificationService? notificationService = null,
+    IBoardCrdtRoomManager? roomManager = null,
+    IYDotNetDiagramCodec? diagramCodec = null
 ) : IBoardService
 {
     public async Task<IReadOnlyList<BoardSummaryDto>> GetBoardsAsync(
@@ -40,6 +42,12 @@ public sealed class BoardService(
             .OrderByDescending(b => b.ModifiedAt)
             .ToListAsync(cancellationToken);
 
+        var favoriteIds = await dbContext
+            .BoardFavorites.AsNoTracking()
+            .Where(f => f.UserId == userId)
+            .Select(f => f.BoardId)
+            .ToHashSetAsync(cancellationToken);
+
         return boards
             .Select(b =>
             {
@@ -62,7 +70,8 @@ public sealed class BoardService(
                     Mode: b.Mode,
                     MemberCount: b.Members.Count,
                     CreatedAt: b.CreatedAt,
-                    ModifiedAt: b.ModifiedAt
+                    ModifiedAt: b.ModifiedAt,
+                    IsFavorite: favoriteIds.Contains(b.Id)
                 );
             })
             .ToList();
@@ -110,6 +119,18 @@ public sealed class BoardService(
             ))
             .ToList();
 
+        var crdtState = board.CrdtState;
+        var canvasDataJson = board.CanvasDataJson;
+        if (roomManager is not null)
+        {
+            (crdtState, canvasDataJson) = await roomManager.GetLatestStateAsync(
+                boardId,
+                crdtState,
+                canvasDataJson,
+                cancellationToken
+            );
+        }
+
         return new BoardDetailDto(
             Id: board.Id,
             Name: board.Name,
@@ -122,11 +143,11 @@ public sealed class BoardService(
             BackgroundOpacity: board.BackgroundOpacity,
             Mode: board.Mode,
             ThinkModeConfigJson: board.ThinkModeConfigJson,
-            CanvasDataJson: board.CanvasDataJson,
+            CanvasDataJson: canvasDataJson,
             CreatedAt: board.CreatedAt,
             ModifiedAt: board.ModifiedAt,
             Members: memberDtos,
-            CrdtState: board.CrdtState
+            CrdtState: crdtState
         );
     }
 
@@ -148,6 +169,29 @@ public sealed class BoardService(
             throw new ForbiddenException("Guest users cannot create new boards.");
         }
 
+        if (request.CanvasDataJson is { Length: > 5 * 1024 * 1024 })
+        {
+            throw new DomainValidationException("Canvas data exceeds maximum size of 5 MB.");
+        }
+
+        string? initialCanvasDataJson = null;
+        byte[]? initialCrdtState = null;
+        if (!string.IsNullOrWhiteSpace(request.CanvasDataJson))
+        {
+            initialCanvasDataJson = request.CanvasDataJson;
+            if (LooksLikeDiagramJson(initialCanvasDataJson))
+            {
+                var codec = diagramCodec ?? new YDotNetDiagramCodec();
+                var result = codec.ApplyDiagramTransform(
+                    null,
+                    initialCanvasDataJson,
+                    (shapes, conns) => (shapes, conns)
+                );
+                initialCanvasDataJson = result.CanvasDataJson;
+                initialCrdtState = result.FullCrdtState;
+            }
+        }
+
         var board = new Board
         {
             Id = Guid.NewGuid(),
@@ -158,6 +202,8 @@ public sealed class BoardService(
             BackgroundColor = request.BackgroundColor,
             BackgroundOpacity = request.BackgroundOpacity ?? 1.0,
             Mode = BoardMode.Normal,
+            CanvasDataJson = initialCanvasDataJson,
+            CrdtState = initialCrdtState,
         };
 
         var ownerMember = new BoardMember
@@ -284,6 +330,18 @@ public sealed class BoardService(
             ))
             .ToList();
 
+        var crdtState = board.CrdtState;
+        var canvasDataJson = board.CanvasDataJson;
+        if (roomManager is not null)
+        {
+            (crdtState, canvasDataJson) = await roomManager.GetLatestStateAsync(
+                boardId,
+                crdtState,
+                canvasDataJson,
+                cancellationToken
+            );
+        }
+
         return new BoardDetailDto(
             Id: board.Id,
             Name: board.Name,
@@ -296,11 +354,11 @@ public sealed class BoardService(
             BackgroundOpacity: board.BackgroundOpacity,
             Mode: board.Mode,
             ThinkModeConfigJson: board.ThinkModeConfigJson,
-            CanvasDataJson: board.CanvasDataJson,
+            CanvasDataJson: canvasDataJson,
             CreatedAt: board.CreatedAt,
             ModifiedAt: board.ModifiedAt,
             Members: memberDtos,
-            CrdtState: board.CrdtState
+            CrdtState: crdtState
         );
     }
 
@@ -311,6 +369,16 @@ public sealed class BoardService(
         CancellationToken cancellationToken = default
     )
     {
+        if (roomManager is not null)
+        {
+            return await roomManager.UpdateCanvasDataAsync(
+                userId,
+                boardId,
+                request.CanvasDataJson,
+                cancellationToken
+            );
+        }
+
         var board = await dbContext
             .Boards.Include(b => b.Owner)
             .Include(b => b.Members)
@@ -488,6 +556,17 @@ public sealed class BoardService(
             throw new ForbiddenException("You do not have permission to view this board.");
         }
 
+        if (roomManager is not null)
+        {
+            var (latestCrdt, _) = await roomManager.GetLatestStateAsync(
+                boardId,
+                board.CrdtState,
+                board.CanvasDataJson,
+                cancellationToken
+            );
+            return latestCrdt;
+        }
+
         return board.CrdtState;
     }
 
@@ -514,6 +593,7 @@ public sealed class BoardService(
             );
         }
 
+        roomManager?.InvalidateBoard(boardId);
         dbContext.Boards.Remove(board);
         await dbContext.SaveChangesAsync(cancellationToken);
 
@@ -610,7 +690,7 @@ public sealed class BoardService(
                         NotificationType.OwnershipTransferred,
                         "Board Ownership Transferred",
                         $"You are now the owner of \"{board.Name}\".",
-                        ActionUrl: $"/boards/{board.Id}",
+                        ActionUrl: $"/board/{board.Id}",
                         DeduplicationKey: null,
                         BridgeToWebPush: true,
                         PushTag: $"opendiagrammer-board-owner-{board.Id}"
@@ -726,6 +806,11 @@ public sealed class BoardService(
         CancellationToken cancellationToken = default
     )
     {
+        if (roomManager is not null)
+        {
+            await roomManager.FlushBoardAsync(boardId, cancellationToken);
+        }
+
         var board = await dbContext
             .Boards.Include(b => b.Members)
             .FirstOrDefaultAsync(b => b.Id == boardId, cancellationToken);
@@ -880,6 +965,303 @@ public sealed class BoardService(
             Members: memberDtos,
             CrdtState: board.CrdtState
         );
+    }
+
+    public async Task<BoardDetailDto?> DuplicateBoardAsync(
+        Guid userId,
+        Guid boardId,
+        DuplicateBoardRequest? request = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var user = await dbContext.Users.FirstAsync(u => u.Id == userId, cancellationToken);
+        if (
+            string.Equals(
+                user.Role,
+                OpenDiagrammerRoleCatalog.GuestRole,
+                StringComparison.OrdinalIgnoreCase
+            ) && !user.IsAdmin
+        )
+        {
+            throw new ForbiddenException("Guest users cannot duplicate boards.");
+        }
+
+        var source = await dbContext
+            .Boards.AsNoTracking()
+            .Include(b => b.Members)
+            .FirstOrDefaultAsync(b => b.Id == boardId, cancellationToken);
+
+        if (source is null)
+        {
+            return null;
+        }
+
+        var isMember = source.OwnerId == userId || source.Members.Any(m => m.UserId == userId);
+        if (!isMember && !await IsInstanceAdminAsync(userId, cancellationToken))
+        {
+            throw new ForbiddenException("You do not have permission to duplicate this board.");
+        }
+
+        var crdtState = source.CrdtState;
+        var canvasDataJson = source.CanvasDataJson;
+        if (roomManager is not null)
+        {
+            (crdtState, canvasDataJson) = await roomManager.GetLatestStateAsync(
+                boardId,
+                crdtState,
+                canvasDataJson,
+                cancellationToken
+            );
+        }
+
+        var duplicateName = string.IsNullOrWhiteSpace(request?.Name)
+            ? $"{source.Name} (Copy)"
+            : request.Name.Trim();
+        if (duplicateName.Length > 200)
+        {
+            duplicateName = duplicateName[..200];
+        }
+
+        var copy = new Board
+        {
+            Id = Guid.NewGuid(),
+            Name = duplicateName,
+            Description = source.Description,
+            OwnerId = userId,
+            BackgroundType = source.BackgroundType,
+            BackgroundColor = source.BackgroundColor,
+            BackgroundOpacity = source.BackgroundOpacity,
+            Mode = BoardMode.Normal,
+            ThinkModeConfigJson = null,
+            CanvasDataJson = canvasDataJson,
+            CrdtState = crdtState?.ToArray(),
+        };
+
+        var ownerMember = new BoardMember
+        {
+            Id = Guid.NewGuid(),
+            BoardId = copy.Id,
+            UserId = userId,
+            Role = BoardRole.Owner,
+        };
+        copy.Members.Add(ownerMember);
+
+        dbContext.Boards.Add(copy);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        var memberDto = new BoardMemberDto(
+            Id: ownerMember.Id,
+            BoardId: copy.Id,
+            UserId: user.Id,
+            Username: user.Username,
+            Email: user.Email,
+            Role: BoardRole.Owner,
+            CreatedAt: ownerMember.CreatedAt
+        );
+
+        return new BoardDetailDto(
+            Id: copy.Id,
+            Name: copy.Name,
+            Description: copy.Description,
+            OwnerId: copy.OwnerId,
+            OwnerUsername: user.Username,
+            UserRole: BoardRole.Owner,
+            BackgroundType: copy.BackgroundType,
+            BackgroundColor: copy.BackgroundColor,
+            BackgroundOpacity: copy.BackgroundOpacity,
+            Mode: copy.Mode,
+            ThinkModeConfigJson: copy.ThinkModeConfigJson,
+            CanvasDataJson: copy.CanvasDataJson,
+            CreatedAt: copy.CreatedAt,
+            ModifiedAt: copy.ModifiedAt,
+            Members: [memberDto],
+            CrdtState: copy.CrdtState
+        );
+    }
+
+    public async Task<bool> SetFavoriteAsync(
+        Guid userId,
+        Guid boardId,
+        bool isFavorite,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var board = await dbContext
+            .Boards.AsNoTracking()
+            .Include(b => b.Members)
+            .FirstOrDefaultAsync(b => b.Id == boardId, cancellationToken);
+
+        if (board is null)
+        {
+            return false;
+        }
+
+        var isMember = board.OwnerId == userId || board.Members.Any(m => m.UserId == userId);
+        if (!isMember && !await IsInstanceAdminAsync(userId, cancellationToken))
+        {
+            throw new ForbiddenException("You do not have permission to favorite this board.");
+        }
+
+        var existing = await dbContext.BoardFavorites.FirstOrDefaultAsync(
+            f => f.UserId == userId && f.BoardId == boardId,
+            cancellationToken
+        );
+
+        if (isFavorite && existing is null)
+        {
+            dbContext.BoardFavorites.Add(
+                new BoardFavorite
+                {
+                    Id = Guid.NewGuid(),
+                    BoardId = boardId,
+                    UserId = userId,
+                    CreatedAt = DateTimeOffset.UtcNow,
+                }
+            );
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        else if (!isFavorite && existing is not null)
+        {
+            dbContext.BoardFavorites.Remove(existing);
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+
+        return true;
+    }
+
+    public async Task<BoardDetailDto?> RestoreBoardRevisionAsNewBoardAsync(
+        Guid userId,
+        Guid boardId,
+        Guid revisionId,
+        string? newBoardName = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var user = await dbContext.Users.FirstAsync(u => u.Id == userId, cancellationToken);
+        if (
+            string.Equals(
+                user.Role,
+                OpenDiagrammerRoleCatalog.GuestRole,
+                StringComparison.OrdinalIgnoreCase
+            ) && !user.IsAdmin
+        )
+        {
+            throw new ForbiddenException("Guest users cannot create boards from revisions.");
+        }
+
+        var source = await dbContext
+            .Boards.AsNoTracking()
+            .Include(b => b.Members)
+            .FirstOrDefaultAsync(b => b.Id == boardId, cancellationToken);
+
+        if (source is null)
+        {
+            return null;
+        }
+
+        var isMember = source.OwnerId == userId || source.Members.Any(m => m.UserId == userId);
+        if (!isMember && !await IsInstanceAdminAsync(userId, cancellationToken))
+        {
+            throw new ForbiddenException("You do not have permission to view this board.");
+        }
+
+        var revision = await dbContext
+            .BoardRevisions.AsNoTracking()
+            .FirstOrDefaultAsync(
+                r => r.Id == revisionId && r.BoardId == boardId,
+                cancellationToken
+            );
+
+        if (revision is null)
+        {
+            throw new KeyNotFoundException($"Revision with ID {revisionId} was not found.");
+        }
+
+        var name = string.IsNullOrWhiteSpace(newBoardName)
+            ? $"{source.Name} — {revision.Title}"
+            : newBoardName.Trim();
+        if (name.Length > 200)
+        {
+            name = name[..200];
+        }
+
+        var newBoard = new Board
+        {
+            Id = Guid.NewGuid(),
+            Name = name,
+            Description = source.Description,
+            OwnerId = userId,
+            BackgroundType = source.BackgroundType,
+            BackgroundColor = source.BackgroundColor,
+            BackgroundOpacity = source.BackgroundOpacity,
+            Mode = BoardMode.Normal,
+            ThinkModeConfigJson = null,
+            CanvasDataJson = revision.CanvasDataJson,
+            CrdtState = revision.CrdtState?.ToArray(),
+        };
+
+        var ownerMember = new BoardMember
+        {
+            Id = Guid.NewGuid(),
+            BoardId = newBoard.Id,
+            UserId = userId,
+            Role = BoardRole.Owner,
+        };
+        newBoard.Members.Add(ownerMember);
+
+        dbContext.Boards.Add(newBoard);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        var memberDto = new BoardMemberDto(
+            Id: ownerMember.Id,
+            BoardId: newBoard.Id,
+            UserId: user.Id,
+            Username: user.Username,
+            Email: user.Email,
+            Role: BoardRole.Owner,
+            CreatedAt: ownerMember.CreatedAt
+        );
+
+        return new BoardDetailDto(
+            Id: newBoard.Id,
+            Name: newBoard.Name,
+            Description: newBoard.Description,
+            OwnerId: newBoard.OwnerId,
+            OwnerUsername: user.Username,
+            UserRole: BoardRole.Owner,
+            BackgroundType: newBoard.BackgroundType,
+            BackgroundColor: newBoard.BackgroundColor,
+            BackgroundOpacity: newBoard.BackgroundOpacity,
+            Mode: newBoard.Mode,
+            ThinkModeConfigJson: newBoard.ThinkModeConfigJson,
+            CanvasDataJson: newBoard.CanvasDataJson,
+            CreatedAt: newBoard.CreatedAt,
+            ModifiedAt: newBoard.ModifiedAt,
+            Members: [memberDto],
+            CrdtState: newBoard.CrdtState
+        );
+    }
+
+    private static bool LooksLikeDiagramJson(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && (
+                    doc.RootElement.TryGetProperty("shapes", out _)
+                    || doc.RootElement.TryGetProperty("connections", out _)
+                );
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     private static bool IsViewerParticipationEnabled(string? thinkModeConfigJson)

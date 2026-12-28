@@ -36,7 +36,14 @@ public sealed record CanvasShapeDto(
     bool? ShowAuthor = null,
     int ZIndex = 1,
     bool? Locked = null,
-    string? GroupId = null
+    string? GroupId = null,
+    string? StrokePattern = null,
+    string? TextColor = null,
+    string? ImageUrl = null,
+    string? LinkBoardId = null,
+    string? LinkFrameId = null,
+    string? ExternalUrl = null,
+    IReadOnlyDictionary<string, int>? Votes = null
 );
 
 public sealed record CanvasConnectionDto(
@@ -128,6 +135,14 @@ public sealed record UmlInterfaceSectionInput(
         IReadOnlyList<string>? Methods = null
 );
 
+public sealed record ErTableSectionInput(
+    [property: Description("Table or entity name displayed in the ER header.")] string TableName,
+    [property: Description(
+        "Optional list of column definitions (e.g. 'PK id: uuid', 'FK user_id: uuid', 'email: varchar(255)')."
+    )]
+        IReadOnlyList<string>? Columns = null
+);
+
 public sealed record DiagramFrameInput(
     [property: Description("Optional stable symbolic or existing frame ID (e.g. 'frame-api').")]
         string? Id = null,
@@ -152,7 +167,7 @@ public sealed record DiagramShapeInput(
     )]
         string? Id = null,
     [property: Description(
-        "Shape type from catalog or alias (e.g. 'rectangle', 'rounded-rectangle', 'ellipse', 'diamond', 'text-block', 'flowchart-process', 'flowchart-decision', 'flowchart-terminal', 'flowchart-io', 'flowchart-document', 'flowchart-database', 'uml-class', 'uml-interface', 'uml-actor', 'uml-usecase', 'uml-package', 'sticky-note', 'sticky-pad', 'frame')."
+        "Shape type from catalog or alias (e.g. 'rectangle', 'rounded-rectangle', 'ellipse', 'diamond', 'text-block', 'image', 'flowchart-process', 'flowchart-decision', 'flowchart-terminal', 'flowchart-io', 'flowchart-document', 'flowchart-database', 'uml-class', 'uml-interface', 'uml-actor', 'uml-usecase', 'uml-package', 'er-table', 'sticky-note', 'sticky-pad', 'frame')."
     )]
         string? Type = null,
     [property: Description(
@@ -204,7 +219,28 @@ public sealed record DiagramShapeInput(
     [property: Description(
         "Structured UML interface compartments (overrides raw Text if provided)."
     )]
-        UmlInterfaceSectionInput? UmlInterface = null
+        UmlInterfaceSectionInput? UmlInterface = null,
+    [property: Description("Optional border line pattern: solid, dashed, dotted.")]
+        string? StrokePattern = null,
+    [property: Description("Optional explicit CSS text color override.")] string? TextColor = null,
+    [property: Description("Optional sanitized data:image/*;base64 URL for 'image' shapes.")]
+        string? ImageUrl = null,
+    [property: Description("Structured ER table columns (overrides raw Text if provided).")]
+        ErTableSectionInput? ErTable = null,
+    [property: Description(
+        "Optional linked board ID (Guid) for C4 drill-down navigation. Pass empty string to clear."
+    )]
+        string? LinkBoardId = null,
+    [property: Description(
+        "Optional linked frame ID on the target (or current) board for drill-down navigation. Pass empty string to clear."
+    )]
+        string? LinkFrameId = null,
+    [property: Description(
+        "Optional external https:// or http:// URL linked to this shape. Pass empty string to clear."
+    )]
+        string? ExternalUrl = null,
+    [property: Description("Optional dot-vote counts keyed by participant username.")]
+        IReadOnlyDictionary<string, int>? Votes = null
 );
 
 public sealed record DiagramConnectionInput(
@@ -229,8 +265,13 @@ public sealed record DiagramConnectionInput(
         string? StrokeColor = null,
     [property: Description("Optional stroke width in pixels.")] double? StrokeWidth = null,
     [property: Description("Line pattern: solid, dashed, dotted.")] string? Pattern = null,
-    [property: Description("Start marker: none, arrow.")] string? StartMarker = null,
-    [property: Description("End marker: none, arrow (defaults to arrow).")]
+    [property: Description(
+        "Start marker: none, arrow, open-arrow, hollow-triangle, hollow-diamond, filled-diamond, crow-one, crow-many, crow-zero-one, crow-zero-many."
+    )]
+        string? StartMarker = null,
+    [property: Description(
+        "End marker: none, arrow, open-arrow, hollow-triangle, hollow-diamond, filled-diamond, crow-one, crow-many, crow-zero-one, crow-zero-many (defaults to arrow)."
+    )]
         string? EndMarker = null,
     [property: Description("Optional manual polyline waypoints.")]
         IReadOnlyList<CanvasPointDto>? Waypoints = null
@@ -285,9 +326,14 @@ public sealed record ThinkModeConfigDto(
     string? TimerStartedAt = null,
     string? TimerEndsAt = null,
     bool? IsTimerRunning = null,
+    int? PausedRemainingSeconds = null,
     bool? ViewerParticipation = null,
     bool? HideOthersWriting = null,
-    IReadOnlyList<ThinkModeGroupDto>? Groups = null
+    bool? FacilitatorReveal = null,
+    IReadOnlyList<ThinkModeGroupDto>? Groups = null,
+    string? Phase = null,
+    int? VotesPerUser = null,
+    bool? AnonymousStickies = null
 );
 
 public sealed record ConfigureThinkModeRequest(
@@ -295,7 +341,49 @@ public sealed record ConfigureThinkModeRequest(
     int? TimerSeconds = null,
     bool? ViewerParticipation = null,
     bool? HideOthersWriting = null,
-    IReadOnlyList<ThinkModeGroupDto>? Groups = null
+    bool? FacilitatorReveal = null,
+    IReadOnlyList<ThinkModeGroupDto>? Groups = null,
+    string? Phase = null,
+    int? VotesPerUser = null,
+    bool? AnonymousStickies = null
+);
+
+public sealed record ThinkModeClusterInput(
+    [property: Description("Cluster frame title.")] string Title,
+    [property: Description("Sticky note shape IDs belonging to this cluster.")]
+        IReadOnlyList<string> ShapeIds,
+    [property: Description("Optional semantic color preset for the cluster frame/notes.")]
+        string? Color = null
+);
+
+public sealed record SynthesizeThinkModeRequest(
+    IReadOnlyList<ThinkModeClusterInput>? Clusters = null,
+    bool ApplyClusterColors = false,
+    string? SaveRevisionTitle = null
+);
+
+public sealed record ThinkModeClusterSummaryDto(
+    string FrameId,
+    string Title,
+    IReadOnlyList<string> StickyNoteIds,
+    int TotalVotes
+);
+
+public sealed record ThinkModeVotedIdeaDto(
+    string ShapeId,
+    string Text,
+    int VoteCount,
+    string? ClusterTitle
+);
+
+public sealed record ThinkModeSynthesisResultDto(
+    Guid BoardId,
+    string BoardName,
+    int ClustersCreated,
+    int StickyNotesClustered,
+    int TotalVotesCounted,
+    IReadOnlyList<ThinkModeClusterSummaryDto> Clusters,
+    IReadOnlyList<ThinkModeVotedIdeaDto> TopVotedIdeas
 );
 
 public sealed record McpDiagramOverviewDto(
@@ -461,3 +549,67 @@ public sealed record ExportBoardSvgResultDto(
     int Height,
     string Svg
 );
+
+public sealed record ParsedDiagramSpec(
+    string DiagramType,
+    DiagramLayoutMode SuggestedLayout,
+    IReadOnlyList<DiagramFrameInput> Frames,
+    IReadOnlyList<DiagramShapeInput> Shapes,
+    IReadOnlyList<DiagramConnectionInput> Connections
+);
+
+public sealed record ImportMermaidRequest(
+    string MermaidCode,
+    string? Name = null,
+    string? Description = null,
+    Guid? BoardId = null,
+    bool ReplaceExisting = false,
+    DiagramLayoutMode? Layout = null
+);
+
+public sealed record ImportBoardMermaidRequest(
+    string MermaidCode,
+    bool ReplaceExisting = false,
+    DiagramLayoutMode? Layout = null
+);
+
+public sealed record ExportMermaidResultDto(
+    Guid BoardId,
+    string BoardName,
+    string DiagramType,
+    string MermaidCode
+);
+
+public sealed record ImportSqlErdRequest(
+    string SqlDdl,
+    string? Name = null,
+    string? Description = null,
+    Guid? BoardId = null,
+    bool ReplaceExisting = false,
+    DiagramLayoutMode? Layout = null
+);
+
+public sealed record ImportBoardSqlErdRequest(
+    string SqlDdl,
+    bool ReplaceExisting = false,
+    DiagramLayoutMode? Layout = null
+);
+
+public sealed record ImportArchitectureSpecRequest(
+    string SpecContent,
+    string Format = "auto",
+    string? Name = null,
+    string? Description = null,
+    Guid? BoardId = null,
+    bool ReplaceExisting = false,
+    DiagramLayoutMode? Layout = null
+);
+
+public sealed record ImportBoardArchitectureRequest(
+    string SpecContent,
+    string Format = "auto",
+    bool ReplaceExisting = false,
+    DiagramLayoutMode? Layout = null
+);
+
+public sealed record BoardSvgPreviewResultDto(bool HasContent, string? Svg, string? ETag);

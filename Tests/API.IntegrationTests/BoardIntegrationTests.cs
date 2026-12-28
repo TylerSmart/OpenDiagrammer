@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using App.API.Dtos;
 using App.Core.Authentication;
 using App.Core.Boards;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace App.API.IntegrationTests;
@@ -655,7 +656,7 @@ public sealed class BoardIntegrationTests
     }
 
     [TestMethod]
-    public async Task UpdateCrdtState_Owner_UpdatesSuccessfully()
+    public async Task UpdateCrdtState_Owner_MergesAndPersistsValidCrdtUpdates()
     {
         var user = await RegisterUserAsync("crdt_owner", "crdt_owner@example.com");
         SetAuthToken(user.Token);
@@ -667,20 +668,182 @@ public sealed class BoardIntegrationTests
         var board = await createRes.Content.ReadFromJsonAsync<BoardDetailDto>();
         Assert.IsNotNull(board);
 
-        var dummyBytes = new byte[] { 1, 2, 3, 4, 5 };
-        var updateRes = await _client.PutAsJsonAsync(
-            $"/api/boards/{board.Id}/crdt",
-            new UpdateCrdtStateRequest(dummyBytes)
+        var codec = new YDotNetDiagramCodec();
+        var update1 = codec.ApplyDiagramTransform(
+            null,
+            null,
+            (_, _) =>
+                (
+                    [
+                        new CanvasShapeDto(
+                            "s1",
+                            "rectangle",
+                            50,
+                            50,
+                            120,
+                            80,
+                            "#fff",
+                            "#000",
+                            2,
+                            "Node 1",
+                            ZIndex: 1
+                        ),
+                    ],
+                    []
+                )
         );
-        Assert.AreEqual(HttpStatusCode.OK, updateRes.StatusCode);
 
-        var updatedBoard = await updateRes.Content.ReadFromJsonAsync<BoardDetailDto>();
+        var updateRes1 = await _client.PutAsJsonAsync(
+            $"/api/boards/{board.Id}/crdt",
+            new UpdateCrdtStateRequest(update1.FullCrdtState)
+        );
+        Assert.AreEqual(HttpStatusCode.OK, updateRes1.StatusCode);
+
+        // Concurrent peer update on a separate client doc adds "s2" without knowing "s1"
+        var update2 = codec.ApplyDiagramTransform(
+            null,
+            null,
+            (_, _) =>
+                (
+                    [
+                        new CanvasShapeDto(
+                            "s2",
+                            "ellipse",
+                            260,
+                            50,
+                            120,
+                            80,
+                            "#fff",
+                            "#000",
+                            2,
+                            "Node 2",
+                            ZIndex: 2
+                        ),
+                    ],
+                    []
+                )
+        );
+
+        var updateRes2 = await _client.PutAsJsonAsync(
+            $"/api/boards/{board.Id}/crdt",
+            new UpdateCrdtStateRequest(update2.FullCrdtState)
+        );
+        Assert.AreEqual(HttpStatusCode.OK, updateRes2.StatusCode);
+
+        var updatedBoard = await updateRes2.Content.ReadFromJsonAsync<BoardDetailDto>();
         Assert.IsNotNull(updatedBoard);
         Assert.IsNotNull(updatedBoard.CrdtState);
-        CollectionAssert.AreEqual(dummyBytes, updatedBoard.CrdtState);
+
+        var mergedDiagram = codec.ReadDiagram(updatedBoard.CrdtState, updatedBoard.CanvasDataJson);
+        Assert.HasCount(2, mergedDiagram.Shapes);
+        Assert.IsTrue(mergedDiagram.Shapes.Any(s => s.Id == "s1"));
+        Assert.IsTrue(mergedDiagram.Shapes.Any(s => s.Id == "s2"));
 
         var getRes = await _client.GetAsync($"/api/boards/{board.Id}/crdt");
         Assert.AreEqual(HttpStatusCode.OK, getRes.StatusCode);
+    }
+
+    [TestMethod]
+    public async Task RestoreBoardRevision_WithCrdtState_AdvancesClocksAndRemovesPostSnapshotShapes()
+    {
+        var owner = await RegisterUserAsync("crdt_rev_owner", "crdt_rev_owner@example.com");
+        SetAuthToken(owner.Token);
+
+        var createRes = await _client.PostAsJsonAsync(
+            "/api/boards",
+            new CreateBoardRequest("CRDT Restore Board", null, null, null, null)
+        );
+        var board = await createRes.Content.ReadFromJsonAsync<BoardDetailDto>();
+        Assert.IsNotNull(board);
+
+        var codec = new YDotNetDiagramCodec();
+        var stateV1 = codec.ApplyDiagramTransform(
+            null,
+            null,
+            (_, _) =>
+                (
+                    [
+                        new CanvasShapeDto(
+                            "keep-1",
+                            "rectangle",
+                            40,
+                            40,
+                            120,
+                            80,
+                            "#fff",
+                            "#000",
+                            2,
+                            "Keep",
+                            ZIndex: 1
+                        ),
+                    ],
+                    []
+                )
+        );
+
+        await _client.PutAsJsonAsync(
+            $"/api/boards/{board.Id}/crdt",
+            new UpdateCrdtStateRequest(stateV1.FullCrdtState)
+        );
+
+        var revRes = await _client.PostAsJsonAsync(
+            $"/api/boards/{board.Id}/revisions",
+            new CreateBoardRevisionRequest("V1 Clean")
+        );
+        revRes.EnsureSuccessStatusCode();
+        var rev1 = await revRes.Content.ReadFromJsonAsync<BoardRevisionDto>();
+        Assert.IsNotNull(rev1);
+
+        var stateV2 = codec.ApplyDiagramTransform(
+            stateV1.FullCrdtState,
+            stateV1.CanvasDataJson,
+            (shapes, conns) =>
+                (
+                    shapes
+                        .Append(
+                            new CanvasShapeDto(
+                                "drop-2",
+                                "diamond",
+                                240,
+                                40,
+                                120,
+                                80,
+                                "#fff",
+                                "#000",
+                                2,
+                                "Temp",
+                                ZIndex: 2
+                            )
+                        )
+                        .ToList(),
+                    conns
+                )
+        );
+
+        await _client.PutAsJsonAsync(
+            $"/api/boards/{board.Id}/crdt",
+            new UpdateCrdtStateRequest(stateV2.DeltaCrdtUpdate)
+        );
+
+        // Restore V1 over REST -> CRDT state must generate higher-clock tombstones removing "drop-2"
+        var restoreRes = await _client.PostAsync(
+            $"/api/boards/{board.Id}/revisions/{rev1.Id}/restore",
+            null
+        );
+        Assert.AreEqual(HttpStatusCode.OK, restoreRes.StatusCode);
+
+        var restored = await restoreRes.Content.ReadFromJsonAsync<BoardDetailDto>();
+        Assert.IsNotNull(restored);
+        var restoredDiagram = codec.ReadDiagram(restored.CrdtState, restored.CanvasDataJson);
+        Assert.HasCount(1, restoredDiagram.Shapes);
+        Assert.AreEqual("keep-1", restoredDiagram.Shapes[0].Id);
+
+        // Merging restored state onto stateV2 must NOT resurrect "drop-2"
+        var merger = new YDotNetCrdtMergeService();
+        var syncedAfterRestore = merger.MergeUpdate(stateV2.FullCrdtState, restored.CrdtState!);
+        var postMergeDiagram = codec.ReadDiagram(syncedAfterRestore);
+        Assert.HasCount(1, postMergeDiagram.Shapes);
+        Assert.AreEqual("keep-1", postMergeDiagram.Shapes[0].Id);
     }
 
     [TestMethod]
@@ -849,5 +1012,79 @@ public sealed class BoardIntegrationTests
             null
         );
         Assert.AreEqual(HttpStatusCode.Forbidden, restoreRes.StatusCode);
+    }
+
+    [TestMethod]
+    public async Task CrdtRoomManager_ConcurrentApplyClientUpdateAsync_MergesAllShapesWithoutLoss()
+    {
+        var owner = await RegisterUserAsync("crdt_conc_owner", "crdt_conc_owner@example.com");
+        SetAuthToken(owner.Token);
+
+        var createRes = await _client.PostAsJsonAsync(
+            "/api/boards",
+            new CreateBoardRequest("Concurrent CRDT Board", null, null, null, null)
+        );
+        Assert.AreEqual(HttpStatusCode.Created, createRes.StatusCode);
+        var board = await createRes.Content.ReadFromJsonAsync<BoardDetailDto>();
+        Assert.IsNotNull(board);
+
+        using var scope = _factory.Services.CreateScope();
+        var codec = scope.ServiceProvider.GetRequiredService<IYDotNetDiagramCodec>();
+        var roomManager = scope.ServiceProvider.GetRequiredService<IBoardCrdtRoomManager>();
+
+        const int parallelWrites = 8;
+        var updates = Enumerable
+            .Range(0, parallelWrites)
+            .Select(i =>
+            {
+                var shape = new CanvasShapeDto(
+                    Id: $"concurrent-shape-{i}",
+                    Type: "rectangle",
+                    X: 100 + (i * 40),
+                    Y: 120 + (i * 20),
+                    Width: 140,
+                    Height: 70,
+                    FillColor: "#ffffff",
+                    StrokeColor: "#333333",
+                    StrokeWidth: 2,
+                    Text: $"Parallel {i}"
+                );
+                return codec
+                    .ApplyDiagramTransform(null, null, (_, _) => ([shape], []))
+                    .FullCrdtState;
+            })
+            .ToList();
+
+        await Task.WhenAll(
+            updates.Select(update =>
+                roomManager.ApplyClientUpdateAsync(
+                    owner.Id,
+                    board.Id,
+                    update,
+                    flushImmediately: false
+                )
+            )
+        );
+
+        await roomManager.FlushBoardAsync(board.Id);
+
+        var detailRes = await _client.GetAsync($"/api/boards/{board.Id}");
+        Assert.AreEqual(HttpStatusCode.OK, detailRes.StatusCode);
+        var detail = await detailRes.Content.ReadFromJsonAsync<BoardDetailDto>();
+        Assert.IsNotNull(detail);
+        Assert.IsNotNull(detail.CrdtState);
+        Assert.IsFalse(string.IsNullOrWhiteSpace(detail.CanvasDataJson));
+
+        var fromCrdt = codec.ReadDiagram(detail.CrdtState);
+        var fromJson = codec.ReadDiagram(null, detail.CanvasDataJson);
+
+        Assert.HasCount(parallelWrites, fromCrdt.Shapes);
+        Assert.HasCount(parallelWrites, fromJson.Shapes);
+        for (var i = 0; i < parallelWrites; i++)
+        {
+            var expectedId = $"concurrent-shape-{i}";
+            Assert.IsTrue(fromCrdt.Shapes.Any(s => s.Id == expectedId));
+            Assert.IsTrue(fromJson.Shapes.Any(s => s.Id == expectedId));
+        }
     }
 }

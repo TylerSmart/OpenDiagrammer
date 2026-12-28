@@ -90,6 +90,99 @@ namespace App.Data.Migrations
                     b.ToTable("Boards", (string)null);
                 });
 
+            modelBuilder.Entity("App.Data.Entities.BoardComment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AuthorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BoardId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<bool>("IsResolved")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTimeOffset>("ModifiedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ModifiedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<Guid?>("ParentCommentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("ResolvedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("ResolvedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ShapeId")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<double>("WorldX")
+                        .HasColumnType("float");
+
+                    b.Property<double>("WorldY")
+                        .HasColumnType("float");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AuthorId");
+
+                    b.HasIndex("ParentCommentId");
+
+                    b.HasIndex("ResolvedById");
+
+                    b.HasIndex("BoardId", "ParentCommentId", "CreatedAt");
+
+                    b.ToTable("BoardComments", (string)null);
+                });
+
+            modelBuilder.Entity("App.Data.Entities.BoardFavorite", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BoardId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BoardId");
+
+                    b.HasIndex("UserId", "BoardId")
+                        .IsUnique();
+
+                    b.ToTable("BoardFavorites", (string)null);
+                });
+
             modelBuilder.Entity("App.Data.Entities.BoardMember", b =>
                 {
                     b.Property<Guid>("Id")
@@ -170,6 +263,66 @@ namespace App.Data.Migrations
                     b.HasIndex("BoardId", "CreatedAt");
 
                     b.ToTable("BoardRevisions");
+                });
+
+            modelBuilder.Entity("App.Data.Entities.BoardShareLink", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("AllowEmbed")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid>("BoardId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("CreatedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("FrameId")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("Label")
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<DateTimeOffset>("ModifiedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ModifiedBy")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Token")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedById");
+
+                    b.HasIndex("Token")
+                        .IsUnique();
+
+                    b.HasIndex("BoardId", "CreatedAt");
+
+                    b.ToTable("BoardShareLinks");
                 });
 
             modelBuilder.Entity("App.Data.Entities.McpOAuthAuthorizationCode", b =>
@@ -852,6 +1005,58 @@ namespace App.Data.Migrations
                     b.Navigation("Owner");
                 });
 
+            modelBuilder.Entity("App.Data.Entities.BoardComment", b =>
+                {
+                    b.HasOne("App.Data.Entities.User", "Author")
+                        .WithMany()
+                        .HasForeignKey("AuthorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("App.Data.Entities.Board", "Board")
+                        .WithMany("Comments")
+                        .HasForeignKey("BoardId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("App.Data.Entities.BoardComment", "ParentComment")
+                        .WithMany("Replies")
+                        .HasForeignKey("ParentCommentId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("App.Data.Entities.User", "ResolvedBy")
+                        .WithMany()
+                        .HasForeignKey("ResolvedById")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Author");
+
+                    b.Navigation("Board");
+
+                    b.Navigation("ParentComment");
+
+                    b.Navigation("ResolvedBy");
+                });
+
+            modelBuilder.Entity("App.Data.Entities.BoardFavorite", b =>
+                {
+                    b.HasOne("App.Data.Entities.Board", "Board")
+                        .WithMany("Favorites")
+                        .HasForeignKey("BoardId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("App.Data.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Board");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("App.Data.Entities.BoardMember", b =>
                 {
                     b.HasOne("App.Data.Entities.Board", "Board")
@@ -888,6 +1093,25 @@ namespace App.Data.Migrations
                     b.Navigation("Board");
 
                     b.Navigation("CreatedBy");
+                });
+
+            modelBuilder.Entity("App.Data.Entities.BoardShareLink", b =>
+                {
+                    b.HasOne("App.Data.Entities.Board", "Board")
+                        .WithMany("ShareLinks")
+                        .HasForeignKey("BoardId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("App.Data.Entities.User", "CreatedByUser")
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Board");
+
+                    b.Navigation("CreatedByUser");
                 });
 
             modelBuilder.Entity("App.Data.Entities.McpOAuthAuthorizationCode", b =>
@@ -1009,9 +1233,20 @@ namespace App.Data.Migrations
 
             modelBuilder.Entity("App.Data.Entities.Board", b =>
                 {
+                    b.Navigation("Comments");
+
+                    b.Navigation("Favorites");
+
                     b.Navigation("Members");
 
                     b.Navigation("Revisions");
+
+                    b.Navigation("ShareLinks");
+                });
+
+            modelBuilder.Entity("App.Data.Entities.BoardComment", b =>
+                {
+                    b.Navigation("Replies");
                 });
 
             modelBuilder.Entity("App.Data.Entities.User", b =>

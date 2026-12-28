@@ -22,6 +22,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     public DbSet<BoardRevision> BoardRevisions => Set<BoardRevision>();
 
+    public DbSet<BoardShareLink> BoardShareLinks => Set<BoardShareLink>();
+
+    public DbSet<BoardFavorite> BoardFavorites => Set<BoardFavorite>();
+
+    public DbSet<BoardComment> BoardComments => Set<BoardComment>();
+
     public DbSet<UserInvite> UserInvites => Set<UserInvite>();
 
     public DbSet<PushVapidConfiguration> PushVapidConfigurations => Set<PushVapidConfiguration>();

@@ -262,13 +262,16 @@ public sealed class DiagramLayoutEngineTests
         );
 
         var map = laidConns.ToDictionary(c => c.Id);
-        Assert.IsNotNull(map["c1"].Waypoints);
-        Assert.IsNotNull(map["c2"].Waypoints);
-        Assert.AreNotEqual(map["c1"].Waypoints![0].Y, map["c2"].Waypoints![0].Y);
         Assert.AreEqual(customWaypoints[0], map["c-custom"].Waypoints![0]);
 
         var report = DiagramGeometryAnalyzer.Analyze(laidShapes, laidConns);
         Assert.IsEmpty(report.Diagnostics.SharedConnectorTrunks);
+
+        var r1 = report.ConnectionRoutes.Single(r => r.Id == "c1");
+        var r2 = report.ConnectionRoutes.Single(r => r.Id == "c2");
+        Assert.AreNotEqual(r1.StartPoint.Y, r2.StartPoint.Y);
+        Assert.AreNotEqual(r1.EndPoint.Y, r2.EndPoint.Y);
+        Assert.IsGreaterThanOrEqualTo(10.0, Math.Abs(r1.StartPoint.Y - r2.StartPoint.Y));
     }
 
     private static bool ShapesOverlap(CanvasShapeDto a, CanvasShapeDto b) =>

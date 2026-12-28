@@ -45,6 +45,13 @@ public interface IBoardDiagramService
         CancellationToken cancellationToken = default
     );
 
+    Task<BoardDetailDto?> RestoreRevisionWithRealtimeSyncBoardAsync(
+        Guid userId,
+        Guid boardId,
+        Guid revisionId,
+        CancellationToken cancellationToken = default
+    );
+
     Task<ExportBoardSvgResultDto> ExportBoardSvgAsync(
         Guid userId,
         Guid boardId,
@@ -63,6 +70,53 @@ public interface IBoardDiagramService
         double scale = 1.5,
         int maxDimension = 1600,
         bool includeAnnotations = false,
+        CancellationToken cancellationToken = default
+    );
+
+    Task<DiagramMutationResultDto> ImportMermaidAsync(
+        Guid userId,
+        ImportMermaidRequest request,
+        CancellationToken cancellationToken = default
+    );
+
+    Task<ExportMermaidResultDto> ExportMermaidAsync(
+        Guid userId,
+        Guid boardId,
+        string? diagramType = null,
+        CancellationToken cancellationToken = default
+    );
+
+    Task<DiagramMutationResultDto> ImportSqlErdAsync(
+        Guid userId,
+        ImportSqlErdRequest request,
+        CancellationToken cancellationToken = default
+    );
+
+    Task<DiagramMutationResultDto> ImportArchitectureSpecAsync(
+        Guid userId,
+        ImportArchitectureSpecRequest request,
+        CancellationToken cancellationToken = default
+    );
+
+    Task<ThinkModeSynthesisResultDto> SynthesizeThinkModeAsync(
+        Guid userId,
+        Guid boardId,
+        SynthesizeThinkModeRequest? request = null,
+        CancellationToken cancellationToken = default
+    );
+
+    Task<BoardSvgPreviewResultDto?> GetBoardThumbnailSvgAsync(
+        Guid userId,
+        Guid boardId,
+        bool isDark = false,
+        CancellationToken cancellationToken = default
+    );
+
+    Task<BoardSvgPreviewResultDto?> GetRevisionSvgAsync(
+        Guid userId,
+        Guid boardId,
+        Guid revisionId,
+        bool isDark = false,
         CancellationToken cancellationToken = default
     );
 }

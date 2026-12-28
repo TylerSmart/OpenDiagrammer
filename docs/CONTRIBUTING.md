@@ -67,7 +67,7 @@ dotnet run --project API/App.API.csproj
 dotnet watch --project API/App.API.csproj run
 ```
 
-The API listens on `http://localhost:5041` (and `https://localhost:7127` when using the `https` profile). Interactive Scalar API documentation is available at `http://localhost:5366/api/scalar` (OpenAPI JSON at `/api/openapi/v1.json`).
+The API listens on `http://localhost:5366` (and `https://localhost:7564` when using the `https` profile). Interactive Scalar API documentation is available at `http://localhost:5366/api/scalar` (OpenAPI JSON at `/api/openapi/v1.json`).
 
 ### Running the Frontend (Angular)
 
@@ -77,7 +77,7 @@ npm install
 npm start
 ```
 
-The Angular dev server starts at `http://localhost:4792/` and proxies `/api` requests to `http://localhost:5041`.
+The Angular dev server starts at `http://localhost:4792/` and proxies `/api` requests to `http://127.0.0.1:5366`.
 
 ### VS Code Watch & Hot Reload
 

@@ -402,6 +402,11 @@ public static class DiagramLayoutEngine
                 double SpanMax
             )>();
 
+        var distributedPorts = DiagramGeometryAnalyzer.ComputeDistributedAnchorPoints(
+            updated,
+            shapeMap
+        );
+
         for (var i = 0; i < updated.Length; i++)
         {
             var conn = updated[i];
@@ -419,8 +424,14 @@ public static class DiagramLayoutEngine
                 continue;
             }
 
-            var start = DiagramGeometryAnalyzer.GetShapeAnchorPoint(src, conn.SourceAnchor);
-            var end = DiagramGeometryAnalyzer.GetShapeAnchorPoint(dst, conn.TargetAnchor);
+            var hasDistributed = distributedPorts.TryGetValue(conn.Id, out var distEntry);
+            var start = hasDistributed
+                ? distEntry.Start
+                : DiagramGeometryAnalyzer.GetShapeAnchorPoint(src, conn.SourceAnchor);
+            var end =
+                hasDistributed && distEntry.End is not null
+                    ? distEntry.End
+                    : DiagramGeometryAnalyzer.GetShapeAnchorPoint(dst, conn.TargetAnchor);
 
             if (conn.SourceAnchor == conn.TargetAnchor)
             {
@@ -553,8 +564,8 @@ public static class DiagramLayoutEngine
                 {
                     Waypoints =
                     [
-                        new CanvasPointDto(Math.Round(item.Start.X), laneY),
-                        new CanvasPointDto(Math.Round(item.End.X), laneY),
+                        new CanvasPointDto(Math.Round(item.Start.X, 2), laneY),
+                        new CanvasPointDto(Math.Round(item.End.X, 2), laneY),
                     ],
                 };
             }
@@ -600,8 +611,8 @@ public static class DiagramLayoutEngine
                 {
                     Waypoints =
                     [
-                        new CanvasPointDto(laneX, Math.Round(item.Start.Y)),
-                        new CanvasPointDto(laneX, Math.Round(item.End.Y)),
+                        new CanvasPointDto(laneX, Math.Round(item.Start.Y, 2)),
+                        new CanvasPointDto(laneX, Math.Round(item.End.Y, 2)),
                     ],
                 };
             }
@@ -743,8 +754,8 @@ public static class DiagramLayoutEngine
                     {
                         Waypoints =
                         [
-                            new CanvasPointDto(Math.Round(item.Start.X), laneY),
-                            new CanvasPointDto(Math.Round(item.End.X), laneY),
+                            new CanvasPointDto(Math.Round(item.Start.X, 2), laneY),
+                            new CanvasPointDto(Math.Round(item.End.X, 2), laneY),
                         ],
                     };
                 }
@@ -757,8 +768,8 @@ public static class DiagramLayoutEngine
                     {
                         Waypoints =
                         [
-                            new CanvasPointDto(laneX, Math.Round(item.Start.Y)),
-                            new CanvasPointDto(laneX, Math.Round(item.End.Y)),
+                            new CanvasPointDto(laneX, Math.Round(item.Start.Y, 2)),
+                            new CanvasPointDto(laneX, Math.Round(item.End.Y, 2)),
                         ],
                     };
                 }

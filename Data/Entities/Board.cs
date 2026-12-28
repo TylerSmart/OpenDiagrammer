@@ -32,6 +32,12 @@ public sealed class Board : IAuditable
 
     public ICollection<BoardRevision> Revisions { get; set; } = new List<BoardRevision>();
 
+    public ICollection<BoardShareLink> ShareLinks { get; set; } = new List<BoardShareLink>();
+
+    public ICollection<BoardFavorite> Favorites { get; set; } = new List<BoardFavorite>();
+
+    public ICollection<BoardComment> Comments { get; set; } = new List<BoardComment>();
+
     public DateTimeOffset CreatedAt { get; set; }
 
     public string CreatedBy { get; set; } = "System";

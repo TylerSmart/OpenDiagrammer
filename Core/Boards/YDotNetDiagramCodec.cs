@@ -354,7 +354,14 @@ public sealed class YDotNetDiagramCodec : IYDotNetDiagramCodec
                 ShowAuthor: GetBool(fields, "showAuthor"),
                 ZIndex: (int)Math.Round(GetDouble(fields, "zIndex") ?? 1),
                 Locked: GetBool(fields, "locked"),
-                GroupId: GetString(fields, "groupId")
+                GroupId: GetString(fields, "groupId"),
+                StrokePattern: GetString(fields, "strokePattern"),
+                TextColor: GetString(fields, "textColor"),
+                ImageUrl: GetString(fields, "imageUrl"),
+                LinkBoardId: GetString(fields, "linkBoardId"),
+                LinkFrameId: GetString(fields, "linkFrameId"),
+                ExternalUrl: GetString(fields, "externalUrl"),
+                Votes: GetVotesMap(fields, "votes", tx)
             );
             list.Add(shape);
         }
@@ -462,6 +469,45 @@ public sealed class YDotNetDiagramCodec : IYDotNetDiagramCodec
         return output.Tag == OutputTag.Boolean ? output.Boolean : null;
     }
 
+    private static IReadOnlyDictionary<string, int>? GetVotesMap(
+        IReadOnlyDictionary<string, Output> fields,
+        string key,
+        Transaction tx
+    )
+    {
+        if (!fields.TryGetValue(key, out var output))
+        {
+            return null;
+        }
+
+        var mapFields = ExtractFields(output, tx);
+        if (mapFields is null || mapFields.Count == 0)
+        {
+            return null;
+        }
+
+        var votes = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (voter, rawVal) in mapFields)
+        {
+            if (string.IsNullOrWhiteSpace(voter))
+            {
+                continue;
+            }
+            var count = rawVal.Tag switch
+            {
+                OutputTag.Double => (int)Math.Round(rawVal.Double),
+                OutputTag.Long => (int)rawVal.Long,
+                _ => 0,
+            };
+            if (count >= 1)
+            {
+                votes[voter] = count;
+            }
+        }
+
+        return votes.Count > 0 ? votes : null;
+    }
+
     private static CanvasPointDto? GetPoint(
         IReadOnlyDictionary<string, Output> fields,
         string key,
@@ -542,6 +588,143 @@ public sealed class YDotNetDiagramCodec : IYDotNetDiagramCodec
                 return input;
             }
 
+            var existingOutput = shapesMap.Get(tx, shape.Id);
+            if (existingOutput is { Tag: OutputTag.Map })
+            {
+                var subMap = existingOutput.Map;
+                var current = ExtractFields(existingOutput, tx) ?? [];
+
+                void SetStringIfChanged(string key, string value)
+                {
+                    if (!string.Equals(GetString(current, key), value, StringComparison.Ordinal))
+                    {
+                        subMap.Insert(tx, key, Track(Input.String(value)));
+                    }
+                }
+
+                void SetOptionalString(string key, string? value)
+                {
+                    if (value is null)
+                    {
+                        if (current.ContainsKey(key))
+                        {
+                            subMap.Remove(tx, key);
+                        }
+                    }
+                    else if (
+                        !string.Equals(GetString(current, key), value, StringComparison.Ordinal)
+                    )
+                    {
+                        subMap.Insert(tx, key, Track(Input.String(value)));
+                    }
+                }
+
+                void SetDoubleIfChanged(string key, double value)
+                {
+                    var cur = GetDouble(current, key);
+                    if (!cur.HasValue || !cur.Value.Equals(value))
+                    {
+                        subMap.Insert(tx, key, Track(Input.Double(value)));
+                    }
+                }
+
+                void SetOptionalDouble(string key, double? value)
+                {
+                    if (value is null)
+                    {
+                        if (current.ContainsKey(key))
+                        {
+                            subMap.Remove(tx, key);
+                        }
+                    }
+                    else
+                    {
+                        var cur = GetDouble(current, key);
+                        if (!cur.HasValue || !cur.Value.Equals(value.Value))
+                        {
+                            subMap.Insert(tx, key, Track(Input.Double(value.Value)));
+                        }
+                    }
+                }
+
+                void SetOptionalBool(string key, bool? value)
+                {
+                    if (value is null)
+                    {
+                        if (current.ContainsKey(key))
+                        {
+                            subMap.Remove(tx, key);
+                        }
+                    }
+                    else
+                    {
+                        var cur = GetBool(current, key);
+                        if (!cur.HasValue || cur.Value != value.Value)
+                        {
+                            subMap.Insert(tx, key, Track(Input.Boolean(value.Value)));
+                        }
+                    }
+                }
+
+                SetStringIfChanged("id", shape.Id);
+                SetStringIfChanged("type", shape.Type);
+                SetDoubleIfChanged("x", shape.X);
+                SetDoubleIfChanged("y", shape.Y);
+                SetDoubleIfChanged("width", shape.Width);
+                SetDoubleIfChanged("height", shape.Height);
+                SetStringIfChanged("fillColor", shape.FillColor);
+                SetStringIfChanged("strokeColor", shape.StrokeColor);
+                SetDoubleIfChanged("strokeWidth", shape.StrokeWidth);
+                SetDoubleIfChanged("zIndex", shape.ZIndex);
+
+                SetOptionalString("text", shape.Text);
+                SetOptionalString("textAlign", shape.TextAlign);
+                SetOptionalString("verticalAlign", shape.VerticalAlign);
+                SetOptionalDouble("fontSize", shape.FontSize);
+                SetOptionalBool("isBold", shape.IsBold);
+                SetOptionalBool("isItalic", shape.IsItalic);
+                SetOptionalBool("isUnderline", shape.IsUnderline);
+                SetOptionalString("authorName", shape.AuthorName);
+                SetOptionalBool("showAuthor", shape.ShowAuthor);
+                SetOptionalBool("locked", shape.Locked);
+                SetOptionalString("groupId", shape.GroupId);
+                SetOptionalString("strokePattern", shape.StrokePattern);
+                SetOptionalString("textColor", shape.TextColor);
+                SetOptionalString("imageUrl", shape.ImageUrl);
+                SetOptionalString("linkBoardId", shape.LinkBoardId);
+                SetOptionalString("linkFrameId", shape.LinkFrameId);
+                SetOptionalString("externalUrl", shape.ExternalUrl);
+
+                var currentVotes = GetVotesMap(current, "votes", tx);
+                if (shape.Votes is not { Count: > 0 })
+                {
+                    if (current.ContainsKey("votes"))
+                    {
+                        subMap.Remove(tx, "votes");
+                    }
+                }
+                else if (!AreVotesEqual(currentVotes, shape.Votes))
+                {
+                    var voteInputs = new Dictionary<string, Input>(StringComparer.Ordinal);
+                    foreach (var (voter, count) in shape.Votes)
+                    {
+                        if (!string.IsNullOrWhiteSpace(voter) && count >= 1)
+                        {
+                            voteInputs[voter] = Track(Input.Double(count));
+                        }
+                    }
+                    if (voteInputs.Count > 0)
+                    {
+                        subMap.Insert(tx, "votes", Track(Input.Object(voteInputs)));
+                    }
+                    else if (current.ContainsKey("votes"))
+                    {
+                        subMap.Remove(tx, "votes");
+                    }
+                }
+                return;
+            }
+
             var fields = new Dictionary<string, Input>(StringComparer.Ordinal)
             {
                 ["id"] = Track(Input.String(shape.Id)),
@@ -600,8 +783,47 @@ public sealed class YDotNetDiagramCodec : IYDotNetDiagramCodec
             {
                 fields["groupId"] = Track(Input.String(shape.GroupId));
             }
+            if (shape.StrokePattern is not null)
+            {
+                fields["strokePattern"] = Track(Input.String(shape.StrokePattern));
+            }
+            if (shape.TextColor is not null)
+            {
+                fields["textColor"] = Track(Input.String(shape.TextColor));
+            }
+            if (shape.ImageUrl is not null)
+            {
+                fields["imageUrl"] = Track(Input.String(shape.ImageUrl));
+            }
+            if (shape.LinkBoardId is not null)
+            {
+                fields["linkBoardId"] = Track(Input.String(shape.LinkBoardId));
+            }
+            if (shape.LinkFrameId is not null)
+            {
+                fields["linkFrameId"] = Track(Input.String(shape.LinkFrameId));
+            }
+            if (shape.ExternalUrl is not null)
+            {
+                fields["externalUrl"] = Track(Input.String(shape.ExternalUrl));
+            }
+            if (shape.Votes is { Count: > 0 })
+            {
+                var voteInputs = new Dictionary<string, Input>(StringComparer.Ordinal);
+                foreach (var (voter, count) in shape.Votes)
+                {
+                    if (!string.IsNullOrWhiteSpace(voter) && count >= 1)
+                    {
+                        voteInputs[voter] = Track(Input.Double(count));
+                    }
+                }
+                if (voteInputs.Count > 0)
+                {
+                    fields["votes"] = Track(Input.Object(voteInputs));
+                }
+            }
 
-            var root = Track(Input.Object(fields));
+            var root = Track(Input.Map(fields));
             shapesMap.Insert(tx, shape.Id, root);
         }
         finally
@@ -628,6 +850,109 @@ public sealed class YDotNetDiagramCodec : IYDotNetDiagramCodec
                 return input;
             }
 
+            Input BuildPointInput(CanvasPointDto pt)
+            {
+                var ptDict = new Dictionary<string, Input>(StringComparer.Ordinal)
+                {
+                    ["x"] = Track(Input.Double(pt.X)),
+                    ["y"] = Track(Input.Double(pt.Y)),
+                };
+                return Track(Input.Object(ptDict));
+            }
+
+            Input BuildWaypointsInput(IReadOnlyList<CanvasPointDto> waypoints)
+            {
+                var wpInputs = new Input[waypoints.Count];
+                for (var i = 0; i < waypoints.Count; i++)
+                {
+                    wpInputs[i] = BuildPointInput(waypoints[i]);
+                }
+                return Track(Input.Collection(wpInputs));
+            }
+
+            var existingOutput = connectionsMap.Get(tx, conn.Id);
+            if (existingOutput is { Tag: OutputTag.Map })
+            {
+                var subMap = existingOutput.Map;
+                var current = ExtractFields(existingOutput, tx) ?? [];
+
+                void SetStringIfChanged(string key, string value)
+                {
+                    if (!string.Equals(GetString(current, key), value, StringComparison.Ordinal))
+                    {
+                        subMap.Insert(tx, key, Track(Input.String(value)));
+                    }
+                }
+
+                void SetOptionalString(string key, string? value)
+                {
+                    if (value is null)
+                    {
+                        if (current.ContainsKey(key))
+                        {
+                            subMap.Remove(tx, key);
+                        }
+                    }
+                    else if (
+                        !string.Equals(GetString(current, key), value, StringComparison.Ordinal)
+                    )
+                    {
+                        subMap.Insert(tx, key, Track(Input.String(value)));
+                    }
+                }
+
+                void SetDoubleIfChanged(string key, double value)
+                {
+                    var cur = GetDouble(current, key);
+                    if (!cur.HasValue || !cur.Value.Equals(value))
+                    {
+                        subMap.Insert(tx, key, Track(Input.Double(value)));
+                    }
+                }
+
+                SetStringIfChanged("id", conn.Id);
+                SetStringIfChanged("sourceShapeId", conn.SourceShapeId);
+                SetStringIfChanged("sourceAnchor", conn.SourceAnchor);
+                SetOptionalString("targetShapeId", conn.TargetShapeId);
+                SetOptionalString("targetAnchor", conn.TargetAnchor);
+
+                var currentTargetPoint = GetPoint(current, "targetPoint", tx);
+                if (conn.TargetPoint is null)
+                {
+                    if (current.ContainsKey("targetPoint"))
+                    {
+                        subMap.Remove(tx, "targetPoint");
+                    }
+                }
+                else if (currentTargetPoint != conn.TargetPoint)
+                {
+                    subMap.Insert(tx, "targetPoint", BuildPointInput(conn.TargetPoint));
+                }
+
+                SetStringIfChanged("routing", conn.Routing);
+                SetStringIfChanged("strokeColor", conn.StrokeColor);
+                SetDoubleIfChanged("strokeWidth", conn.StrokeWidth);
+                SetStringIfChanged("pattern", conn.Pattern);
+                SetStringIfChanged("endMarker", conn.EndMarker);
+                SetOptionalString("startMarker", conn.StartMarker);
+                SetOptionalString("text", conn.Text);
+
+                var currentWaypoints = GetPointsList(current, "waypoints", tx);
+                if (conn.Waypoints is not { Count: > 0 })
+                {
+                    if (current.ContainsKey("waypoints"))
+                    {
+                        subMap.Remove(tx, "waypoints");
+                    }
+                }
+                else if (!ArePointListsEqual(currentWaypoints, conn.Waypoints))
+                {
+                    subMap.Insert(tx, "waypoints", BuildWaypointsInput(conn.Waypoints));
+                }
+
+                return;
+            }
+
             var fields = new Dictionary<string, Input>(StringComparer.Ordinal)
             {
                 ["id"] = Track(Input.String(conn.Id)),
@@ -650,12 +975,7 @@ public sealed class YDotNetDiagramCodec : IYDotNetDiagramCodec
             }
             if (conn.TargetPoint is not null)
             {
-                var ptDict = new Dictionary<string, Input>(StringComparer.Ordinal)
-                {
-                    ["x"] = Track(Input.Double(conn.TargetPoint.X)),
-                    ["y"] = Track(Input.Double(conn.TargetPoint.Y)),
-                };
-                fields["targetPoint"] = Track(Input.Object(ptDict));
+                fields["targetPoint"] = BuildPointInput(conn.TargetPoint);
             }
             if (conn.StartMarker is not null)
             {
@@ -667,21 +987,10 @@ public sealed class YDotNetDiagramCodec : IYDotNetDiagramCodec
             }
             if (conn.Waypoints is { Count: > 0 })
             {
-                var wpInputs = new Input[conn.Waypoints.Count];
-                for (var i = 0; i < conn.Waypoints.Count; i++)
-                {
-                    var pt = conn.Waypoints[i];
-                    var wpDict = new Dictionary<string, Input>(StringComparer.Ordinal)
-                    {
-                        ["x"] = Track(Input.Double(pt.X)),
-                        ["y"] = Track(Input.Double(pt.Y)),
-                    };
-                    wpInputs[i] = Track(Input.Object(wpDict));
-                }
-                fields["waypoints"] = Track(Input.Collection(wpInputs));
+                fields["waypoints"] = BuildWaypointsInput(conn.Waypoints);
             }
 
-            var root = Track(Input.Object(fields));
+            var root = Track(Input.Map(fields));
             connectionsMap.Insert(tx, conn.Id, root);
         }
         finally
@@ -693,12 +1002,60 @@ public sealed class YDotNetDiagramCodec : IYDotNetDiagramCodec
         }
     }
 
+    private static bool ArePointListsEqual(
+        IReadOnlyList<CanvasPointDto>? a,
+        IReadOnlyList<CanvasPointDto>? b
+    )
+    {
+        if (a is null && b is null)
+        {
+            return true;
+        }
+        if (a is null || b is null || a.Count != b.Count)
+        {
+            return false;
+        }
+        for (var i = 0; i < a.Count; i++)
+        {
+            if (a[i] != b[i])
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static bool AreVotesEqual(
+        IReadOnlyDictionary<string, int>? a,
+        IReadOnlyDictionary<string, int>? b
+    )
+    {
+        var countA = a?.Count ?? 0;
+        var countB = b?.Count ?? 0;
+        if (countA == 0 && countB == 0)
+        {
+            return true;
+        }
+        if (countA != countB || a is null || b is null)
+        {
+            return false;
+        }
+        foreach (var (key, val) in a)
+        {
+            if (!b.TryGetValue(key, out var other) || other != val)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static bool AreShapesEqual(CanvasShapeDto a, CanvasShapeDto b) =>
         a.Id == b.Id
-        && Math.Round(a.X) == Math.Round(b.X)
-        && Math.Round(a.Y) == Math.Round(b.Y)
-        && Math.Round(a.Width) == Math.Round(b.Width)
-        && Math.Round(a.Height) == Math.Round(b.Height)
+        && a.X.Equals(b.X)
+        && a.Y.Equals(b.Y)
+        && a.Width.Equals(b.Width)
+        && a.Height.Equals(b.Height)
         && a.ZIndex == b.ZIndex
         && a.Type == b.Type
         && (a.StrokeColor ?? string.Empty) == (b.StrokeColor ?? string.Empty)
@@ -714,7 +1071,14 @@ public sealed class YDotNetDiagramCodec : IYDotNetDiagramCodec
         && (a.AuthorName ?? string.Empty) == (b.AuthorName ?? string.Empty)
         && (a.ShowAuthor ?? false) == (b.ShowAuthor ?? false)
         && (a.Locked ?? false) == (b.Locked ?? false)
-        && (a.GroupId ?? string.Empty) == (b.GroupId ?? string.Empty);
+        && (a.GroupId ?? string.Empty) == (b.GroupId ?? string.Empty)
+        && (a.StrokePattern ?? "solid") == (b.StrokePattern ?? "solid")
+        && (a.TextColor ?? string.Empty) == (b.TextColor ?? string.Empty)
+        && (a.ImageUrl ?? string.Empty) == (b.ImageUrl ?? string.Empty)
+        && (a.LinkBoardId ?? string.Empty) == (b.LinkBoardId ?? string.Empty)
+        && (a.LinkFrameId ?? string.Empty) == (b.LinkFrameId ?? string.Empty)
+        && (a.ExternalUrl ?? string.Empty) == (b.ExternalUrl ?? string.Empty)
+        && AreVotesEqual(a.Votes, b.Votes);
 
     private static bool AreConnectionsEqual(CanvasConnectionDto a, CanvasConnectionDto b)
     {
@@ -760,10 +1124,11 @@ public sealed class YDotNetDiagramCodec : IYDotNetDiagramCodec
 
     private static Doc CreateDocWithUniqueClientId()
     {
-        // YDotNet.Infrastructure.ClientIdGenerator.Random() masks with literal 54 (0b110110),
-        // leaving only 16 possible client IDs and causing (clientId, clock=0) update drops.
-        var bytes = RandomNumberGenerator.GetBytes(8);
-        var clientId = (BitConverter.ToUInt64(bytes) & ((1UL << 53) - 1)) | 1UL;
+        // YDotNet's native yrs decoder wraps varint client IDs beyond 32 bits, while Yjs uses uint32 client IDs.
+        // Use a cryptographically random non-zero 31-bit client ID so ApplyV1/StateDiffV1 and delete-set
+        // tombstones round-trip bit-for-bit identically between YDotNet and browser Yjs clients.
+        var bytes = RandomNumberGenerator.GetBytes(4);
+        var clientId = (BitConverter.ToUInt32(bytes) & 0x7FFF_FFFFu) | 1u;
         return new Doc(new DocOptions { Id = clientId });
     }
 }

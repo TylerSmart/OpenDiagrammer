@@ -132,6 +132,63 @@ public sealed class SkiaBoardImageRendererTests
         Assert.Throws<DomainValidationException>(() => _renderer.RenderSvgToPng("   ", 800, 600));
     }
 
+    [TestMethod]
+    public void RenderSvgToPng_InlineRichTextTspansAndThemedConnectorPills_RendersValidPng()
+    {
+        var diagram = new CanvasDiagramDataDto(
+            Shapes:
+            [
+                new CanvasShapeDto(
+                    "s1",
+                    "rectangle",
+                    40,
+                    40,
+                    220,
+                    90,
+                    "#ffffff",
+                    "#2563eb",
+                    2,
+                    "<b>Core</b> <i>Service</i> <u>v2</u>",
+                    ZIndex: 1
+                ),
+                new CanvasShapeDto(
+                    "s2",
+                    "rectangle",
+                    340,
+                    40,
+                    140,
+                    90,
+                    "#ffffff",
+                    "#111827",
+                    2,
+                    "Worker",
+                    ZIndex: 2
+                ),
+            ],
+            Connections:
+            [
+                new CanvasConnectionDto(
+                    "c1",
+                    "s1",
+                    "right",
+                    "s2",
+                    "left",
+                    Routing: "straight",
+                    StrokeColor: "var(--canvas-color-blue-stroke)",
+                    Text: "Async"
+                ),
+            ]
+        );
+
+        var (w, h, svg) = BoardSvgExporter.ExportSvg(diagram, isDark: false);
+        var png = _renderer.RenderSvgToPng(svg, w, h, scale: 1.5, maxDimension: 1200);
+
+        CollectionAssert.AreEqual(PngSignature, png.ImageBytes[..8]);
+        using var bmp = SKBitmap.Decode(png.ImageBytes);
+        Assert.IsNotNull(bmp);
+        Assert.IsGreaterThan(3, CountDistinctSampleColors(bmp));
+    }
+
     private static int CountDistinctSampleColors(SKBitmap bitmap)
     {
         var colors = new HashSet<uint>();

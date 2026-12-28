@@ -86,4 +86,26 @@ public interface IBoardService
         Guid revisionId,
         CancellationToken cancellationToken = default
     );
+
+    Task<BoardDetailDto?> DuplicateBoardAsync(
+        Guid userId,
+        Guid boardId,
+        DuplicateBoardRequest? request = null,
+        CancellationToken cancellationToken = default
+    );
+
+    Task<bool> SetFavoriteAsync(
+        Guid userId,
+        Guid boardId,
+        bool isFavorite,
+        CancellationToken cancellationToken = default
+    );
+
+    Task<BoardDetailDto?> RestoreBoardRevisionAsNewBoardAsync(
+        Guid userId,
+        Guid boardId,
+        Guid revisionId,
+        string? newBoardName = null,
+        CancellationToken cancellationToken = default
+    );
 }

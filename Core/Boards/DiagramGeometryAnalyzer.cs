@@ -38,6 +38,19 @@ public static class DiagramGeometryAnalyzer
                 )
             );
         }
+        else if (shape.Type == "er-table")
+        {
+            var (tableName, rows) = DiagramCatalog.ParseErTableText(shape.Text);
+            height = Math.Max(
+                height,
+                DiagramCatalog.ComputeErTableRequiredHeight(
+                    tableName,
+                    rows,
+                    shape.FontSize ?? 13,
+                    shape.Width
+                )
+            );
+        }
 
         return height;
     }
@@ -108,6 +121,35 @@ public static class DiagramGeometryAnalyzer
         string? targetAnchor,
         IReadOnlyList<CanvasPointDto>? waypoints,
         CanvasShapeDto? selfLoopShape
+    ) =>
+        ComputeConnectionPath(
+            start,
+            end,
+            routing,
+            sourceAnchor,
+            targetAnchor,
+            waypoints,
+            selfLoopShape,
+            null,
+            null,
+            null
+        );
+
+    public static (
+        string Path,
+        CanvasPointDto Midpoint,
+        List<CanvasPointDto> Points
+    ) ComputeConnectionPath(
+        CanvasPointDto start,
+        CanvasPointDto end,
+        string routing,
+        string? sourceAnchor,
+        string? targetAnchor,
+        IReadOnlyList<CanvasPointDto>? waypoints,
+        CanvasShapeDto? selfLoopShape,
+        string? sourceShapeId,
+        string? targetShapeId,
+        IReadOnlyList<CanvasShapeDto>? allShapes
     )
     {
         if (
@@ -228,6 +270,33 @@ public static class DiagramGeometryAnalyzer
                 ],
                 _ => [start, end],
             };
+
+            if (routing == "curved")
+            {
+                var curveSb = new StringBuilder(
+                    FormattableString.Invariant($"M {loopPts[0].X} {loopPts[0].Y}")
+                );
+                for (var i = 0; i < loopPts.Count - 1; i++)
+                {
+                    var p0 = i > 0 ? loopPts[i - 1] : loopPts[i];
+                    var p1 = loopPts[i];
+                    var p2 = loopPts[i + 1];
+                    var p3 = i + 2 < loopPts.Count ? loopPts[i + 2] : p2;
+
+                    var cp1x = p1.X + (p2.X - p0.X) / 6.0;
+                    var cp1y = p1.Y + (p2.Y - p0.Y) / 6.0;
+                    var cp2x = p2.X - (p3.X - p1.X) / 6.0;
+                    var cp2y = p2.Y - (p3.Y - p1.Y) / 6.0;
+
+                    curveSb.Append(
+                        FormattableString.Invariant(
+                            $" C {cp1x:0.##} {cp1y:0.##}, {cp2x:0.##} {cp2y:0.##}, {p2.X} {p2.Y}"
+                        )
+                    );
+                }
+
+                return (curveSb.ToString(), loopPts[loopPts.Count / 2], loopPts);
+            }
 
             return BuildPolylinePath(loopPts);
         }
@@ -509,9 +578,164 @@ public static class DiagramGeometryAnalyzer
             orthoPts = [start, new(midX, start.Y), new(midX, end.Y), end];
         }
 
-        // Collapse nearly collinear intermediate points
+        var simplified = SimplifyOrthogonalPoints(orthoPts);
+
+        if (
+            (waypoints is null || waypoints.Count == 0)
+            && allShapes is { Count: > 0 }
+            && !string.IsNullOrWhiteSpace(sourceShapeId)
+        )
+        {
+            var smartPts = ComputeSmartOrthogonalPoints(
+                start,
+                end,
+                sourceAnchor,
+                targetAnchor,
+                sourceShapeId,
+                targetShapeId,
+                allShapes,
+                simplified
+            );
+            return BuildPolylinePath(smartPts);
+        }
+
+        return BuildPolylinePath(simplified);
+    }
+
+    public static Dictionary<
+        string,
+        (CanvasPointDto Start, CanvasPointDto? End)
+    > ComputeDistributedAnchorPoints(
+        IReadOnlyList<CanvasConnectionDto> connections,
+        IReadOnlyDictionary<string, CanvasShapeDto> shapeMap
+    )
+    {
+        var result = new Dictionary<string, (CanvasPointDto Start, CanvasPointDto? End)>(
+            connections.Count,
+            StringComparer.Ordinal
+        );
+        var buckets =
+            new Dictionary<
+                (string ShapeId, string Anchor),
+                List<(string ConnectionId, bool IsSource, double PeerCoord)>
+            >();
+
+        void AddEntry(
+            string shapeId,
+            string anchor,
+            string connectionId,
+            bool isSource,
+            CanvasPointDto peerPoint
+        )
+        {
+            var key = (shapeId, anchor);
+            if (!buckets.TryGetValue(key, out var list))
+            {
+                list = [];
+                buckets[key] = list;
+            }
+            var peerCoord = anchor is "top" or "bottom" ? peerPoint.X : peerPoint.Y;
+            list.Add((connectionId, isSource, peerCoord));
+        }
+
+        foreach (var conn in connections)
+        {
+            if (!shapeMap.TryGetValue(conn.SourceShapeId, out var srcShape))
+            {
+                continue;
+            }
+
+            var rawStart = GetShapeAnchorPoint(srcShape, conn.SourceAnchor);
+            CanvasPointDto? rawEnd = null;
+
+            if (
+                !string.IsNullOrWhiteSpace(conn.TargetShapeId)
+                && !string.IsNullOrWhiteSpace(conn.TargetAnchor)
+                && shapeMap.TryGetValue(conn.TargetShapeId, out var dstShape)
+            )
+            {
+                rawEnd = GetShapeAnchorPoint(dstShape, conn.TargetAnchor);
+            }
+            else if (conn.TargetPoint is not null)
+            {
+                rawEnd = conn.TargetPoint;
+            }
+
+            result[conn.Id] = (rawStart, rawEnd);
+
+            if (rawEnd is not null)
+            {
+                AddEntry(conn.SourceShapeId, conn.SourceAnchor, conn.Id, true, rawEnd);
+                if (
+                    !string.IsNullOrWhiteSpace(conn.TargetShapeId)
+                    && !string.IsNullOrWhiteSpace(conn.TargetAnchor)
+                    && shapeMap.ContainsKey(conn.TargetShapeId)
+                )
+                {
+                    AddEntry(conn.TargetShapeId, conn.TargetAnchor, conn.Id, false, rawStart);
+                }
+            }
+        }
+
+        foreach (var (key, entries) in buckets)
+        {
+            if (entries.Count < 2 || !shapeMap.TryGetValue(key.ShapeId, out var shape))
+            {
+                continue;
+            }
+
+            entries.Sort(
+                (a, b) =>
+                {
+                    var cmp = a.PeerCoord.CompareTo(b.PeerCoord);
+                    if (cmp != 0)
+                    {
+                        return cmp;
+                    }
+                    cmp = string.CompareOrdinal(a.ConnectionId, b.ConnectionId);
+                    return cmp != 0 ? cmp : b.IsSource.CompareTo(a.IsSource);
+                }
+            );
+
+            var isHoriz = key.Anchor is "top" or "bottom";
+            var edgeLen = isHoriz ? shape.Width : shape.Height;
+            var margin = Math.Min(edgeLen * 0.4, Math.Max(12.0, edgeLen * 0.18));
+            var span = Math.Max(0.0, edgeLen - 2.0 * margin);
+
+            for (var idx = 0; idx < entries.Count; idx++)
+            {
+                var offset = margin + span * (idx / (double)(entries.Count - 1));
+                var distributedPt = key.Anchor switch
+                {
+                    "top" => new CanvasPointDto(RoundCoord(shape.X + offset), RoundCoord(shape.Y)),
+                    "bottom" => new CanvasPointDto(
+                        RoundCoord(shape.X + offset),
+                        RoundCoord(shape.Y + shape.Height)
+                    ),
+                    "left" => new CanvasPointDto(RoundCoord(shape.X), RoundCoord(shape.Y + offset)),
+                    _ => new CanvasPointDto(
+                        RoundCoord(shape.X + shape.Width),
+                        RoundCoord(shape.Y + offset)
+                    ),
+                };
+
+                var entry = entries[idx];
+                if (result.TryGetValue(entry.ConnectionId, out var cur))
+                {
+                    result[entry.ConnectionId] = entry.IsSource
+                        ? (distributedPt, cur.End)
+                        : (cur.Start, distributedPt);
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private static List<CanvasPointDto> SimplifyOrthogonalPoints(List<CanvasPointDto> points)
+    {
         var simplified = new List<CanvasPointDto>();
-        foreach (var pt in orthoPts)
+        foreach (var pt in points)
         {
             if (simplified.Count >= 2)
             {
@@ -529,12 +753,451 @@ public static class DiagramGeometryAnalyzer
             simplified.Add(pt);
         }
 
-        return BuildPolylinePath(simplified.Count >= 2 ? simplified : orthoPts);
+        return simplified.Count >= 2 ? simplified : points;
+    }
+
+    private static List<CanvasPointDto> ComputeSmartOrthogonalPoints(
+        CanvasPointDto start,
+        CanvasPointDto end,
+        string? sourceAnchor,
+        string? targetAnchor,
+        string sourceShapeId,
+        string? targetShapeId,
+        IReadOnlyList<CanvasShapeDto> allShapes,
+        List<CanvasPointDto> heuristicPoints
+    )
+    {
+        var candidates = allShapes
+            .Where(s => s.Type != "frame" && s.Id != sourceShapeId && s.Id != targetShapeId)
+            .ToList();
+        if (candidates.Count == 0)
+        {
+            return heuristicPoints;
+        }
+
+        var fastCheckObstacles = candidates
+            .Select(s =>
+                (
+                    Left: s.X - 14.0,
+                    Top: s.Y - 14.0,
+                    Right: s.X + s.Width + 14.0,
+                    Bottom: s.Y + s.Height + 14.0
+                )
+            )
+            .ToList();
+
+        if (!PolylineIntersectsRects(heuristicPoints, fastCheckObstacles))
+        {
+            return heuristicPoints;
+        }
+
+        const double stubDist = 20.0;
+        var pStartStub = GetAnchorOffset(start, sourceAnchor, stubDist);
+        var pEndStub = GetAnchorOffset(end, targetAnchor, stubDist);
+
+        const double corrPad = 160.0;
+        var corrMinX =
+            Math.Min(Math.Min(start.X, pStartStub.X), Math.Min(end.X, pEndStub.X)) - corrPad;
+        var corrMaxX =
+            Math.Max(Math.Max(start.X, pStartStub.X), Math.Max(end.X, pEndStub.X)) + corrPad;
+        var corrMinY =
+            Math.Min(Math.Min(start.Y, pStartStub.Y), Math.Min(end.Y, pEndStub.Y)) - corrPad;
+        var corrMaxY =
+            Math.Max(Math.Max(start.Y, pStartStub.Y), Math.Max(end.Y, pEndStub.Y)) + corrPad;
+        var midWorldX = (start.X + end.X) / 2.0;
+        var midWorldY = (start.Y + end.Y) / 2.0;
+
+        var nearbyShapes = candidates
+            .Where(s =>
+                s.X + s.Width >= corrMinX
+                && s.X <= corrMaxX
+                && s.Y + s.Height >= corrMinY
+                && s.Y <= corrMaxY
+            )
+            .OrderBy(s =>
+                double.Hypot(s.X + s.Width / 2.0 - midWorldX, s.Y + s.Height / 2.0 - midWorldY)
+            )
+            .Take(40)
+            .ToList();
+
+        if (nearbyShapes.Count == 0)
+        {
+            return heuristicPoints;
+        }
+
+        const double pad = 16.0;
+        var obstacles = nearbyShapes
+            .Select(s =>
+                (
+                    Left: s.X - pad,
+                    Top: s.Y - pad,
+                    Right: s.X + s.Width + pad,
+                    Bottom: s.Y + s.Height + pad
+                )
+            )
+            .ToList();
+
+        var softObstacles = allShapes
+            .Where(s => s.Id == sourceShapeId || s.Id == targetShapeId)
+            .Select(s =>
+                (
+                    Left: s.X + 2.0,
+                    Top: s.Y + 2.0,
+                    Right: s.X + s.Width - 2.0,
+                    Bottom: s.Y + s.Height - 2.0
+                )
+            )
+            .Where(r => r.Left < r.Right && r.Top < r.Bottom)
+            .ToList();
+
+        var xsRaw = new List<double>
+        {
+            pStartStub.X,
+            pEndStub.X,
+            (pStartStub.X + pEndStub.X) / 2.0,
+            Math.Min(pStartStub.X, pEndStub.X) - 48.0,
+            Math.Max(pStartStub.X, pEndStub.X) + 48.0,
+        };
+        var ysRaw = new List<double>
+        {
+            pStartStub.Y,
+            pEndStub.Y,
+            (pStartStub.Y + pEndStub.Y) / 2.0,
+            Math.Min(pStartStub.Y, pEndStub.Y) - 48.0,
+            Math.Max(pStartStub.Y, pEndStub.Y) + 48.0,
+        };
+
+        foreach (var obs in obstacles)
+        {
+            xsRaw.Add(obs.Left);
+            xsRaw.Add(obs.Right);
+            ysRaw.Add(obs.Top);
+            ysRaw.Add(obs.Bottom);
+        }
+
+        var xs = DeduplicateSortedCoords(xsRaw);
+        var ys = DeduplicateSortedCoords(ysRaw);
+        var nx = xs.Count;
+        var ny = ys.Count;
+
+        var startIx = FindNearestCoordIndex(xs, pStartStub.X);
+        var startIy = FindNearestCoordIndex(ys, pStartStub.Y);
+        var goalIx = FindNearestCoordIndex(xs, pEndStub.X);
+        var goalIy = FindNearestCoordIndex(ys, pEndStub.Y);
+
+        var initialDir =
+            sourceAnchor is "left" or "right" ? 1
+            : sourceAnchor is "top" or "bottom" ? 2
+            : 0;
+
+        int EncodeKey(int ix, int iy, int dir) => (iy * nx + ix) * 3 + dir;
+        double HeuristicGoal(int ix, int iy) =>
+            Math.Abs(xs[ix] - xs[goalIx]) + Math.Abs(ys[iy] - ys[goalIy]);
+
+        var startKey = EncodeKey(startIx, startIy, initialDir);
+        var heap = new PriorityQueue<(int Key, int Ix, int Iy, int Dir, double G), double>();
+        var bestG = new Dictionary<int, double> { [startKey] = 0.0 };
+        var cameFrom = new Dictionary<int, int>();
+        var stateCoords = new Dictionary<int, (int Ix, int Iy)> { [startKey] = (startIx, startIy) };
+
+        heap.Enqueue(
+            (startKey, startIx, startIy, initialDir, 0.0),
+            HeuristicGoal(startIx, startIy)
+        );
+
+        ReadOnlySpan<(int Dx, int Dy, int MoveDir)> dirs =
+        [
+            (1, 0, 1),
+            (-1, 0, 1),
+            (0, 1, 2),
+            (0, -1, 2),
+        ];
+
+        const double bendPenalty = 35.0;
+        const double softPenalty = 500.0;
+        const int maxExpanded = 2500;
+        var expanded = 0;
+        int? goalKey = null;
+
+        while (heap.Count > 0 && expanded < maxExpanded)
+        {
+            var curr = heap.Dequeue();
+            if (bestG.TryGetValue(curr.Key, out var knownBest) && curr.G > knownBest)
+            {
+                continue;
+            }
+
+            if (curr.Ix == goalIx && curr.Iy == goalIy)
+            {
+                goalKey = curr.Key;
+                break;
+            }
+
+            expanded++;
+            var currPt = new CanvasPointDto(xs[curr.Ix], ys[curr.Iy]);
+
+            foreach (var (dx, dy, moveDir) in dirs)
+            {
+                var nix = curr.Ix + dx;
+                var niy = curr.Iy + dy;
+                if (nix < 0 || nix >= nx || niy < 0 || niy >= ny)
+                {
+                    continue;
+                }
+
+                var nextPt = new CanvasPointDto(xs[nix], ys[niy]);
+                if (SegmentIntersectsAnyRect(currPt, nextPt, obstacles))
+                {
+                    continue;
+                }
+
+                var edgeCost = Math.Abs(nextPt.X - currPt.X) + Math.Abs(nextPt.Y - currPt.Y);
+                if (curr.Dir != 0 && curr.Dir != moveDir)
+                {
+                    edgeCost += bendPenalty;
+                }
+                if (
+                    softObstacles.Count > 0
+                    && SegmentIntersectsAnyRect(currPt, nextPt, softObstacles)
+                )
+                {
+                    edgeCost += softPenalty;
+                }
+
+                var nextG = curr.G + edgeCost;
+                var nextKey = EncodeKey(nix, niy, moveDir);
+                if (!bestG.TryGetValue(nextKey, out var prevG) || nextG < prevG)
+                {
+                    bestG[nextKey] = nextG;
+                    cameFrom[nextKey] = curr.Key;
+                    stateCoords[nextKey] = (nix, niy);
+                    heap.Enqueue(
+                        (nextKey, nix, niy, moveDir, nextG),
+                        nextG + HeuristicGoal(nix, niy)
+                    );
+                }
+            }
+        }
+
+        if (goalKey is null)
+        {
+            return heuristicPoints;
+        }
+
+        var gridPath = new List<CanvasPointDto>();
+        int? traceKey = goalKey;
+        while (traceKey.HasValue)
+        {
+            if (stateCoords.TryGetValue(traceKey.Value, out var coord))
+            {
+                gridPath.Add(new(xs[coord.Ix], ys[coord.Iy]));
+            }
+            traceKey = cameFrom.TryGetValue(traceKey.Value, out var prev) ? prev : null;
+        }
+        gridPath.Reverse();
+
+        var fullPath = new List<CanvasPointDto>(gridPath.Count + 2) { start };
+        fullPath.AddRange(gridPath);
+        fullPath.Add(end);
+        return SimplifyOrthogonalPoints(fullPath);
+    }
+
+    private static bool SegmentIntersectsAnyRect(
+        CanvasPointDto p1,
+        CanvasPointDto p2,
+        List<(double Left, double Top, double Right, double Bottom)> rects
+    )
+    {
+        var minX = Math.Min(p1.X, p2.X);
+        var maxX = Math.Max(p1.X, p2.X);
+        var minY = Math.Min(p1.Y, p2.Y);
+        var maxY = Math.Max(p1.Y, p2.Y);
+
+        foreach (var r in rects)
+        {
+            if (Math.Abs(p1.Y - p2.Y) <= 0.5)
+            {
+                if (p1.Y > r.Top && p1.Y < r.Bottom && maxX > r.Left && minX < r.Right)
+                {
+                    return true;
+                }
+            }
+            else if (Math.Abs(p1.X - p2.X) <= 0.5)
+            {
+                if (p1.X > r.Left && p1.X < r.Right && maxY > r.Top && minY < r.Bottom)
+                {
+                    return true;
+                }
+            }
+            else if (maxX > r.Left && minX < r.Right && maxY > r.Top && minY < r.Bottom)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool PolylineIntersectsRects(
+        List<CanvasPointDto> points,
+        List<(double Left, double Top, double Right, double Bottom)> rects
+    )
+    {
+        for (var i = 0; i < points.Count - 1; i++)
+        {
+            if (SegmentIntersectsAnyRect(points[i], points[i + 1], rects))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static List<double> DeduplicateSortedCoords(List<double> coords)
+    {
+        coords.Sort();
+        var unique = new List<double>(coords.Count);
+        foreach (var c in coords)
+        {
+            if (unique.Count == 0 || Math.Abs(c - unique[^1]) > 1.0)
+            {
+                unique.Add(RoundCoord(c));
+            }
+        }
+        return unique;
+    }
+
+    private static int FindNearestCoordIndex(List<double> sorted, double target)
+    {
+        var bestIdx = 0;
+        var bestDiff = double.PositiveInfinity;
+        for (var i = 0; i < sorted.Count; i++)
+        {
+            var diff = Math.Abs(sorted[i] - target);
+            if (diff < bestDiff)
+            {
+                bestDiff = diff;
+                bestIdx = i;
+            }
+        }
+        return bestIdx;
+    }
+
+    private static List<CanvasPointDto> SampleCurvedPathPoints(
+        IReadOnlyList<CanvasPointDto> pts,
+        string? sourceAnchor,
+        string? targetAnchor,
+        bool isSelfLoop
+    )
+    {
+        if (pts.Count < 2)
+        {
+            return [.. pts];
+        }
+
+        const int stepsPerSegment = 12;
+        var sampled = new List<CanvasPointDto>();
+
+        void SampleCubic(
+            CanvasPointDto p0,
+            double cx1,
+            double cy1,
+            double cx2,
+            double cy2,
+            CanvasPointDto p1,
+            bool includeStart
+        )
+        {
+            for (var s = includeStart ? 0 : 1; s <= stepsPerSegment; s++)
+            {
+                var t = s / (double)stepsPerSegment;
+                var u = 1.0 - t;
+                var x =
+                    u * u * u * p0.X + 3 * u * u * t * cx1 + 3 * u * t * t * cx2 + t * t * t * p1.X;
+                var y =
+                    u * u * u * p0.Y + 3 * u * u * t * cy1 + 3 * u * t * t * cy2 + t * t * t * p1.Y;
+                sampled.Add(new(RoundCoord(x), RoundCoord(y)));
+            }
+        }
+
+        var startNormal = GetAnchorNormal(sourceAnchor);
+        var endNormal = GetAnchorNormal(targetAnchor);
+
+        if (!isSelfLoop && pts.Count == 2)
+        {
+            var p0 = pts[0];
+            var p1 = pts[1];
+            var dist = double.Hypot(p1.X - p0.X, p1.Y - p0.Y);
+            var stubLen = Math.Max(28, dist * 0.35);
+
+            var cx1 = startNormal.HasValue
+                ? p0.X + startNormal.Value.dx * stubLen
+                : p0.X + (p1.X - p0.X) * 0.35;
+            var cy1 = startNormal.HasValue ? p0.Y + startNormal.Value.dy * stubLen : p0.Y;
+            var cx2 = endNormal.HasValue
+                ? p1.X + endNormal.Value.dx * stubLen
+                : p1.X - (p1.X - p0.X) * 0.35;
+            var cy2 = endNormal.HasValue ? p1.Y + endNormal.Value.dy * stubLen : p1.Y;
+
+            SampleCubic(p0, cx1, cy1, cx2, cy2, p1, includeStart: true);
+            return sampled;
+        }
+
+        for (var i = 0; i < pts.Count - 1; i++)
+        {
+            var p1 = pts[i];
+            var p2 = pts[i + 1];
+            var segDist = double.Hypot(p2.X - p1.X, p2.Y - p1.Y);
+            var tangentScale = Math.Max(28, segDist * 0.4);
+
+            double cp1x,
+                cp1y;
+            if (!isSelfLoop && i == 0 && startNormal.HasValue)
+            {
+                cp1x = p1.X + startNormal.Value.dx * tangentScale;
+                cp1y = p1.Y + startNormal.Value.dy * tangentScale;
+            }
+            else
+            {
+                var p0 = i > 0 ? pts[i - 1] : p1;
+                cp1x = p1.X + (p2.X - p0.X) / 6.0;
+                cp1y = p1.Y + (p2.Y - p0.Y) / 6.0;
+            }
+
+            double cp2x,
+                cp2y;
+            if (!isSelfLoop && i == pts.Count - 2 && endNormal.HasValue)
+            {
+                cp2x = p2.X + endNormal.Value.dx * tangentScale;
+                cp2y = p2.Y + endNormal.Value.dy * tangentScale;
+            }
+            else
+            {
+                var p3 = i + 2 < pts.Count ? pts[i + 2] : p2;
+                cp2x = p2.X - (p3.X - p1.X) / 6.0;
+                cp2y = p2.Y - (p3.Y - p1.Y) / 6.0;
+            }
+
+            SampleCubic(p1, cp1x, cp1y, cp2x, cp2y, p2, includeStart: i == 0);
+        }
+
+        return sampled;
     }
 
     public static (string Path, ConnectionRouteDto Route)? ComputeConnectionRoute(
         CanvasConnectionDto conn,
         IReadOnlyDictionary<string, CanvasShapeDto> shapeMap
+    ) => ComputeConnectionRoute(conn, shapeMap, null, null);
+
+    internal static (
+        string Path,
+        ConnectionRouteDto Route,
+        List<CanvasPointDto>? SampledCurvePoints
+    )? ComputeConnectionRouteWithCurveSamples(
+        CanvasConnectionDto conn,
+        IReadOnlyDictionary<string, CanvasShapeDto> shapeMap,
+        IReadOnlyDictionary<string, (CanvasPointDto Start, CanvasPointDto? End)>? distributedPorts,
+        IReadOnlyList<CanvasShapeDto>? allShapes
     )
     {
         if (!shapeMap.TryGetValue(conn.SourceShapeId, out var sourceShape))
@@ -543,6 +1206,7 @@ public static class DiagramGeometryAnalyzer
         }
 
         var start = GetShapeAnchorPoint(sourceShape, conn.SourceAnchor);
+
         CanvasPointDto end;
         if (
             !string.IsNullOrWhiteSpace(conn.TargetShapeId)
@@ -561,6 +1225,18 @@ public static class DiagramGeometryAnalyzer
             return null;
         }
 
+        if (
+            distributedPorts is not null
+            && distributedPorts.TryGetValue(conn.Id, out var distEntry)
+        )
+        {
+            start = distEntry.Start;
+            if (distEntry.End is not null)
+            {
+                end = distEntry.End;
+            }
+        }
+
         var isSelfLoop =
             conn.TargetShapeId == conn.SourceShapeId
             && !string.IsNullOrWhiteSpace(conn.TargetAnchor)
@@ -573,10 +1249,23 @@ public static class DiagramGeometryAnalyzer
             conn.SourceAnchor,
             conn.TargetAnchor,
             conn.Waypoints,
-            isSelfLoop ? sourceShape : null
+            isSelfLoop ? sourceShape : null,
+            conn.SourceShapeId,
+            conn.TargetShapeId,
+            allShapes
         );
 
         var roundedPoints = rawPoints.Select(RoundPoint).ToList();
+        var sampledCurvePoints =
+            conn.Routing == "curved"
+                ? SampleCurvedPathPoints(
+                    roundedPoints,
+                    conn.SourceAnchor,
+                    conn.TargetAnchor,
+                    isSelfLoop
+                )
+                : null;
+        var boundsPoints = sampledCurvePoints ?? roundedPoints;
 
         ElementBoundsDto? labelBounds = null;
         if (!string.IsNullOrWhiteSpace(conn.Text))
@@ -593,7 +1282,7 @@ public static class DiagramGeometryAnalyzer
         var maxX = double.NegativeInfinity;
         var maxY = double.NegativeInfinity;
 
-        foreach (var pt in roundedPoints)
+        foreach (var pt in boundsPoints)
         {
             minX = Math.Min(minX, pt.X);
             minY = Math.Min(minY, pt.Y);
@@ -627,7 +1316,25 @@ public static class DiagramGeometryAnalyzer
             LabelBounds: labelBounds
         );
 
-        return (path, route);
+        return (path, route, sampledCurvePoints);
+    }
+
+    public static (string Path, ConnectionRouteDto Route)? ComputeConnectionRoute(
+        CanvasConnectionDto conn,
+        IReadOnlyDictionary<string, CanvasShapeDto> shapeMap,
+        IReadOnlyDictionary<string, (CanvasPointDto Start, CanvasPointDto? End)>? distributedPorts,
+        IReadOnlyList<CanvasShapeDto>? allShapes
+    )
+    {
+        if (
+            ComputeConnectionRouteWithCurveSamples(conn, shapeMap, distributedPorts, allShapes) is
+            { } computed
+        )
+        {
+            return (computed.Path, computed.Route);
+        }
+
+        return null;
     }
 
     public static DiagramGeometryReportDto Analyze(
@@ -669,12 +1376,27 @@ public static class DiagramGeometryAnalyzer
             shapeBounds.Add(new ShapeGeometryDto(shape.Id, shape.Type, containingFrameId, bounds));
         }
 
+        var allShapesList = shapeMap.Values.ToList();
+        var distributedPorts = ComputeDistributedAnchorPoints(connections, shapeMap);
         var connectionRoutes = new List<ConnectionRouteDto>(connections.Count);
+        var curveSamples = new Dictionary<string, List<CanvasPointDto>>(StringComparer.Ordinal);
         foreach (var conn in connections)
         {
-            if (ComputeConnectionRoute(conn, shapeMap) is { } computed)
+            if (
+                ComputeConnectionRouteWithCurveSamples(
+                    conn,
+                    shapeMap,
+                    distributedPorts,
+                    allShapesList
+                ) is
+                { } computed
+            )
             {
                 connectionRoutes.Add(computed.Route);
+                if (computed.SampledCurvePoints is not null)
+                {
+                    curveSamples[conn.Id] = computed.SampledCurvePoints;
+                }
             }
         }
 
@@ -721,7 +1443,7 @@ public static class DiagramGeometryAnalyzer
 
         var overlappingShapes = DetectOverlappingShapes(shapeBounds);
         var sharedTrunks = DetectSharedConnectorTrunks(connectionRoutes);
-        var crossings = DetectConnectorShapeCrossings(shapeBounds, connectionRoutes);
+        var crossings = DetectConnectorShapeCrossings(shapeBounds, connectionRoutes, curveSamples);
 
         var hasIssues =
             overlappingShapes.Count > 0 || sharedTrunks.Count > 0 || crossings.Count > 0;
@@ -1038,7 +1760,8 @@ public static class DiagramGeometryAnalyzer
 
     private static List<ConnectorShapeCrossingIssueDto> DetectConnectorShapeCrossings(
         IReadOnlyList<ShapeGeometryDto> shapeBounds,
-        IReadOnlyList<ConnectionRouteDto> routes
+        IReadOnlyList<ConnectionRouteDto> routes,
+        IReadOnlyDictionary<string, List<CanvasPointDto>>? sampledCurvePoints = null
     )
     {
         var issues = new List<ConnectorShapeCrossingIssueDto>();
@@ -1049,7 +1772,13 @@ public static class DiagramGeometryAnalyzer
                 break;
             }
 
-            if (route.RoutePoints.Count < 2)
+            IReadOnlyList<CanvasPointDto> checkPoints =
+                sampledCurvePoints is not null
+                && sampledCurvePoints.TryGetValue(route.Id, out var curvePts)
+                    ? curvePts
+                    : route.RoutePoints;
+
+            if (checkPoints.Count < 2)
             {
                 continue;
             }
@@ -1079,12 +1808,12 @@ public static class DiagramGeometryAnalyzer
                     continue;
                 }
 
-                for (var i = 0; i < route.RoutePoints.Count - 1; i++)
+                for (var i = 0; i < checkPoints.Count - 1; i++)
                 {
                     if (
                         SegmentIntersectsAabb(
-                            route.RoutePoints[i],
-                            route.RoutePoints[i + 1],
+                            checkPoints[i],
+                            checkPoints[i + 1],
                             minX,
                             minY,
                             maxX,

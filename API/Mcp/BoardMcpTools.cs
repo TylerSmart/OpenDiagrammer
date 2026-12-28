@@ -13,6 +13,7 @@ public sealed class BoardMcpTools(
     IBoardService boardService,
     IBoardDiagramService boardDiagramService,
     IBoardMemberService boardMemberService,
+    IBoardShareLinkService boardShareLinkService,
     IBoardRealtimeNotifier realtimeNotifier,
     IUserContext userContext
 )
@@ -642,6 +643,12 @@ public sealed class BoardMcpTools(
             bool? hideOthersWriting = null,
         [Description("Optional breakout participant groups.")]
             IReadOnlyList<ThinkModeGroupDto>? groups = null,
+        [Description("Optional Think Mode 2.0 phase: ideate, cluster, vote, or discuss.")]
+            string? phase = null,
+        [Description("Optional dot votes allowed per participant during Vote phase (1-20).")]
+            int? votesPerUser = null,
+        [Description("Whether sticky notes hide author badges (true anonymous mode).")]
+            bool? anonymousStickies = null,
         ClaimsPrincipal? user = null,
         CancellationToken cancellationToken = default
     )
@@ -657,7 +664,48 @@ public sealed class BoardMcpTools(
                         TimerSeconds: timerSeconds,
                         ViewerParticipation: viewerParticipation,
                         HideOthersWriting: hideOthersWriting,
-                        Groups: groups
+                        Groups: groups,
+                        Phase: phase,
+                        VotesPerUser: votesPerUser,
+                        AnonymousStickies: anonymousStickies
+                    ),
+                    cancellationToken
+                )
+        );
+    }
+
+    [McpServerTool(
+        Name = "synthesize_think_mode",
+        ReadOnly = false,
+        Destructive = false,
+        Idempotent = false,
+        OpenWorld = false
+    )]
+    [Description(
+        "Cluster Think Mode sticky notes into themed frames sorted by dot-vote count (auto-clusters by shared keywords if clusters are omitted, or accepts explicit AI-curated clusters)."
+    )]
+    public Task<CallToolResult> SynthesizeThinkModeAsync(
+        [Description("Board unique ID (Guid).")] Guid boardId,
+        [Description("Optional explicit cluster groupings with titles and sticky note IDs.")]
+            IReadOnlyList<ThinkModeClusterInput>? clusters = null,
+        [Description("Optional flag to tint sticky notes with their cluster frame color.")]
+            bool applyClusterColors = false,
+        [Description("Optional revision title to save after clustering.")]
+            string? saveRevisionTitle = null,
+        ClaimsPrincipal? user = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return McpToolResultHelper.ExecuteAsync(
+            user,
+            async () =>
+                await boardDiagramService.SynthesizeThinkModeAsync(
+                    CurrentUserId,
+                    boardId,
+                    new SynthesizeThinkModeRequest(
+                        Clusters: clusters,
+                        ApplyClusterColors: applyClusterColors,
+                        SaveRevisionTitle: saveRevisionTitle
                     ),
                     cancellationToken
                 )
@@ -1018,5 +1066,336 @@ public sealed class BoardMcpTools(
                 }
             }
         );
+    }
+
+    [McpServerTool(
+        Name = "export_mermaid",
+        ReadOnly = true,
+        Destructive = false,
+        Idempotent = true,
+        OpenWorld = false
+    )]
+    [Description(
+        "Export an OpenDiagrammer board as Mermaid syntax (auto, flowchart, flowchart-lr, flowchart-td, classDiagram, or erDiagram)."
+    )]
+    public Task<CallToolResult> ExportMermaidAsync(
+        [Description("Board unique ID (Guid).")] Guid boardId,
+        [Description(
+            "Mermaid output type: auto (default), flowchart, flowchart-lr, flowchart-td, classDiagram, or erDiagram."
+        )]
+            string? diagramType = "auto",
+        ClaimsPrincipal? user = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return McpToolResultHelper.ExecuteAsync(
+            user,
+            async () =>
+                await boardDiagramService.ExportMermaidAsync(
+                    CurrentUserId,
+                    boardId,
+                    diagramType,
+                    cancellationToken
+                )
+        );
+    }
+
+    [McpServerTool(
+        Name = "import_mermaid",
+        ReadOnly = false,
+        Destructive = false,
+        Idempotent = false,
+        OpenWorld = false
+    )]
+    [Description(
+        "Parse Mermaid syntax (flowchart/graph, classDiagram, or erDiagram) and create a new board or append/replace on an existing board."
+    )]
+    public Task<CallToolResult> ImportMermaidAsync(
+        [Description("Mermaid diagram source code (markdown fences allowed).")] string mermaidCode,
+        [Description("New board name when boardId is omitted.")] string? name = null,
+        [Description("Optional new board description.")] string? description = null,
+        [Description("Existing board ID to import into; omit to create a new board.")]
+            Guid? boardId = null,
+        [Description("Replace existing shapes on boardId instead of appending (default false).")]
+            bool replaceExisting = false,
+        [Description("Optional layout override: TopToBottom, LeftToRight, or Grid.")]
+            DiagramLayoutMode? layout = null,
+        ClaimsPrincipal? user = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return McpToolResultHelper.ExecuteAsync(
+            user,
+            async () =>
+                await boardDiagramService.ImportMermaidAsync(
+                    CurrentUserId,
+                    new ImportMermaidRequest(
+                        MermaidCode: mermaidCode,
+                        Name: name,
+                        Description: description,
+                        BoardId: boardId,
+                        ReplaceExisting: replaceExisting,
+                        Layout: layout
+                    ),
+                    cancellationToken
+                )
+        );
+    }
+
+    [McpServerTool(
+        Name = "import_sql_erd",
+        ReadOnly = false,
+        Destructive = false,
+        Idempotent = false,
+        OpenWorld = false
+    )]
+    [Description(
+        "Parse SQL DDL (CREATE TABLE and ALTER TABLE FOREIGN KEY) and generate ER tables with crow's-foot relationship connectors."
+    )]
+    public Task<CallToolResult> ImportSqlErdAsync(
+        [Description("SQL DDL script containing CREATE TABLE statements.")] string sqlDdl,
+        [Description("New board name when boardId is omitted.")] string? name = null,
+        [Description("Optional new board description.")] string? description = null,
+        [Description("Existing board ID to import into; omit to create a new board.")]
+            Guid? boardId = null,
+        [Description("Replace existing shapes on boardId instead of appending (default false).")]
+            bool replaceExisting = false,
+        [Description("Optional layout override: TopToBottom, LeftToRight, or Grid.")]
+            DiagramLayoutMode? layout = null,
+        ClaimsPrincipal? user = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return McpToolResultHelper.ExecuteAsync(
+            user,
+            async () =>
+                await boardDiagramService.ImportSqlErdAsync(
+                    CurrentUserId,
+                    new ImportSqlErdRequest(
+                        SqlDdl: sqlDdl,
+                        Name: name,
+                        Description: description,
+                        BoardId: boardId,
+                        ReplaceExisting: replaceExisting,
+                        Layout: layout
+                    ),
+                    cancellationToken
+                )
+        );
+    }
+
+    [McpServerTool(
+        Name = "import_architecture_spec",
+        ReadOnly = false,
+        Destructive = false,
+        Idempotent = false,
+        OpenWorld = false
+    )]
+    [Description(
+        "Parse a docker-compose YAML or OpenAPI 3.x / Swagger 2.0 JSON/YAML specification into a tiered architecture diagram."
+    )]
+    public Task<CallToolResult> ImportArchitectureSpecAsync(
+        [Description("docker-compose YAML or OpenAPI JSON/YAML spec text.")] string specContent,
+        [Description("Spec format: auto (default), docker-compose, or openapi.")]
+            string format = "auto",
+        [Description("New board name when boardId is omitted.")] string? name = null,
+        [Description("Optional new board description.")] string? description = null,
+        [Description("Existing board ID to import into; omit to create a new board.")]
+            Guid? boardId = null,
+        [Description("Replace existing shapes on boardId instead of appending (default false).")]
+            bool replaceExisting = false,
+        [Description("Optional layout override: TopToBottom, LeftToRight, or Grid.")]
+            DiagramLayoutMode? layout = null,
+        ClaimsPrincipal? user = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return McpToolResultHelper.ExecuteAsync(
+            user,
+            async () =>
+                await boardDiagramService.ImportArchitectureSpecAsync(
+                    CurrentUserId,
+                    new ImportArchitectureSpecRequest(
+                        SpecContent: specContent,
+                        Format: format,
+                        Name: name,
+                        Description: description,
+                        BoardId: boardId,
+                        ReplaceExisting: replaceExisting,
+                        Layout: layout
+                    ),
+                    cancellationToken
+                )
+        );
+    }
+
+    [McpServerTool(
+        Name = "manage_share_links",
+        ReadOnly = false,
+        Destructive = true,
+        Idempotent = false,
+        OpenWorld = false
+    )]
+    [Description(
+        "List, create, or revoke public read-only share links for a board, including iframe embed paths and live Markdown SVG/PNG URLs."
+    )]
+    public Task<CallToolResult> ManageShareLinksAsync(
+        [Description("Board unique ID (Guid).")] Guid boardId,
+        [Description("Action: list, create, or revoke.")] string action,
+        [Description("Optional human-readable label when creating a share link.")]
+            string? label = null,
+        [Description("Optional frame ID to restrict the public share link to a single frame.")]
+            string? frameId = null,
+        [Description("Whether iframe embedding (/embed/{token}) is allowed (default true).")]
+            bool allowEmbed = true,
+        [Description("Optional expiration in days (1-3650) when creating a share link.")]
+            int? expiresInDays = null,
+        [Description("Share link ID (Guid; required for 'revoke').")] Guid? shareLinkId = null,
+        ClaimsPrincipal? user = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return McpToolResultHelper.ExecuteAsync(
+            user,
+            async () =>
+            {
+                var normalized = action?.Trim().ToLowerInvariant();
+                switch (normalized)
+                {
+                    case "list":
+                    {
+                        var links = await boardShareLinkService.GetShareLinksAsync(
+                            CurrentUserId,
+                            boardId,
+                            cancellationToken
+                        );
+                        return links.Select(EnrichShareLink).ToList();
+                    }
+
+                    case "create":
+                    {
+                        var created = await boardShareLinkService.CreateShareLinkAsync(
+                            CurrentUserId,
+                            boardId,
+                            new CreateBoardShareLinkRequest(
+                                Label: label,
+                                FrameId: frameId,
+                                AllowEmbed: allowEmbed,
+                                ExpiresInDays: expiresInDays
+                            ),
+                            cancellationToken
+                        );
+                        return EnrichShareLink(created);
+                    }
+
+                    case "revoke":
+                    {
+                        if (!shareLinkId.HasValue)
+                        {
+                            throw new DomainValidationException(
+                                "shareLinkId is required for revoke.",
+                                "Missing shareLinkId"
+                            );
+                        }
+
+                        var revoked = await boardShareLinkService.RevokeShareLinkAsync(
+                            CurrentUserId,
+                            boardId,
+                            shareLinkId.Value,
+                            cancellationToken
+                        );
+                        if (!revoked)
+                        {
+                            throw new NotFoundException(
+                                $"Share link '{shareLinkId.Value}' was not found on board '{boardId}'."
+                            );
+                        }
+
+                        return new
+                        {
+                            boardId,
+                            shareLinkId = shareLinkId.Value,
+                            revoked = true,
+                        };
+                    }
+
+                    default:
+                        throw new DomainValidationException(
+                            $"Unknown share link action '{action}'. Valid actions: list, create, revoke.",
+                            "Invalid share link action"
+                        );
+                }
+            }
+        );
+    }
+
+    [McpServerTool(
+        Name = "duplicate_board",
+        ReadOnly = false,
+        Destructive = false,
+        Idempotent = false,
+        OpenWorld = false
+    )]
+    [Description(
+        "Duplicate an existing board (including its diagram shapes, connections, frames, and background settings) into a new board owned by the caller."
+    )]
+    public Task<CallToolResult> DuplicateBoardAsync(
+        [Description("Source board unique ID (Guid).")] Guid boardId,
+        [Description("Optional name for the duplicated board (defaults to '<Name> (Copy)').")]
+            string? name = null,
+        ClaimsPrincipal? user = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return McpToolResultHelper.ExecuteAsync(
+            user,
+            async () =>
+            {
+                var copy = await boardService.DuplicateBoardAsync(
+                    CurrentUserId,
+                    boardId,
+                    new DuplicateBoardRequest(name),
+                    cancellationToken
+                );
+                if (copy is null)
+                {
+                    throw new NotFoundException($"Board '{boardId}' was not found.");
+                }
+
+                return new
+                {
+                    id = copy.Id,
+                    name = copy.Name,
+                    description = copy.Description,
+                    boardPath = $"/board/{copy.Id}",
+                    sourceBoardId = boardId,
+                };
+            }
+        );
+    }
+
+    private static object EnrichShareLink(BoardShareLinkDto link)
+    {
+        var alt = string.IsNullOrWhiteSpace(link.Label) ? "diagram" : link.Label.Trim();
+        return new
+        {
+            link.Id,
+            link.BoardId,
+            link.Token,
+            link.Label,
+            link.FrameId,
+            link.AllowEmbed,
+            link.ExpiresAt,
+            link.RevokedAt,
+            link.CreatedById,
+            link.CreatedByUsername,
+            link.CreatedAt,
+            link.IsActive,
+            sharePath = $"/share/{link.Token}",
+            embedPath = $"/embed/{link.Token}",
+            svgPath = $"/api/public/share/{link.Token}/svg",
+            pngPath = $"/api/public/share/{link.Token}/png",
+            markdownSnippet = $"![{alt}](/api/public/share/{link.Token}/svg)",
+        };
     }
 }

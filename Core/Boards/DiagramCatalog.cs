@@ -29,7 +29,19 @@ public static partial class DiagramCatalog
 
     public static readonly IReadOnlyList<string> ConnectionPatterns = ["solid", "dashed", "dotted"];
 
-    public static readonly IReadOnlyList<string> ConnectionMarkers = ["none", "arrow"];
+    public static readonly IReadOnlyList<string> ConnectionMarkers =
+    [
+        "none",
+        "arrow",
+        "open-arrow",
+        "hollow-triangle",
+        "hollow-diamond",
+        "filled-diamond",
+        "crow-one",
+        "crow-many",
+        "crow-zero-one",
+        "crow-zero-many",
+    ];
 
     public static readonly IReadOnlyList<string> LayoutModes =
     [
@@ -63,6 +75,7 @@ public static partial class DiagramCatalog
             "Text Note",
             ["text", "label", "note-text"]
         ),
+        new("image", "basic", "Image", 240, 160, null, ["img", "picture", "svg"]),
         new(
             "flowchart-process",
             "flowchart",
@@ -145,6 +158,15 @@ public static partial class DiagramCatalog
             100,
             "Package",
             ["package", "module", "folder", "namespace"]
+        ),
+        new(
+            "er-table",
+            "uml",
+            "ER Table",
+            200,
+            124,
+            "EntityName\n---\nPK id: uuid\nFK parent_id: uuid\nname: varchar(255)",
+            ["er", "erd", "table", "entity", "db-table"]
         ),
         new("sticky-note", "basic", "Sticky Note", 120, 120, "Note", ["sticky", "note"]),
         new("sticky-pad", "basic", "Sticky Note Pad", 130, 130, "Sticky Pad", ["pad"]),
@@ -426,9 +448,19 @@ public static partial class DiagramCatalog
         return normalized switch
         {
             "none" => "none",
-            "arrow" => "arrow",
+            "arrow" or "filled-arrow" => "arrow",
+            "open-arrow" or "open" or "open_arrow" or "vee" => "open-arrow",
+            "hollow-triangle" or "hollow_triangle" or "inheritance" or "extends" or "realization" =>
+                "hollow-triangle",
+            "hollow-diamond" or "hollow_diamond" or "aggregation" => "hollow-diamond",
+            "filled-diamond" or "filled_diamond" or "composition" => "filled-diamond",
+            "crow-one" or "crow_one" or "one" => "crow-one",
+            "crow-many" or "crow_many" or "many" => "crow-many",
+            "crow-zero-one" or "crow_zero_one" or "zero-one" or "0..1" => "crow-zero-one",
+            "crow-zero-many" or "crow_zero_many" or "zero-many" or "0..n" or "0..*" =>
+                "crow-zero-many",
             _ => throw new DomainValidationException(
-                $"Unknown connection marker '{rawMarker}'. Valid options: none, arrow.",
+                $"Unknown connection marker '{rawMarker}'. Valid options: {string.Join(", ", ConnectionMarkers)}.",
                 "Invalid connection marker"
             ),
         };
@@ -591,7 +623,8 @@ public static partial class DiagramCatalog
         UmlInterfaceSectionInput? umlInterface,
         double? requestedWidth,
         double? requestedHeight,
-        double? requestedFontSize
+        double? requestedFontSize,
+        ErTableSectionInput? erTable = null
     )
     {
         var fontSize =
@@ -622,9 +655,40 @@ public static partial class DiagramCatalog
                 : string.Empty;
             text = $"{header}\n---\n{methods}";
         }
+        else if (erTable is not null)
+        {
+            var columns = erTable.Columns is { Count: > 0 }
+                ? string.Join('\n', erTable.Columns)
+                : string.Empty;
+            text = $"{erTable.TableName}\n---\n{columns}";
+        }
         else if (text is null)
         {
             text = catalogItem.DefaultText;
+        }
+
+        if (catalogItem.Type == "er-table")
+        {
+            var (tableName, rows) = ParseErTableText(text);
+            var maxRowLen = rows.Select(r =>
+                    (r.Keys.Length > 0 ? r.Keys.Length + 2 : 0)
+                    + r.Name.Length
+                    + (r.DataType.Length > 0 ? r.DataType.Length + 2 : 0)
+                )
+                .Prepend(NormalizeHtmlToText(tableName).Length)
+                .Max();
+            var autoWidth = Math.Clamp(Math.Round(maxRowLen * fontSize * 0.62 + 44), 190, 420);
+            var width = Math.Max(MinShapeWidth, Math.Round(requestedWidth ?? autoWidth));
+            var minRequiredHeight = ComputeErTableRequiredHeight(tableName, rows, fontSize, width);
+            var height = Math.Max(
+                MinShapeHeight,
+                Math.Round(
+                    requestedHeight is > 0
+                        ? Math.Max(requestedHeight.Value, minRequiredHeight)
+                        : minRequiredHeight
+                )
+            );
+            return (text, width, height);
         }
 
         if (catalogItem.Type == "uml-class")
@@ -778,6 +842,230 @@ public static partial class DiagramCatalog
         return headerH + attrH + methodH;
     }
 
+    public sealed record ErTableRowDto(string Keys, string Name, string DataType);
+
+    public static (string TableName, List<ErTableRowDto> Rows) ParseErTableText(string? text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return (
+                "EntityName",
+                [
+                    new("PK", "id", "uuid"),
+                    new("FK", "parent_id", "uuid"),
+                    new(string.Empty, "name", "varchar(255)"),
+                ]
+            );
+        }
+
+        var parts = UmlDividerRegex().Split(text);
+        string headerRaw;
+        string bodyRaw;
+        if (parts.Length > 1)
+        {
+            headerRaw = parts[0];
+            bodyRaw = string.Join('\n', parts.Skip(1));
+        }
+        else
+        {
+            var lines = NormalizeHtmlToText(text)
+                .Split(
+                    '\n',
+                    StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
+                );
+            if (lines.Length == 0)
+            {
+                return ("EntityName", []);
+            }
+            headerRaw = lines[0];
+            bodyRaw = lines.Length > 1 ? string.Join('\n', lines.Skip(1)) : string.Empty;
+        }
+
+        var tableName = NormalizeHtmlToText(headerRaw).Trim();
+        if (string.IsNullOrEmpty(tableName))
+        {
+            tableName = "EntityName";
+        }
+
+        var rows = new List<ErTableRowDto>();
+        foreach (
+            var line in NormalizeHtmlToText(bodyRaw)
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        )
+        {
+            var remaining = line;
+            var keys = string.Empty;
+            var keyMatch = ErColumnKeyPrefixRegex().Match(remaining);
+            if (keyMatch.Success)
+            {
+                var rawKeys = keyMatch
+                    .Groups[1]
+                    .Value.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries);
+                keys = string.Join(",", rawKeys.Select(k => k.ToUpperInvariant()));
+                remaining = keyMatch.Groups[2].Value.Trim();
+            }
+
+            var colonIdx = remaining.IndexOf(':');
+            if (colonIdx >= 0)
+            {
+                var colName = remaining[..colonIdx].Trim();
+                var colType = remaining[(colonIdx + 1)..].Trim();
+                rows.Add(new(keys, colName, colType));
+            }
+            else
+            {
+                rows.Add(new(keys, remaining, string.Empty));
+            }
+        }
+
+        return (tableName, rows);
+    }
+
+    public static double ComputeErTableRequiredHeight(
+        string tableName,
+        IReadOnlyList<ErTableRowDto> rows,
+        double fontSize = 13,
+        double? width = null
+    )
+    {
+        var lineH = Math.Max(18, Math.Round(fontSize * 1.4));
+        var headerLines = CountVisualLines(NormalizeHtmlToText(tableName), width, fontSize);
+        var headerH = Math.Max(34, headerLines * lineH + 14);
+        const double rowH = 24.0;
+        var bodyH = Math.Max(1, rows.Count) * rowH + 10;
+        return Math.Max(84, headerH + bodyH);
+    }
+
+    public static string? SanitizeAndValidateImageUrl(string? imageUrl)
+    {
+        if (string.IsNullOrWhiteSpace(imageUrl))
+        {
+            return null;
+        }
+
+        var trimmed = imageUrl.Trim();
+        if (trimmed.Length > 2_500_000)
+        {
+            throw new DomainValidationException(
+                "Embedded image data URL exceeds the maximum length of 2.5 MB.",
+                "Invalid image URL"
+            );
+        }
+
+        var match = SafeImageDataUrlRegex().Match(trimmed);
+        if (!match.Success)
+        {
+            throw new DomainValidationException(
+                "ImageUrl must be a base64-encoded data URL (png, jpeg, webp, gif, or svg+xml).",
+                "Invalid image URL"
+            );
+        }
+
+        var mime = match.Groups[1].Value;
+        var b64 = match.Groups[2].Value;
+        byte[] decodedBytes;
+        try
+        {
+            decodedBytes = Convert.FromBase64String(b64);
+        }
+        catch (FormatException)
+        {
+            throw new DomainValidationException(
+                "ImageUrl contains invalid base64 data.",
+                "Invalid image URL"
+            );
+        }
+
+        if (string.Equals(mime, "svg+xml", StringComparison.OrdinalIgnoreCase))
+        {
+            var svgText = global::System.Text.Encoding.UTF8.GetString(decodedBytes);
+            if (UnsafeSvgPatternRegex().IsMatch(svgText))
+            {
+                throw new DomainValidationException(
+                    "SVG image contains disallowed scripting or active content.",
+                    "Unsafe SVG content"
+                );
+            }
+        }
+
+        return trimmed;
+    }
+
+    public static string? SanitizeAndValidateExternalUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return null;
+        }
+
+        var trimmed = url.Trim();
+        if (trimmed.Length > 2048)
+        {
+            throw new DomainValidationException(
+                "ExternalUrl must be 2048 characters or fewer.",
+                "Invalid external URL"
+            );
+        }
+
+        if (
+            !Uri.TryCreate(trimmed, UriKind.Absolute, out var parsed)
+            || (
+                !string.Equals(parsed.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(
+                    parsed.Scheme,
+                    Uri.UriSchemeHttps,
+                    StringComparison.OrdinalIgnoreCase
+                )
+            )
+        )
+        {
+            throw new DomainValidationException(
+                "ExternalUrl must be an absolute http:// or https:// URL.",
+                "Invalid external URL"
+            );
+        }
+
+        return trimmed;
+    }
+
+    public static string? SanitizeAndValidateLinkBoardId(string? linkBoardId)
+    {
+        if (string.IsNullOrWhiteSpace(linkBoardId))
+        {
+            return null;
+        }
+
+        var trimmed = linkBoardId.Trim();
+        if (!Guid.TryParse(trimmed, out var parsed) || parsed == Guid.Empty)
+        {
+            throw new DomainValidationException(
+                $"Invalid linkBoardId '{linkBoardId}'. Expected a non-empty GUID.",
+                "Invalid linkBoardId"
+            );
+        }
+
+        return parsed.ToString("D");
+    }
+
+    public static string? SanitizeLinkFrameId(string? linkFrameId)
+    {
+        if (string.IsNullOrWhiteSpace(linkFrameId))
+        {
+            return null;
+        }
+
+        var trimmed = linkFrameId.Trim();
+        if (trimmed.Length > 120)
+        {
+            throw new DomainValidationException(
+                "LinkFrameId must be 120 characters or fewer.",
+                "Invalid linkFrameId"
+            );
+        }
+
+        return trimmed;
+    }
+
     public static double ComputeUmlInterfaceRequiredHeight(
         string interfaceName,
         string methods,
@@ -831,6 +1119,14 @@ public static partial class DiagramCatalog
         }
 
         var trimmed = color.Trim();
+        if (
+            string.Equals(trimmed, "transparent", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "none", StringComparison.OrdinalIgnoreCase)
+        )
+        {
+            return "none";
+        }
+
         if (!trimmed.Contains("var(", StringComparison.Ordinal))
         {
             return trimmed;
@@ -961,4 +1257,19 @@ public static partial class DiagramCatalog
 
     [GeneratedRegex(@"var\((--[^,)]+)(?:,\s*([^)]+))?\)")]
     private static partial Regex CssVarRegex();
+
+    [GeneratedRegex(@"^((?:(?:PK|FK|UK|NN)(?:\s*,\s*|\s+))+)(.+)$", RegexOptions.IgnoreCase)]
+    private static partial Regex ErColumnKeyPrefixRegex();
+
+    [GeneratedRegex(
+        @"^data:image/(png|jpeg|jpg|webp|gif|svg\+xml);base64,([A-Za-z0-9+/=]+)$",
+        RegexOptions.IgnoreCase
+    )]
+    private static partial Regex SafeImageDataUrlRegex();
+
+    [GeneratedRegex(
+        @"<(?:script|foreignObject|iframe|object|embed|link|meta|base|audio|video|form)\b|javascript\s*:|expression\s*\(|data:text/html|\bon[a-z]+\s*=",
+        RegexOptions.IgnoreCase
+    )]
+    private static partial Regex UnsafeSvgPatternRegex();
 }

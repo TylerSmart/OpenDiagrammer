@@ -59,7 +59,10 @@ public static class DataServiceCollectionExtensions
         services.AddScoped<IMcpOAuthService, McpOAuthService>();
         services.AddScoped<IBoardService, BoardService>();
         services.AddScoped<IBoardDiagramService, BoardDiagramService>();
+        services.AddSingleton<IBoardCrdtRoomManager, BoardCrdtRoomManager>();
         services.AddScoped<IBoardMemberService, BoardMemberService>();
+        services.AddScoped<IBoardShareLinkService, BoardShareLinkService>();
+        services.AddScoped<IBoardCommentService, BoardCommentService>();
         services.AddScoped<IUserInviteService, UserInviteService>();
         services.AddScoped<IUserManagementService, UserManagementService>();
         services.AddScoped<IUserDeletionHandler, OpenDiagrammerUserDeletionHandler>();

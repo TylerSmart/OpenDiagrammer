@@ -122,7 +122,7 @@ public sealed class BoardMemberService(
             NotificationType.BoardShared,
             "Board Shared With You",
             $"You were added to \"{board.Name}\" as {newMember.Role}.",
-            $"/boards/{board.Id}",
+            $"/board/{board.Id}",
             $"opendiagrammer-board-share-{board.Id}",
             cancellationToken
         );
@@ -201,7 +201,7 @@ public sealed class BoardMemberService(
             NotificationType.BoardRoleUpdated,
             "Board Role Updated",
             $"Your role on \"{board.Name}\" is now {targetMember.Role}.",
-            $"/boards/{board.Id}",
+            $"/board/{board.Id}",
             $"opendiagrammer-board-role-{board.Id}",
             cancellationToken
         );

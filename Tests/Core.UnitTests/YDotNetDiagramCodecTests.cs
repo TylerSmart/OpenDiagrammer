@@ -222,11 +222,298 @@ public sealed class YDotNetDiagramCodecTests
 
         var entry = shapesMap.Get(tx, "shape-double");
         Assert.IsNotNull(entry);
-        Assert.AreEqual(OutputTag.JsonObject, entry.Tag);
+        Assert.AreEqual(OutputTag.Map, entry.Tag);
 
-        var fields = entry.JsonObject;
-        Assert.IsTrue(fields.TryGetValue("zIndex", out var zIndexOutput));
+        var zIndexOutput = entry.Map.Get(tx, "zIndex");
+        Assert.IsNotNull(zIndexOutput);
         Assert.AreEqual(OutputTag.Double, zIndexOutput.Tag);
         Assert.AreEqual(3.0, zIndexOutput.Double);
+    }
+
+    [TestMethod]
+    public void ApplyDiagramTransform_PatchesNestedMapFieldsWithoutClobberingSiblingFields()
+    {
+        var baseShape = new CanvasShapeDto(
+            Id: "s-merge",
+            Type: "rectangle",
+            X: 100,
+            Y: 100,
+            Width: 160,
+            Height: 80,
+            FillColor: "#ffffff",
+            StrokeColor: "#333333",
+            StrokeWidth: 2,
+            Text: "Initial",
+            VerticalAlign: "middle",
+            ZIndex: 1
+        );
+
+        var initial = _codec.ApplyDiagramTransform(null, null, (_, _) => ([baseShape], []));
+
+        // Peer A updates only text in a nested Y.Map
+        var peerADelta = _codec.ApplyDiagramTransform(
+            initial.FullCrdtState,
+            initial.CanvasDataJson,
+            (shapes, conns) =>
+                (shapes.Select(s => s with { Text = "Peer A Label" }).ToList(), conns)
+        );
+
+        // Peer B concurrently updates only x/y/verticalAlign from the same base state
+        var peerBDelta = _codec.ApplyDiagramTransform(
+            initial.FullCrdtState,
+            initial.CanvasDataJson,
+            (shapes, conns) =>
+                (
+                    shapes.Select(s => s with { X = 320, Y = 240, VerticalAlign = "top" }).ToList(),
+                    conns
+                )
+        );
+
+        var merger = new YDotNetCrdtMergeService();
+        var merged = merger.MergeUpdate(peerADelta.FullCrdtState, peerBDelta.DeltaCrdtUpdate);
+        var decoded = _codec.ReadDiagram(merged);
+
+        Assert.HasCount(1, decoded.Shapes);
+        Assert.AreEqual("Peer A Label", decoded.Shapes[0].Text);
+        Assert.AreEqual(320, decoded.Shapes[0].X);
+        Assert.AreEqual(240, decoded.Shapes[0].Y);
+        Assert.AreEqual("top", decoded.Shapes[0].VerticalAlign);
+    }
+
+    [TestMethod]
+    public void ApplyDiagramTransform_RoundTripsGranularStylesErTableImageAndMarkers()
+    {
+        var erShape = new CanvasShapeDto(
+            Id: "er-1",
+            Type: "er-table",
+            X: 100,
+            Y: 120,
+            Width: 220,
+            Height: 150,
+            FillColor: "transparent",
+            StrokeColor: "#2563eb",
+            StrokeWidth: 3,
+            Text: "Orders\n---\nPK id: uuid\nFK user_id: uuid",
+            ZIndex: 1,
+            StrokePattern: "dashed",
+            TextColor: "#1d4ed8"
+        );
+        var imgShape = new CanvasShapeDto(
+            Id: "img-1",
+            Type: "image",
+            X: 400,
+            Y: 120,
+            Width: 160,
+            Height: 120,
+            FillColor: "transparent",
+            StrokeColor: "transparent",
+            StrokeWidth: 0,
+            ZIndex: 2,
+            StrokePattern: "dotted",
+            ImageUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+        );
+        var conn = new CanvasConnectionDto(
+            Id: "c-erd",
+            SourceShapeId: "er-1",
+            SourceAnchor: "right",
+            TargetShapeId: "img-1",
+            TargetAnchor: "left",
+            Routing: "orthogonal",
+            StartMarker: "hollow-diamond",
+            EndMarker: "crow-many"
+        );
+
+        var encoded = _codec.ApplyDiagramTransform(
+            null,
+            null,
+            (_, _) => ([erShape, imgShape], [conn])
+        );
+        var decoded = _codec.ReadDiagram(encoded.FullCrdtState);
+
+        Assert.HasCount(2, decoded.Shapes);
+        var decodedEr = decoded.Shapes.Single(s => s.Id == "er-1");
+        Assert.AreEqual("dashed", decodedEr.StrokePattern);
+        Assert.AreEqual("#1d4ed8", decodedEr.TextColor);
+        Assert.AreEqual("transparent", decodedEr.FillColor);
+
+        var decodedImg = decoded.Shapes.Single(s => s.Id == "img-1");
+        Assert.AreEqual("dotted", decodedImg.StrokePattern);
+        Assert.AreEqual(imgShape.ImageUrl, decodedImg.ImageUrl);
+
+        Assert.HasCount(1, decoded.Connections);
+        Assert.AreEqual("hollow-diamond", decoded.Connections[0].StartMarker);
+        Assert.AreEqual("crow-many", decoded.Connections[0].EndMarker);
+    }
+
+    [TestMethod]
+    public void ApplyDiagramTransform_RoundTripsAndClearsC4DrillDownLinks()
+    {
+        var linkedBoardId = Guid.NewGuid().ToString("D");
+        var shape = new CanvasShapeDto(
+            Id: "svc-1",
+            Type: "rounded-rectangle",
+            X: 100,
+            Y: 100,
+            Width: 160,
+            Height: 80,
+            FillColor: "var(--canvas-color-blue-fill)",
+            StrokeColor: "var(--canvas-color-blue-stroke)",
+            StrokeWidth: 2,
+            Text: "Orders Service",
+            ZIndex: 1,
+            LinkBoardId: linkedBoardId,
+            LinkFrameId: "frame-api",
+            ExternalUrl: "https://docs.example.com/orders"
+        );
+
+        var created = _codec.ApplyDiagramTransform(null, null, (_, _) => ([shape], []));
+        var decoded = _codec.ReadDiagram(created.FullCrdtState);
+
+        Assert.HasCount(1, decoded.Shapes);
+        Assert.AreEqual(linkedBoardId, decoded.Shapes[0].LinkBoardId);
+        Assert.AreEqual("frame-api", decoded.Shapes[0].LinkFrameId);
+        Assert.AreEqual("https://docs.example.com/orders", decoded.Shapes[0].ExternalUrl);
+
+        var cleared = _codec.ApplyDiagramTransform(
+            created.FullCrdtState,
+            created.CanvasDataJson,
+            (shapes, conns) =>
+                (
+                    shapes
+                        .Select(s =>
+                            s with
+                            {
+                                LinkBoardId = null,
+                                LinkFrameId = null,
+                                ExternalUrl = null,
+                            }
+                        )
+                        .ToList(),
+                    conns
+                )
+        );
+        var decodedCleared = _codec.ReadDiagram(cleared.FullCrdtState);
+        Assert.IsNull(decodedCleared.Shapes[0].LinkBoardId);
+        Assert.IsNull(decodedCleared.Shapes[0].LinkFrameId);
+        Assert.IsNull(decodedCleared.Shapes[0].ExternalUrl);
+    }
+
+    [TestMethod]
+    public void ApplyDiagramTransform_ReplaceExistingDeletesRoundTripAcrossFreshReplicas()
+    {
+        for (var iteration = 0; iteration < 10; iteration++)
+        {
+            var old1 = new CanvasShapeDto(
+                $"old-1-{iteration}",
+                "er-table",
+                100,
+                100,
+                200,
+                120,
+                "#fff",
+                "#000",
+                2,
+                "users\n---\nPK id: uuid",
+                ZIndex: 1
+            );
+            var old2 = new CanvasShapeDto(
+                $"old-2-{iteration}",
+                "er-table",
+                400,
+                100,
+                200,
+                120,
+                "#fff",
+                "#000",
+                2,
+                "orders\n---\nPK id: uuid",
+                ZIndex: 2
+            );
+            var oldConn = new CanvasConnectionDto(
+                $"fk-{iteration}",
+                old1.Id,
+                "right",
+                old2.Id,
+                "left"
+            );
+            var replacement = new CanvasShapeDto(
+                $"new-{iteration}",
+                "rounded-rectangle",
+                100,
+                100,
+                160,
+                80,
+                "#fff",
+                "#000",
+                2,
+                "api",
+                ZIndex: 1
+            );
+
+            var s1 = _codec.ApplyDiagramTransform(null, null, (_, _) => ([old1, old2], [oldConn]));
+            var s2 = _codec.ApplyDiagramTransform(
+                s1.FullCrdtState,
+                s1.CanvasDataJson,
+                (_, _) => ([replacement], [])
+            );
+
+            using (var replicaFull = new Doc())
+            using (var tx = replicaFull.WriteTransaction())
+            {
+                tx!.ApplyV1(s1.FullCrdtState);
+                tx.ApplyV1(s2.FullCrdtState);
+                var merged = tx.StateDiffV1([0])!;
+                var view = _codec.ReadDiagram(merged);
+                Assert.HasCount(1, view.Shapes, $"Full merge failed on iteration {iteration}");
+                Assert.AreEqual(replacement.Id, view.Shapes[0].Id);
+                Assert.HasCount(0, view.Connections);
+            }
+
+            using (var replicaDelta = new Doc())
+            using (var tx = replicaDelta.WriteTransaction())
+            {
+                tx!.ApplyV1(s1.FullCrdtState);
+                tx.ApplyV1(s2.DeltaCrdtUpdate);
+                var merged = tx.StateDiffV1([0])!;
+                var view = _codec.ReadDiagram(merged);
+                Assert.HasCount(1, view.Shapes, $"Delta merge failed on iteration {iteration}");
+                Assert.AreEqual(replacement.Id, view.Shapes[0].Id);
+                Assert.HasCount(0, view.Connections);
+            }
+        }
+    }
+
+    [TestMethod]
+    public void ApplyDiagramTransform_RoundTripsAndClearsStickyVotesMap()
+    {
+        var sticky = new CanvasShapeDto(
+            Id: "sticky-vote-1",
+            Type: "sticky-note",
+            X: 100,
+            Y: 100,
+            Width: 120,
+            Height: 120,
+            FillColor: "#fffbeb",
+            StrokeColor: "#d97706",
+            StrokeWidth: 2,
+            Text: "Caching Idea",
+            ZIndex: 1,
+            Votes: new Dictionary<string, int> { ["alice"] = 2, ["bob"] = 1 }
+        );
+
+        var created = _codec.ApplyDiagramTransform(null, null, (_, _) => ([sticky], []));
+        var decoded = _codec.ReadDiagram(created.FullCrdtState);
+
+        Assert.IsNotNull(decoded.Shapes[0].Votes);
+        Assert.AreEqual(2, decoded.Shapes[0].Votes!["alice"]);
+        Assert.AreEqual(1, decoded.Shapes[0].Votes!["bob"]);
+
+        var cleared = _codec.ApplyDiagramTransform(
+            created.FullCrdtState,
+            created.CanvasDataJson,
+            (shapes, conns) => (shapes.Select(s => s with { Votes = null }).ToList(), conns)
+        );
+        var decodedCleared = _codec.ReadDiagram(cleared.FullCrdtState);
+        Assert.IsNull(decodedCleared.Shapes[0].Votes);
     }
 }

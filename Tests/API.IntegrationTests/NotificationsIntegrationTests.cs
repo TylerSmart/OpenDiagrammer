@@ -125,6 +125,14 @@ public sealed class NotificationsIntegrationTests
         Assert.IsNotNull(feed);
         Assert.AreEqual(3, feed.UnreadCount);
 
+        var shareNotif = feed.Items.FirstOrDefault(n => n.Type == NotificationType.BoardShared);
+        Assert.IsNotNull(shareNotif);
+        Assert.AreEqual($"/board/{board.Id}", shareNotif.ActionUrl);
+
+        var roleNotif = feed.Items.FirstOrDefault(n => n.Type == NotificationType.BoardRoleUpdated);
+        Assert.IsNotNull(roleNotif);
+        Assert.AreEqual($"/board/{board.Id}", roleNotif.ActionUrl);
+
         var markOne = await collabClient.PostAsync(
             $"/api/notifications/{feed.Items[0].Id}/read",
             null

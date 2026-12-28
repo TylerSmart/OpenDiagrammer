@@ -120,6 +120,13 @@ public sealed class McpServerIntegrationTests
             ["export_board_svg"] = (true, false, true, false),
             ["render_board_image"] = (true, false, true, false),
             ["manage_board_members"] = (false, true, false, false),
+            ["export_mermaid"] = (true, false, true, false),
+            ["import_mermaid"] = (false, false, false, false),
+            ["import_sql_erd"] = (false, false, false, false),
+            ["import_architecture_spec"] = (false, false, false, false),
+            ["manage_share_links"] = (false, true, false, false),
+            ["synthesize_think_mode"] = (false, false, false, false),
+            ["duplicate_board"] = (false, false, false, false),
         };
 
         Assert.HasCount(expectedAnnotations.Count, tools);
@@ -831,7 +838,7 @@ public sealed class McpServerIntegrationTests
     private static string GetToolText(CallToolResult result) =>
         ((TextContentBlock)result.Content[0]).Text;
 
-    private async Task<McpClient> CreateMcpClientAsync(
+    internal static async Task<McpClient> CreateMcpClientAsync(
         WebApplicationFactory<Program> factory,
         string token
     )
@@ -989,4 +996,273 @@ public sealed class McpServerIntegrationTests
 
         return sb.ToString();
     }
+
+    [TestMethod]
+    public async Task McpAndRest_DiagramAsCodeAndC4Links_RoundTripCleanly()
+    {
+        await RegisterAndAuthorizeAsync("dac@example.com", "dactester", "Password123!");
+        var pat = await CreatePatAsync("DaC Token");
+        await using var mcpClient = await CreateMcpClientAsync(_factory, pat.PlaintextToken);
+
+        // 1. MCP import_mermaid creates a new board
+        var importMermaidRes = await mcpClient.CallToolAsync(
+            "import_mermaid",
+            new Dictionary<string, object?>
+            {
+                ["name"] = "MCP Mermaid Flow",
+                ["mermaidCode"] = "flowchart LR\n  a[API] --> b[(DB)]",
+            }
+        );
+        Assert.IsFalse(importMermaidRes.IsError, GetFirstText(importMermaidRes));
+        using var mermaidDoc = JsonDocument.Parse(GetFirstText(importMermaidRes));
+        var boardId = mermaidDoc.RootElement.GetProperty("boardId").GetGuid();
+        Assert.AreEqual(2, mermaidDoc.RootElement.GetProperty("totalShapes").GetInt32());
+        Assert.AreEqual(1, mermaidDoc.RootElement.GetProperty("totalConnections").GetInt32());
+
+        // 2. MCP export_mermaid & resource read
+        var exportMermaidRes = await mcpClient.CallToolAsync(
+            "export_mermaid",
+            new Dictionary<string, object?> { ["boardId"] = boardId.ToString() }
+        );
+        Assert.IsFalse(exportMermaidRes.IsError, GetFirstText(exportMermaidRes));
+        using var exportDoc = JsonDocument.Parse(GetFirstText(exportMermaidRes));
+        var exportedCode = exportDoc.RootElement.GetProperty("mermaidCode").GetString()!;
+        StringAssert.Contains(exportedCode, "flowchart LR");
+
+        var resourceResp = await mcpClient.ReadResourceAsync(
+            $"opendiagrammer://boards/{boardId}/mermaid"
+        );
+        var resourceText = resourceResp.Contents.OfType<TextResourceContents>().First().Text;
+        StringAssert.Contains(resourceText, "flowchart");
+
+        // 3. MCP import_sql_erd creates a board with ER tables and crow's-foot connector
+        var sqlRes = await mcpClient.CallToolAsync(
+            "import_sql_erd",
+            new Dictionary<string, object?>
+            {
+                ["name"] = "MCP SQL ERD",
+                ["sqlDdl"] = """
+                CREATE TABLE users (id uuid PRIMARY KEY, email varchar(255) UNIQUE NOT NULL);
+                CREATE TABLE orders (id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id));
+                """,
+            }
+        );
+        Assert.IsFalse(sqlRes.IsError, GetFirstText(sqlRes));
+        using var sqlDoc = JsonDocument.Parse(GetFirstText(sqlRes));
+        var erdBoardId = sqlDoc.RootElement.GetProperty("boardId").GetGuid();
+        Assert.AreEqual(2, sqlDoc.RootElement.GetProperty("totalShapes").GetInt32());
+        Assert.AreEqual(1, sqlDoc.RootElement.GetProperty("totalConnections").GetInt32());
+
+        // 4. MCP import_architecture_spec (docker-compose)
+        var archRes = await mcpClient.CallToolAsync(
+            "import_architecture_spec",
+            new Dictionary<string, object?>
+            {
+                ["name"] = "MCP Compose Arch",
+                ["specContent"] = """
+                services:
+                  web:
+                    image: nginx:alpine
+                    depends_on:
+                      - api
+                  api:
+                    build: ./api
+                    depends_on:
+                      - db
+                  db:
+                    image: postgres:16
+                """,
+            }
+        );
+        Assert.IsFalse(archRes.IsError, GetFirstText(archRes));
+        using var archDoc = JsonDocument.Parse(GetFirstText(archRes));
+        Assert.AreEqual(3, archDoc.RootElement.GetProperty("totalFrames").GetInt32());
+
+        // 5. C4 drill-down links round-trip and clear via upsert_shapes
+        var upsertLinkRes = await mcpClient.CallToolAsync(
+            "upsert_shapes",
+            new Dictionary<string, object?>
+            {
+                ["boardId"] = boardId.ToString(),
+                ["shapes"] = new object[]
+                {
+                    new
+                    {
+                        id = "a",
+                        linkBoardId = erdBoardId.ToString("D"),
+                        linkFrameId = "frame-erd",
+                        externalUrl = "https://docs.example.com/api",
+                    },
+                },
+            }
+        );
+        Assert.IsFalse(upsertLinkRes.IsError, GetFirstText(upsertLinkRes));
+
+        var getBoardRes = await mcpClient.CallToolAsync(
+            "get_board",
+            new Dictionary<string, object?> { ["boardId"] = boardId.ToString() }
+        );
+        using var boardDoc = JsonDocument.Parse(GetFirstText(getBoardRes));
+        var shapeA = boardDoc
+            .RootElement.GetProperty("diagram")
+            .GetProperty("shapes")
+            .EnumerateArray()
+            .First(s => s.GetProperty("id").GetString() == "a");
+        Assert.AreEqual(erdBoardId.ToString("D"), shapeA.GetProperty("linkBoardId").GetString());
+        Assert.AreEqual("frame-erd", shapeA.GetProperty("linkFrameId").GetString());
+        Assert.AreEqual(
+            "https://docs.example.com/api",
+            shapeA.GetProperty("externalUrl").GetString()
+        );
+
+        // 6. REST endpoints: GET mermaid, POST append, POST replace, 400 validation
+        var getMermaidResp = await _client.GetAsync(
+            $"/api/boards/{boardId}/mermaid?type=flowchart-td"
+        );
+        Assert.AreEqual(HttpStatusCode.OK, getMermaidResp.StatusCode);
+
+        var appendResp = await _client.PostAsJsonAsync(
+            $"/api/boards/{boardId}/import/mermaid",
+            new ImportBoardMermaidRequest(
+                "flowchart LR\n  x[Cache] --> y[(Redis)]",
+                ReplaceExisting: false
+            )
+        );
+        Assert.AreEqual(HttpStatusCode.OK, appendResp.StatusCode);
+        using var appendDoc = JsonDocument.Parse(await appendResp.Content.ReadAsStringAsync());
+        Assert.AreEqual(4, appendDoc.RootElement.GetProperty("totalShapes").GetInt32());
+
+        var replaceResp = await _client.PostAsJsonAsync(
+            $"/api/boards/{boardId}/import/sql-erd",
+            new ImportBoardSqlErdRequest(
+                "CREATE TABLE items (id int PRIMARY KEY);",
+                ReplaceExisting: true
+            )
+        );
+        Assert.AreEqual(HttpStatusCode.OK, replaceResp.StatusCode);
+        using var replaceDoc = JsonDocument.Parse(await replaceResp.Content.ReadAsStringAsync());
+        Assert.AreEqual(1, replaceDoc.RootElement.GetProperty("totalShapes").GetInt32());
+
+        var badMermaidResp = await _client.PostAsJsonAsync(
+            $"/api/boards/{boardId}/import/mermaid",
+            new ImportBoardMermaidRequest("pie title Invalid")
+        );
+        Assert.AreEqual(HttpStatusCode.BadRequest, badMermaidResp.StatusCode);
+
+        var badArchResp = await _client.PostAsJsonAsync(
+            $"/api/boards/{boardId}/import/architecture",
+            new ImportBoardArchitectureRequest("not a valid spec", Format: "auto")
+        );
+        Assert.AreEqual(HttpStatusCode.BadRequest, badArchResp.StatusCode);
+
+        // 7. MCP manage_share_links (create, list, revoke)
+        var createShareRes = await mcpClient.CallToolAsync(
+            "manage_share_links",
+            new Dictionary<string, object?>
+            {
+                ["boardId"] = boardId.ToString(),
+                ["action"] = "create",
+                ["label"] = "MCP Docs Link",
+            }
+        );
+        Assert.IsFalse(createShareRes.IsError, GetFirstText(createShareRes));
+        using var createShareDoc = JsonDocument.Parse(GetFirstText(createShareRes));
+        var shareLinkId = createShareDoc.RootElement.GetProperty("id").GetGuid();
+        var shareToken = createShareDoc.RootElement.GetProperty("token").GetString()!;
+        StringAssert.Contains(
+            createShareDoc.RootElement.GetProperty("markdownSnippet").GetString(),
+            $"/api/public/share/{shareToken}/svg"
+        );
+
+        var listShareRes = await mcpClient.CallToolAsync(
+            "manage_share_links",
+            new Dictionary<string, object?>
+            {
+                ["boardId"] = boardId.ToString(),
+                ["action"] = "list",
+            }
+        );
+        Assert.IsFalse(listShareRes.IsError, GetFirstText(listShareRes));
+        StringAssert.Contains(GetFirstText(listShareRes), shareToken);
+
+        var revokeShareRes = await mcpClient.CallToolAsync(
+            "manage_share_links",
+            new Dictionary<string, object?>
+            {
+                ["boardId"] = boardId.ToString(),
+                ["action"] = "revoke",
+                ["shareLinkId"] = shareLinkId.ToString(),
+            }
+        );
+        Assert.IsFalse(revokeShareRes.IsError, GetFirstText(revokeShareRes));
+
+        // 8. Think Mode 2.0 configure + dot votes + synthesize_think_mode (MCP & REST)
+        var thinkBoardRes = await mcpClient.CallToolAsync(
+            "create_diagram",
+            new Dictionary<string, object?>
+            {
+                ["name"] = "Think Mode 2 Board",
+                ["shapes"] = new object[]
+                {
+                    new
+                    {
+                        id = "st1",
+                        type = "sticky-note",
+                        text = "Redis caching speed",
+                        votes = new Dictionary<string, int> { ["alice"] = 3 },
+                    },
+                    new
+                    {
+                        id = "st2",
+                        type = "sticky-note",
+                        text = "API caching tier",
+                        votes = new Dictionary<string, int> { ["bob"] = 1 },
+                    },
+                },
+            }
+        );
+        Assert.IsFalse(thinkBoardRes.IsError, GetFirstText(thinkBoardRes));
+        using var thinkBoardDoc = JsonDocument.Parse(GetFirstText(thinkBoardRes));
+        var thinkBoardId = thinkBoardDoc.RootElement.GetProperty("boardId").GetGuid();
+
+        var cfgThinkRes = await mcpClient.CallToolAsync(
+            "configure_think_mode",
+            new Dictionary<string, object?>
+            {
+                ["boardId"] = thinkBoardId.ToString(),
+                ["action"] = "start",
+                ["phase"] = "vote",
+                ["votesPerUser"] = 4,
+                ["anonymousStickies"] = true,
+            }
+        );
+        Assert.IsFalse(cfgThinkRes.IsError, GetFirstText(cfgThinkRes));
+        using var cfgDoc = JsonDocument.Parse(GetFirstText(cfgThinkRes));
+        var cfgEl = cfgDoc.RootElement.GetProperty("thinkModeConfig");
+        Assert.AreEqual("vote", cfgEl.GetProperty("phase").GetString());
+        Assert.AreEqual(4, cfgEl.GetProperty("votesPerUser").GetInt32());
+        Assert.IsTrue(cfgEl.GetProperty("anonymousStickies").GetBoolean());
+
+        var synthRes = await mcpClient.CallToolAsync(
+            "synthesize_think_mode",
+            new Dictionary<string, object?>
+            {
+                ["boardId"] = thinkBoardId.ToString(),
+                ["applyClusterColors"] = true,
+            }
+        );
+        Assert.IsFalse(synthRes.IsError, GetFirstText(synthRes));
+        using var synthDoc = JsonDocument.Parse(GetFirstText(synthRes));
+        Assert.AreEqual(1, synthDoc.RootElement.GetProperty("clustersCreated").GetInt32());
+        Assert.AreEqual(4, synthDoc.RootElement.GetProperty("totalVotesCounted").GetInt32());
+
+        var restSynthResp = await _client.PostAsJsonAsync(
+            $"/api/boards/{thinkBoardId}/think-mode/synthesize",
+            new SynthesizeThinkModeRequest(ApplyClusterColors: false)
+        );
+        Assert.AreEqual(HttpStatusCode.OK, restSynthResp.StatusCode);
+    }
+
+    private static string GetFirstText(CallToolResult result) =>
+        result.Content.OfType<TextContentBlock>().First().Text;
 }

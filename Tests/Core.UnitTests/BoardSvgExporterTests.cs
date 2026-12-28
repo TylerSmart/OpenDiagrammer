@@ -193,4 +193,146 @@ public sealed class BoardSvgExporterTests
         Assert.IsLessThan(connsIdx, framesIdx);
         Assert.IsLessThan(shapesIdx, connsIdx);
     }
+
+    [TestMethod]
+    public void ExportSvg_RendersErTableImageTransparentFillDashCustomTextColorAndUmlErdMarkers()
+    {
+        var er = new CanvasShapeDto(
+            Id: "er-users",
+            Type: "er-table",
+            X: 80,
+            Y: 100,
+            Width: 220,
+            Height: 140,
+            FillColor: "transparent",
+            StrokeColor: "#2563eb",
+            StrokeWidth: 2,
+            Text: "Users\n---\nPK id: uuid\nemail: varchar(120)",
+            ZIndex: 1,
+            StrokePattern: "dashed",
+            TextColor: "#7c3aed"
+        );
+        var img = new CanvasShapeDto(
+            Id: "img-logo",
+            Type: "image",
+            X: 380,
+            Y: 100,
+            Width: 160,
+            Height: 100,
+            FillColor: "transparent",
+            StrokeColor: "#333333",
+            StrokeWidth: 1,
+            ZIndex: 2,
+            ImageUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+        );
+        var conn = new CanvasConnectionDto(
+            Id: "c-rel",
+            SourceShapeId: "er-users",
+            SourceAnchor: "right",
+            TargetShapeId: "img-logo",
+            TargetAnchor: "left",
+            Routing: "orthogonal",
+            StrokeColor: "#2563eb",
+            StartMarker: "hollow-diamond",
+            EndMarker: "crow-many"
+        );
+
+        var (_, _, svg) = BoardSvgExporter.ExportSvg(
+            new CanvasDiagramDataDto([er, img], [conn]),
+            isDark: false
+        );
+
+        StringAssert.Contains(svg, "fill=\"none\"");
+        StringAssert.Contains(svg, "stroke-dasharray=\"6,4\"");
+        StringAssert.Contains(svg, "fill=\"#7c3aed\"");
+        StringAssert.Contains(svg, ">Users</text>");
+        StringAssert.Contains(svg, ">PK</text>");
+        StringAssert.Contains(svg, "<image x=\"381\"");
+        StringAssert.Contains(svg, "id=\"hollow-diamond-start-0\"");
+        StringAssert.Contains(svg, "id=\"crow-many-end-0\"");
+        StringAssert.Contains(svg, "marker-start=\"url(#hollow-diamond-start-0)\"");
+        StringAssert.Contains(svg, "marker-end=\"url(#crow-many-end-0)\"");
+    }
+
+    [TestMethod]
+    public void ExportSvg_RendersInlineRichTextTspans_ThemedConnectorPills_AndFrameHeaderBounds()
+    {
+        var frame = new CanvasShapeDto(
+            Id: "frame-top",
+            Type: "frame",
+            X: 100,
+            Y: 200,
+            Width: 500,
+            Height: 300,
+            FillColor: "transparent",
+            StrokeColor: DiagramCatalog.DefaultFrameStroke,
+            StrokeWidth: 1.5,
+            Text: "Architecture Slide",
+            ZIndex: 1
+        );
+        var formattedBox = new CanvasShapeDto(
+            Id: "box-1",
+            Type: "rectangle",
+            X: 140,
+            Y: 250,
+            Width: 260,
+            Height: 90,
+            FillColor: "#ffffff",
+            StrokeColor: "#111827",
+            StrokeWidth: 2,
+            Text: "Hello <b>Bold</b> &amp; <i><b>Mix</b></i> <u>Under</u>",
+            ZIndex: 2
+        );
+        var targetBox = new CanvasShapeDto(
+            Id: "box-2",
+            Type: "rectangle",
+            X: 460,
+            Y: 250,
+            Width: 120,
+            Height: 90,
+            FillColor: "#ffffff",
+            StrokeColor: "#111827",
+            StrokeWidth: 2,
+            Text: "Target",
+            ZIndex: 3
+        );
+        var blueConn = new CanvasConnectionDto(
+            Id: "conn-blue",
+            SourceShapeId: "box-1",
+            SourceAnchor: "right",
+            TargetShapeId: "box-2",
+            TargetAnchor: "left",
+            Routing: "straight",
+            StrokeColor: "var(--canvas-color-blue-stroke)",
+            Text: "HTTPS"
+        );
+        var inverseConn = new CanvasConnectionDto(
+            Id: "conn-inv",
+            SourceShapeId: "box-1",
+            SourceAnchor: "bottom",
+            TargetShapeId: "box-2",
+            TargetAnchor: "bottom",
+            Routing: "orthogonal",
+            StrokeColor: "var(--canvas-color-inverse-stroke)",
+            Text: "RPC"
+        );
+
+        var (_, _, svg) = BoardSvgExporter.ExportSvg(
+            new CanvasDiagramDataDto([frame, formattedBox, targetBox], [blueConn, inverseConn]),
+            isDark: false
+        );
+
+        StringAssert.Contains(svg, "Noto Color Emoji");
+        // Inline <b>, <i><b>, <u> rendered as styled tspans with escaped ampersand
+        StringAssert.Contains(svg, "<tspan font-weight=\"bold\">Bold</tspan>");
+        StringAssert.Contains(svg, "<tspan font-weight=\"bold\" font-style=\"italic\">Mix</tspan>");
+        StringAssert.Contains(svg, "<tspan text-decoration=\"underline\">Under</tspan>");
+        StringAssert.Contains(svg, "&amp;");
+        // Themed connector pills (blue fill #eff6ff, inverse fill #1e1e24 with #ffffff text)
+        StringAssert.Contains(svg, "fill=\"#eff6ff\" stroke=\"#2563eb\"");
+        StringAssert.Contains(svg, "fill=\"#1e1e24\" stroke=\"#111827\"");
+        StringAssert.Contains(svg, "fill=\"#ffffff\">RPC</text>");
+        // Frame header extends 24px above frame.Y=200 -> 176 - 40 padding = 136 viewBox minY
+        StringAssert.Contains(svg, "viewBox=\"60 136 ");
+    }
 }

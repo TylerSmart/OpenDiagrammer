@@ -9,7 +9,7 @@
 - **Ports:**
   - Local SQL Server (Docker): `localhost,14831` (started via `.\scripts\ensure-local-infra.ps1`)
   - Local .NET API: `http://localhost:5366` / `https://localhost:7564`
-  - Local Angular Dev Server: `http://localhost:4200` (proxies `/api` to `http://localhost:5041`)
+  - Local Angular Dev Server: `http://localhost:4792` (proxies `/api` to `http://127.0.0.1:5366`)
 
 ---
 
