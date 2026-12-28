@@ -1907,7 +1907,24 @@
         aria-label="Add Diamond"
         matTooltip="Diamond / Decision (D) - Click to stamp, or drag onto canvas"
       >
-        <mat-icon>stat_0</mat-icon>
+        <mat-icon aria-hidden="true">
+          <svg
+            class="shape-diamond-svg"
+            viewBox="0 0 24 24"
+            width="100%"
+            height="100%"
+            focusable="false"
+            aria-hidden="true"
+          >
+            <path
+              d="M12 2.25L21.75 12L12 21.75L2.25 12Z"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </mat-icon>
       </button>
 
       <button
@@ -1992,7 +2009,28 @@
                   [matTooltip]="item.label"
                   [attr.aria-label]="item.label"
                 >
-                  <mat-icon>{{ item.icon }}</mat-icon>
+                  <mat-icon>
+                    @if (item.icon === 'shape-diamond') {
+                      <svg
+                        class="shape-diamond-svg"
+                        viewBox="0 0 24 24"
+                        width="100%"
+                        height="100%"
+                        focusable="false"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M12 2.25L21.75 12L12 21.75L2.25 12Z"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linejoin="round"
+                        />
+                      </svg>
+                    } @else {
+                      {{ item.icon }}
+                    }
+                  </mat-icon>
                   <span class="catalog-item-label">{{ item.label }}</span>
                 </button>
               }
@@ -2016,7 +2054,28 @@
                   [matTooltip]="item.label"
                   [attr.aria-label]="item.label"
                 >
-                  <mat-icon>{{ item.icon }}</mat-icon>
+                  <mat-icon>
+                    @if (item.icon === 'shape-diamond') {
+                      <svg
+                        class="shape-diamond-svg"
+                        viewBox="0 0 24 24"
+                        width="100%"
+                        height="100%"
+                        focusable="false"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M12 2.25L21.75 12L12 21.75L2.25 12Z"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linejoin="round"
+                        />
+                      </svg>
+                    } @else {
+                      {{ item.icon }}
+                    }
+                  </mat-icon>
                   <span class="catalog-item-label">{{ item.label }}</span>
                 </button>
               }

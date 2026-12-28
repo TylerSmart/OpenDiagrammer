@@ -32,6 +32,23 @@ public sealed class UiLayoutAndResponsivenessE2ETests : E2ETestBase
             $"Expected compact tool button <= 38px tall, found {toolBtnBox.Height}px."
         );
 
+        var diamondBtn = Page.Locator(".canvas-tools-dock button[aria-label='Add Diamond']");
+        await AssertButtonCircularAndCenteredAsync(diamondBtn, 1280, "diamond toolbar button");
+        var diamondPathBox = await diamondBtn
+            .Locator("svg.shape-diamond-svg path")
+            .BoundingBoxAsync();
+        Assert.IsNotNull(diamondPathBox, "Diamond toolbar SVG path should have a bounding box.");
+        Assert.IsGreaterThanOrEqualTo(
+            13.5,
+            diamondPathBox.Width,
+            $"Expected diamond icon width >= 13.5px to match sibling shapes, got {diamondPathBox.Width}px."
+        );
+        Assert.IsGreaterThanOrEqualTo(
+            13.5,
+            diamondPathBox.Height,
+            $"Expected diamond icon height >= 13.5px to match sibling shapes, got {diamondPathBox.Height}px."
+        );
+
         // Open Board Settings and verify Delete Board button uses red/error color (R > B)
         await Page.Locator("button[aria-label='Board settings']").ClickAsync();
         var settingsDialog = Page.Locator("app-board-settings-dialog");
