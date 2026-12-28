@@ -43,7 +43,7 @@
     "@angular/router": "^22.1.0",
     "@angular/service-worker": "^22.1.7",
     "@microsoft/signalr": "^10.0.11",
-    "@tylersmart/lenser-angular": "^1.7.2",
+    "@tylersmart/lenser-angular": "^1.11.0",
     "jspdf": "^4.2.1",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0",
