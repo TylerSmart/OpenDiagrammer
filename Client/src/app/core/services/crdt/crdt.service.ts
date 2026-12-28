@@ -25,12 +25,62 @@ export function base64ToUint8Array(base64: string): Uint8Array {
   return bytes;
 }
 
+const SHAPE_KEYS: readonly (keyof CanvasShape)[] = [
+  'id',
+  'type',
+  'x',
+  'y',
+  'width',
+  'height',
+  'fillColor',
+  'strokeColor',
+  'strokeWidth',
+  'text',
+  'textAlign',
+  'verticalAlign',
+  'fontSize',
+  'isBold',
+  'isItalic',
+  'isUnderline',
+  'authorName',
+  'showAuthor',
+  'zIndex',
+  'locked',
+  'groupId',
+  'strokePattern',
+  'textColor',
+  'imageUrl',
+  'linkBoardId',
+  'linkFrameId',
+  'externalUrl',
+  'votes',
+];
+
+const CONNECTION_KEYS: readonly (keyof CanvasConnection)[] = [
+  'id',
+  'sourceShapeId',
+  'sourceAnchor',
+  'targetShapeId',
+  'targetAnchor',
+  'targetPoint',
+  'routing',
+  'strokeColor',
+  'strokeWidth',
+  'pattern',
+  'endMarker',
+  'startMarker',
+  'text',
+  'waypoints',
+];
+
+const DEFAULT_UNDO_CAPTURE_TIMEOUT_MS = 400;
+const GESTURE_UNDO_CAPTURE_TIMEOUT_MS = 300_000;
+
 @Service()
 export class CrdtService {
   private doc: Y.Doc = new Y.Doc();
-  private shapesMap: Y.Map<CanvasShape> = this.doc.getMap<CanvasShape>('shapes');
-  private connectionsMap: Y.Map<CanvasConnection> =
-    this.doc.getMap<CanvasConnection>('connections');
+  private shapesMap: Y.Map<unknown> = this.doc.getMap<unknown>('shapes');
+  private connectionsMap: Y.Map<unknown> = this.doc.getMap<unknown>('connections');
   private indexeddbProvider: IndexeddbPersistence | null = null;
   private currentBoardId: string | null = null;
   private isApplyingRemoteUpdate = false;
@@ -42,12 +92,18 @@ export class CrdtService {
   public readonly remoteDiagramData$: Observable<CanvasDiagramData> =
     this.remoteDiagramDataSubject$.asObservable();
 
+  private readonly historyDiagramDataSubject$ = new Subject<CanvasDiagramData>();
+  public readonly historyDiagramData$: Observable<CanvasDiagramData> =
+    this.historyDiagramDataSubject$.asObservable();
+
   public readonly diagramData = signal<CanvasDiagramData>({
     shapes: [],
     connections: [],
   });
 
   public readonly isIndexedDbSynced = signal<boolean>(false);
+  public readonly canUndo = signal<boolean>(false);
+  public readonly canRedo = signal<boolean>(false);
   private undoManager: Y.UndoManager | null = null;
 
   constructor() {
@@ -55,18 +111,37 @@ export class CrdtService {
   }
 
   private setupListeners(): void {
-    this.undoManager = new Y.UndoManager([this.shapesMap, this.connectionsMap], {
+    const undoManager = new Y.UndoManager([this.shapesMap, this.connectionsMap], {
       trackedOrigins: new Set(['local', null, undefined]),
+      captureTimeout: DEFAULT_UNDO_CAPTURE_TIMEOUT_MS,
     });
+    this.undoManager = undoManager;
+
+    undoManager.on('stack-item-added', () => this.syncUndoRedoFlags());
+    undoManager.on('stack-item-updated', () => this.syncUndoRedoFlags());
+    undoManager.on('stack-item-popped', () => this.syncUndoRedoFlags());
+    undoManager.on('stack-cleared', () => this.syncUndoRedoFlags());
 
     this.doc.on('update', (update: Uint8Array, origin: unknown) => {
       this.syncDiagramDataFromDoc();
-      if (origin !== 'remote' && origin !== 'indexeddb') {
+      this.syncUndoRedoFlags();
+
+      if (origin === undoManager) {
         this.localUpdateSubject$.next(update);
-      } else {
+        this.historyDiagramDataSubject$.next(this.diagramData());
+      } else if (origin !== 'remote' && origin !== 'indexeddb' && origin !== 'init') {
+        this.localUpdateSubject$.next(update);
+      } else if (origin === 'remote' || origin === 'indexeddb') {
         this.remoteDiagramDataSubject$.next(this.diagramData());
       }
     });
+
+    this.syncUndoRedoFlags();
+  }
+
+  private syncUndoRedoFlags(): void {
+    this.canUndo.set(this.undoManager?.canUndo() ?? false);
+    this.canRedo.set(this.undoManager?.canRedo() ?? false);
   }
 
   public async initBoard(
@@ -78,8 +153,8 @@ export class CrdtService {
 
     this.currentBoardId = boardId;
     this.doc = new Y.Doc();
-    this.shapesMap = this.doc.getMap<CanvasShape>('shapes');
-    this.connectionsMap = this.doc.getMap<CanvasConnection>('connections');
+    this.shapesMap = this.doc.getMap<unknown>('shapes');
+    this.connectionsMap = this.doc.getMap<unknown>('connections');
     this.isIndexedDbSynced.set(false);
 
     this.setupListeners();
@@ -107,20 +182,21 @@ export class CrdtService {
       }
     }
 
-    // 3. If doc is still empty, populate from initial canvas JSON data
+    // 3. If doc is still empty, populate from initial canvas JSON data using nested Y.Maps
     if (this.shapesMap.size === 0 && this.connectionsMap.size === 0 && initialData) {
       this.doc.transact(() => {
         for (const shape of initialData.shapes) {
-          this.shapesMap.set(shape.id, shape);
+          this.shapesMap.set(shape.id, this.createEntityYMap(shape, SHAPE_KEYS));
         }
         for (const conn of initialData.connections) {
-          this.connectionsMap.set(conn.id, conn);
+          this.connectionsMap.set(conn.id, this.createEntityYMap(conn, CONNECTION_KEYS));
         }
       }, 'init');
     }
 
     this.syncDiagramDataFromDoc();
     this.undoManager?.clear();
+    this.syncUndoRedoFlags();
   }
 
   public applyRemoteUpdate(update: Uint8Array): void {
@@ -138,9 +214,8 @@ export class CrdtService {
     }
 
     this.doc.transact(() => {
-      // Track existing IDs to remove deleted ones
       const incomingShapeIds = new Set(data.shapes.map((s) => s.id));
-      for (const key of this.shapesMap.keys()) {
+      for (const key of Array.from(this.shapesMap.keys())) {
         if (!incomingShapeIds.has(key)) {
           this.shapesMap.delete(key);
         }
@@ -148,13 +223,20 @@ export class CrdtService {
 
       for (const shape of data.shapes) {
         const existing = this.shapesMap.get(shape.id);
-        if (!existing || !this.isShapeEqual(existing, shape)) {
-          this.shapesMap.set(shape.id, shape);
+        if (existing instanceof Y.Map) {
+          this.patchEntityYMap(existing, shape, SHAPE_KEYS);
+        } else {
+          const normalizedExisting = existing
+            ? (this.normalizeCrdtValue(existing) as CanvasShape)
+            : null;
+          if (!normalizedExisting || !this.isShapeEqual(normalizedExisting, shape)) {
+            this.shapesMap.set(shape.id, this.createEntityYMap(shape, SHAPE_KEYS));
+          }
         }
       }
 
       const incomingConnIds = new Set(data.connections.map((c) => c.id));
-      for (const key of this.connectionsMap.keys()) {
+      for (const key of Array.from(this.connectionsMap.keys())) {
         if (!incomingConnIds.has(key)) {
           this.connectionsMap.delete(key);
         }
@@ -162,20 +244,109 @@ export class CrdtService {
 
       for (const conn of data.connections) {
         const existing = this.connectionsMap.get(conn.id);
-        if (!existing || !this.isConnectionEqual(existing, conn)) {
-          this.connectionsMap.set(conn.id, conn);
+        if (existing instanceof Y.Map) {
+          this.patchEntityYMap(existing, conn, CONNECTION_KEYS);
+        } else {
+          const normalizedExisting = existing
+            ? (this.normalizeCrdtValue(existing) as CanvasConnection)
+            : null;
+          if (!normalizedExisting || !this.isConnectionEqual(normalizedExisting, conn)) {
+            this.connectionsMap.set(conn.id, this.createEntityYMap(conn, CONNECTION_KEYS));
+          }
         }
       }
     }, 'local');
   }
 
+  private createEntityYMap<T extends object>(
+    entity: T,
+    keys: readonly (keyof T)[],
+  ): Y.Map<unknown> {
+    const map = new Y.Map<unknown>();
+    for (const key of keys) {
+      const val = entity[key];
+      if (val !== undefined && val !== null) {
+        map.set(String(key), this.cloneValueForCrdt(val));
+      }
+    }
+    return map;
+  }
+
+  private patchEntityYMap<T extends object>(
+    map: Y.Map<unknown>,
+    entity: T,
+    keys: readonly (keyof T)[],
+  ): void {
+    for (const key of keys) {
+      const keyStr = String(key);
+      const nextVal = entity[key];
+      const hasKey = map.has(keyStr);
+
+      if (nextVal === undefined || nextVal === null) {
+        if (hasKey) {
+          map.delete(keyStr);
+        }
+        continue;
+      }
+
+      const currentNormalized = hasKey ? this.normalizeCrdtValue(map.get(keyStr)) : undefined;
+      if (!hasKey || !this.areFieldValuesEqual(currentNormalized, nextVal)) {
+        map.set(keyStr, this.cloneValueForCrdt(nextVal));
+      }
+    }
+  }
+
+  private cloneValueForCrdt<T>(val: T): T {
+    if (Array.isArray(val)) {
+      return val.map((item: unknown) => this.cloneValueForCrdt(item)) as unknown as T;
+    }
+    if (val !== null && typeof val === 'object') {
+      return { ...(val as Record<string, unknown>) } as T;
+    }
+    return val;
+  }
+
+  private areFieldValuesEqual(a: unknown, b: unknown): boolean {
+    if (a === b) {
+      return true;
+    }
+    if (a === null || a === undefined || b === null || b === undefined) {
+      return false;
+    }
+    if (Array.isArray(a) && Array.isArray(b)) {
+      if (a.length !== b.length) {
+        return false;
+      }
+      for (let i = 0; i < a.length; i++) {
+        if (!this.areFieldValuesEqual(a[i], b[i])) {
+          return false;
+        }
+      }
+      return true;
+    }
+    if (typeof a === 'object' && typeof b === 'object') {
+      const entriesA = Object.entries(a as Record<string, unknown>);
+      const objB = b as Record<string, unknown>;
+      if (entriesA.length !== Object.keys(objB).length) {
+        return false;
+      }
+      for (const [k, v] of entriesA) {
+        if (!this.areFieldValuesEqual(v, objB[k])) {
+          return false;
+        }
+      }
+      return true;
+    }
+    return false;
+  }
+
   private isShapeEqual(a: CanvasShape, b: CanvasShape): boolean {
     return (
       a.id === b.id &&
-      Math.round(a.x) === Math.round(b.x) &&
-      Math.round(a.y) === Math.round(b.y) &&
-      Math.round(a.width) === Math.round(b.width) &&
-      Math.round(a.height) === Math.round(b.height) &&
+      a.x === b.x &&
+      a.y === b.y &&
+      a.width === b.width &&
+      a.height === b.height &&
       a.zIndex === b.zIndex &&
       a.type === b.type &&
       (a.strokeColor ?? '') === (b.strokeColor ?? '') &&
@@ -183,6 +354,7 @@ export class CrdtService {
       a.strokeWidth === b.strokeWidth &&
       (a.text ?? '') === (b.text ?? '') &&
       (a.textAlign ?? 'center') === (b.textAlign ?? 'center') &&
+      (a.verticalAlign ?? 'middle') === (b.verticalAlign ?? 'middle') &&
       (a.fontSize ?? 14) === (b.fontSize ?? 14) &&
       !!a.isBold === !!b.isBold &&
       !!a.isItalic === !!b.isItalic &&
@@ -190,7 +362,14 @@ export class CrdtService {
       (a.authorName ?? '') === (b.authorName ?? '') &&
       !!a.showAuthor === !!b.showAuthor &&
       !!a.locked === !!b.locked &&
-      (a.groupId ?? '') === (b.groupId ?? '')
+      (a.groupId ?? '') === (b.groupId ?? '') &&
+      (a.strokePattern ?? 'solid') === (b.strokePattern ?? 'solid') &&
+      (a.textColor ?? '') === (b.textColor ?? '') &&
+      (a.imageUrl ?? '') === (b.imageUrl ?? '') &&
+      (a.linkBoardId ?? '') === (b.linkBoardId ?? '') &&
+      (a.linkFrameId ?? '') === (b.linkFrameId ?? '') &&
+      (a.externalUrl ?? '') === (b.externalUrl ?? '') &&
+      this.areFieldValuesEqual(a.votes ?? {}, b.votes ?? {})
     );
   }
 
@@ -214,24 +393,18 @@ export class CrdtService {
     if (a.targetPoint?.x !== b.targetPoint?.x || a.targetPoint?.y !== b.targetPoint?.y) {
       return false;
     }
-    const aWps = a.waypoints;
-    const bWps = b.waypoints;
-    if (!aWps && !bWps) {
-      return true;
-    }
-    if (!aWps || !bWps || aWps.length !== bWps.length) {
-      return false;
-    }
-    for (let i = 0; i < aWps.length; i++) {
-      if (aWps[i].x !== bWps[i].x || aWps[i].y !== bWps[i].y) {
-        return false;
-      }
-    }
-    return true;
+    return this.areFieldValuesEqual(a.waypoints ?? [], b.waypoints ?? []);
   }
 
   public updateShape(shape: CanvasShape): void {
-    this.shapesMap.set(shape.id, shape);
+    const existing = this.shapesMap.get(shape.id);
+    if (existing instanceof Y.Map) {
+      this.doc.transact(() => {
+        this.patchEntityYMap(existing, shape, SHAPE_KEYS);
+      }, 'local');
+    } else {
+      this.shapesMap.set(shape.id, this.createEntityYMap(shape, SHAPE_KEYS));
+    }
   }
 
   public deleteShape(shapeId: string): void {
@@ -239,7 +412,14 @@ export class CrdtService {
   }
 
   public updateConnection(connection: CanvasConnection): void {
-    this.connectionsMap.set(connection.id, connection);
+    const existing = this.connectionsMap.get(connection.id);
+    if (existing instanceof Y.Map) {
+      this.doc.transact(() => {
+        this.patchEntityYMap(existing, connection, CONNECTION_KEYS);
+      }, 'local');
+    } else {
+      this.connectionsMap.set(connection.id, this.createEntityYMap(connection, CONNECTION_KEYS));
+    }
   }
 
   public deleteConnection(connectionId: string): void {
@@ -264,13 +444,19 @@ export class CrdtService {
 
   private syncDiagramDataFromDoc(): void {
     const shapes: CanvasShape[] = [];
-    for (const shape of this.shapesMap.values()) {
-      shapes.push(this.normalizeCrdtValue(shape));
+    for (const rawEntry of this.shapesMap.values()) {
+      const plain = rawEntry instanceof Y.Map ? rawEntry.toJSON() : rawEntry;
+      if (plain && typeof plain === 'object') {
+        shapes.push(this.normalizeCrdtValue(plain as CanvasShape));
+      }
     }
 
     const connections: CanvasConnection[] = [];
-    for (const conn of this.connectionsMap.values()) {
-      connections.push(this.normalizeCrdtValue(conn));
+    for (const rawEntry of this.connectionsMap.values()) {
+      const plain = rawEntry instanceof Y.Map ? rawEntry.toJSON() : rawEntry;
+      if (plain && typeof plain === 'object') {
+        connections.push(this.normalizeCrdtValue(plain as CanvasConnection));
+      }
     }
 
     this.diagramData.set({ shapes, connections });
@@ -293,20 +479,44 @@ export class CrdtService {
     return value;
   }
 
-  public undo(): void {
-    this.undoManager?.undo();
+  public stopUndoCapturing(): void {
+    this.undoManager?.stopCapturing();
   }
 
-  public redo(): void {
-    this.undoManager?.redo();
+  public beginUndoGroup(breakPrevious = true): void {
+    if (!this.undoManager) {
+      return;
+    }
+    if (breakPrevious) {
+      this.undoManager.stopCapturing();
+    }
+    this.undoManager.captureTimeout = GESTURE_UNDO_CAPTURE_TIMEOUT_MS;
   }
 
-  public canUndo(): boolean {
-    return (this.undoManager?.undoStack.length ?? 0) > 0;
+  public endUndoGroup(): void {
+    if (!this.undoManager) {
+      return;
+    }
+    this.undoManager.captureTimeout = DEFAULT_UNDO_CAPTURE_TIMEOUT_MS;
+    this.undoManager.stopCapturing();
   }
 
-  public canRedo(): boolean {
-    return (this.undoManager?.redoStack.length ?? 0) > 0;
+  public undo(): boolean {
+    if (!this.undoManager || !this.undoManager.canUndo()) {
+      return false;
+    }
+    const popped = this.undoManager.undo();
+    this.syncUndoRedoFlags();
+    return popped !== null;
+  }
+
+  public redo(): boolean {
+    if (!this.undoManager || !this.undoManager.canRedo()) {
+      return false;
+    }
+    const popped = this.undoManager.redo();
+    this.syncUndoRedoFlags();
+    return popped !== null;
   }
 
   public destroy(): void {
@@ -320,5 +530,9 @@ export class CrdtService {
     }
     this.doc.destroy();
     this.currentBoardId = null;
+    this.isIndexedDbSynced.set(false);
+    this.diagramData.set({ shapes: [], connections: [] });
+    this.canUndo.set(false);
+    this.canRedo.set(false);
   }
 }

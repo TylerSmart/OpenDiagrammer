@@ -1,0 +1,84 @@
+:host {
+  display: block;
+}
+
+.canvas-minimap {
+  width: 214px;
+  border-radius: 14px;
+  background-color: var(--mat-sys-surface-container);
+  border: 1px solid var(--mat-sys-outline-variant);
+  box-shadow: var(--mat-sys-level3);
+  overflow: hidden;
+  user-select: none;
+}
+
+.minimap-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px 4px 12px;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+  background-color: var(--mat-sys-surface-container-low);
+}
+
+.minimap-title {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.minimap-close-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--mat-sys-on-surface-variant);
+
+  mat-icon {
+    font-size: 16px;
+    width: 16px;
+    height: 16px;
+  }
+}
+
+.minimap-svg {
+  display: block;
+  width: 196px;
+  height: 124px;
+  margin: 8px;
+  border-radius: 8px;
+  background-color: var(--mat-sys-surface);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.minimap-frame {
+  fill: none;
+  stroke: var(--mat-sys-outline);
+  opacity: 0.7;
+}
+
+.minimap-conn {
+  fill: none;
+  stroke: var(--mat-sys-on-surface-variant);
+  opacity: 0.55;
+}
+
+.minimap-shape {
+  fill: color-mix(in srgb, var(--mat-sys-on-surface) 18%, transparent);
+  stroke: var(--mat-sys-outline);
+
+  &.selected {
+    fill: color-mix(in srgb, var(--mat-sys-primary) 35%, transparent);
+    stroke: var(--mat-sys-primary);
+  }
+}
+
+.minimap-viewport-rect {
+  fill: color-mix(in srgb, var(--mat-sys-primary) 12%, transparent);
+  stroke: var(--mat-sys-primary);
+}

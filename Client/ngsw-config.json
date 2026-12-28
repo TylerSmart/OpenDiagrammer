@@ -32,7 +32,7 @@
   "dataGroups": [
     {
       "name": "app-read-models",
-      "urls": ["/api/todos", "/api/todos/**"],
+      "urls": ["/api/boards", "/api/boards/**"],
       "cacheConfig": {
         "strategy": "freshness",
         "maxSize": 100,

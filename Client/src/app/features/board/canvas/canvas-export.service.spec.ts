@@ -6,6 +6,7 @@ import {
   escapeXml,
   extractPlainTextLines,
   getTextWidth,
+  parseAndValidateBoardSnapshotJson,
   resolveCssColor,
   wrapTextLines,
 } from './canvas-export.service';
@@ -204,12 +205,12 @@ describe('CanvasExportService', () => {
       expect(svg).toContain('class="shapes-layer"');
       expect(svg).toContain('id="shape-shape-1"');
       expect(svg).toContain('id="shape-shape-2"');
-      expect(svg).toContain('marker-end="url(#arrow-marker)"');
+      expect(svg).toContain('marker-end="url(#arrow-end-0)"');
       expect(svg).toContain('Success');
       expect(svg).toContain('Process Step');
     });
 
-    it('should generate transparent SVG without theme background rect', () => {
+    it('should generate transparent SVG without theme background rect and reserve frame header bounds', () => {
       const svg = service.generateSvg({
         shapes: mockShapes,
         connections: mockConnections,
@@ -218,8 +219,9 @@ describe('CanvasExportService', () => {
       });
 
       expect(svg).toContain('<svg xmlns="http://www.w3.org/2000/svg"');
-      // Should not contain full theme background rect
-      expect(svg).not.toContain('<rect x="10" y="10" width="');
+      // Full-board viewBox reserves 24px above frame top (frame y=50 -> 50 - 24 - 40 = -14)
+      expect(svg).toContain('viewBox="10 -14 ');
+      expect(svg).not.toContain('<rect x="10" y="-14" width="');
     });
 
     it('should filter shapes to frame area when exporting a specific frame', () => {
@@ -414,6 +416,360 @@ describe('CanvasExportService', () => {
       });
 
       expect(downloadSpy).toHaveBeenCalledWith(expect.any(Blob), 'my-awesome-board-full.svg');
+    });
+
+    it('renders SVG layers in strict 3-tier stacking order: frames before connections before shapes', () => {
+      const frame = {
+        id: 'f-order',
+        type: 'frame' as const,
+        x: 0,
+        y: 0,
+        width: 600,
+        height: 400,
+        fillColor: 'transparent',
+        strokeColor: '#888888',
+        strokeWidth: 2,
+        text: 'Boundary',
+        zIndex: 99,
+      };
+      const shapeA = mockShapes[0];
+      const shapeB = mockShapes[1];
+      const svg = service.generateSvg({
+        shapes: [shapeA, frame, shapeB],
+        connections: mockConnections,
+        background: 'transparent',
+        isDark: false,
+      });
+
+      const framesIdx = svg.indexOf('class="frames-layer"');
+      const connsIdx = svg.indexOf('class="connections-layer"');
+      const shapesIdx = svg.indexOf('class="shapes-layer"');
+
+      expect(framesIdx).toBeGreaterThan(-1);
+      expect(connsIdx).toBeGreaterThan(framesIdx);
+      expect(shapesIdx).toBeGreaterThan(connsIdx);
+    });
+
+    it('renders ER tables, transparent fills, border dash patterns, custom textColor, images, and UML/ERD markers', () => {
+      const er: CanvasShape = {
+        id: 'er-1',
+        type: 'er-table',
+        x: 100,
+        y: 100,
+        width: 220,
+        height: 140,
+        fillColor: 'transparent',
+        strokeColor: '#2563eb',
+        strokeWidth: 2,
+        strokePattern: 'dashed',
+        textColor: '#7c3aed',
+        text: 'Accounts\n---\nPK id: uuid\nFK owner_id: uuid',
+        zIndex: 1,
+      };
+      const img: CanvasShape = {
+        id: 'img-1',
+        type: 'image',
+        x: 400,
+        y: 100,
+        width: 140,
+        height: 100,
+        fillColor: 'transparent',
+        strokeColor: 'transparent',
+        strokeWidth: 0,
+        imageUrl:
+          'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+        zIndex: 2,
+      };
+      const conn: RenderedConnection = {
+        ...mockConnections[0],
+        startMarker: 'hollow-diamond',
+        endMarker: 'crow-many',
+      };
+
+      const svg = service.generateSvg({
+        shapes: [er, img],
+        connections: [conn],
+        background: 'theme',
+        isDark: false,
+      });
+
+      expect(svg).toContain('fill="none"');
+      expect(svg).toContain('stroke-dasharray="6,4"');
+      expect(svg).toContain('fill="#7c3aed"');
+      expect(svg).toContain('>Accounts</text>');
+      expect(svg).toContain('<image x="401"');
+      expect(svg).toContain('id="hollow-diamond-start-0"');
+      expect(svg).toContain('id="crow-many-end-0"');
+      expect(svg).toContain('marker-start="url(#hollow-diamond-start-0)"');
+      expect(svg).toContain('marker-end="url(#crow-many-end-0)"');
+    });
+
+    it('renders inline bold/italic/underline tspans and themed connector pills in SVG', () => {
+      const s1: CanvasShape = {
+        id: 'fmt-1',
+        type: 'rectangle',
+        x: 100,
+        y: 100,
+        width: 240,
+        height: 80,
+        fillColor: '#ffffff',
+        strokeColor: '#111827',
+        strokeWidth: 2,
+        text: 'Plain <b>Strong</b> <i>Em</i> <u>Line</u> &amp; End',
+        zIndex: 1,
+      };
+      const s2: CanvasShape = {
+        id: 'fmt-2',
+        type: 'rectangle',
+        x: 420,
+        y: 100,
+        width: 120,
+        height: 80,
+        fillColor: '#ffffff',
+        strokeColor: '#111827',
+        strokeWidth: 2,
+        text: 'Target',
+        zIndex: 2,
+      };
+      const blueConn: RenderedConnection = {
+        ...mockConnections[0],
+        strokeColor: 'var(--canvas-color-blue-stroke)',
+        text: 'gRPC',
+      };
+      const inverseConn: RenderedConnection = {
+        ...mockConnections[0],
+        id: 'conn-inv',
+        strokeColor: 'var(--canvas-color-inverse-stroke)',
+        midpoint: { x: 260, y: 190 },
+        text: 'Sync',
+      };
+
+      const svg = service.generateSvg({
+        shapes: [s1, s2],
+        connections: [blueConn, inverseConn],
+        background: 'theme',
+        isDark: false,
+      });
+
+      expect(svg).toContain('<tspan font-weight="bold">Strong</tspan>');
+      expect(svg).toContain('<tspan font-style="italic">Em</tspan>');
+      expect(svg).toContain('<tspan text-decoration="underline">Line</tspan>');
+      expect(svg).toContain('fill="#eff6ff" stroke="#2563eb"');
+      expect(svg).toContain('fill="#1e1e24" stroke="#111827"');
+      expect(svg).toContain('fill="#ffffff">Sync</text>');
+    });
+  });
+
+  describe('selection filter, JSON snapshots, PDF deck, and clipboard', () => {
+    it('filters selection-only shapes (including child shapes in selected frame) and internal connectors', async () => {
+      const { filterSelectionForExport } = await import('./canvas-export.service');
+      const rawConns = [
+        {
+          id: 'c-in',
+          sourceShapeId: 'shape-1',
+          sourceAnchor: 'right' as const,
+          targetShapeId: 'shape-2',
+          targetAnchor: 'left' as const,
+          routing: 'straight' as const,
+          strokeColor: '#2563eb',
+          strokeWidth: 2,
+          pattern: 'solid' as const,
+          endMarker: 'arrow' as const,
+        },
+        {
+          id: 'c-out',
+          sourceShapeId: 'shape-1',
+          sourceAnchor: 'right' as const,
+          targetShapeId: 'outside',
+          targetAnchor: 'left' as const,
+          routing: 'straight' as const,
+          strokeColor: '#2563eb',
+          strokeWidth: 2,
+          pattern: 'solid' as const,
+          endMarker: 'arrow' as const,
+        },
+      ];
+      const rendered = [
+        mockConnections[0] && { ...mockConnections[0], id: 'c-in' },
+        mockConnections[0] && { ...mockConnections[0], id: 'c-out' },
+      ];
+
+      const filtered = filterSelectionForExport(
+        mockShapes,
+        rendered,
+        rawConns,
+        new Set(['shape-1', 'shape-2']),
+        new Set(),
+      );
+
+      expect(filtered.shapes.map((s) => s.id)).toEqual(['shape-1', 'shape-2']);
+      expect(filtered.connections.map((c) => c.id)).toEqual(['c-in']);
+      expect(filtered.rawConnections.map((c) => c.id)).toEqual(['c-in']);
+    });
+
+    it('exports JSON snapshot and validates safe/unsafe snapshots on import', async () => {
+      const { BOARD_SNAPSHOT_SCHEMA_VERSION, parseAndValidateBoardSnapshotJson } =
+        await import('./canvas-export.service');
+      const rawConns = [
+        {
+          id: 'c1',
+          sourceShapeId: 'shape-1',
+          sourceAnchor: 'right' as const,
+          targetShapeId: 'shape-2',
+          targetAnchor: 'left' as const,
+          routing: 'orthogonal' as const,
+          strokeColor: '#2563eb',
+          strokeWidth: 2,
+          pattern: 'solid' as const,
+          endMarker: 'arrow' as const,
+          text: 'Call',
+        },
+      ];
+
+      const blob = await service.exportCanvas({
+        shapes: mockShapes,
+        connections: mockConnections,
+        rawConnections: rawConns,
+        background: 'theme',
+        isDark: false,
+        format: 'json',
+        boardName: 'TestBoard',
+        scope: 'full',
+      });
+      const jsonText = await blob.text();
+      const parsedRaw = JSON.parse(jsonText);
+      expect(parsedRaw.schemaVersion).toBe(BOARD_SNAPSHOT_SCHEMA_VERSION);
+      expect(parsedRaw.shapes.length).toBe(3);
+
+      const imported = parseAndValidateBoardSnapshotJson(jsonText);
+      expect(imported.shapes.length).toBe(3);
+      expect(imported.connections.length).toBe(1);
+
+      expect(() => parseAndValidateBoardSnapshotJson('{not json')).toThrow();
+      expect(() => parseAndValidateBoardSnapshotJson(JSON.stringify({ shapes: [] }))).toThrow();
+      expect(() =>
+        parseAndValidateBoardSnapshotJson(
+          JSON.stringify({
+            shapes: [
+              {
+                id: 'x',
+                type: 'image',
+                x: 0,
+                y: 0,
+                width: 100,
+                height: 100,
+                imageUrl: 'javascript:alert(1)',
+              },
+            ],
+          }),
+        ),
+      ).toThrow();
+    });
+
+    it('exports multi-page PDF frame deck across multiple frames', async () => {
+      const f2: CanvasShape = {
+        ...mockShapes[2],
+        id: 'frame-2',
+        x: 700,
+        y: 50,
+        text: 'Second Slide',
+      };
+      const pdfBlob = await service.exportCanvas({
+        shapes: [...mockShapes, f2],
+        connections: mockConnections,
+        background: 'theme',
+        isDark: false,
+        format: 'pdf',
+        scale: 1,
+        exportFramesDeck: true,
+        frames: [mockShapes[2], f2],
+      });
+      expect(pdfBlob.size).toBeGreaterThan(100);
+    });
+
+    it('copies SVG and PNG to navigator.clipboard', async () => {
+      const writeTextSpy = vi.fn().mockResolvedValue(undefined);
+      const writeSpy = vi.fn().mockResolvedValue(undefined);
+      const origClipboard = navigator.clipboard;
+      const origClipboardItem = (globalThis as Record<string, unknown>)['ClipboardItem'];
+
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: writeTextSpy, write: writeSpy },
+      });
+      (globalThis as Record<string, unknown>)['ClipboardItem'] = class MockClipboardItem {
+        constructor(public readonly items: Record<string, Blob>) {}
+      };
+
+      try {
+        await service.copySvgToClipboard({
+          shapes: mockShapes,
+          connections: mockConnections,
+          background: 'theme',
+          isDark: false,
+        });
+        expect(writeTextSpy).toHaveBeenCalledWith(expect.stringContaining('<svg xmlns='));
+
+        await service.copyPngToClipboard({
+          shapes: mockShapes,
+          connections: mockConnections,
+          background: 'theme',
+          isDark: false,
+          scale: 2,
+        });
+        expect(writeSpy).toHaveBeenCalledTimes(1);
+      } finally {
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: origClipboard,
+        });
+        (globalThis as Record<string, unknown>)['ClipboardItem'] = origClipboardItem;
+      }
+    });
+
+    it('preserves valid C4 links and rejects unsafe externalUrl in JSON snapshot import', () => {
+      const valid = parseAndValidateBoardSnapshotJson(
+        JSON.stringify({
+          schemaVersion: 1,
+          shapes: [
+            {
+              id: 's1',
+              type: 'rounded-rectangle',
+              x: 0,
+              y: 0,
+              width: 120,
+              height: 80,
+              linkBoardId: 'board-2',
+              linkFrameId: 'frame-1',
+              externalUrl: 'https://docs.example.com/c4',
+            },
+          ],
+          connections: [],
+        }),
+      );
+      expect(valid.shapes[0].linkBoardId).toBe('board-2');
+      expect(valid.shapes[0].linkFrameId).toBe('frame-1');
+      expect(valid.shapes[0].externalUrl).toBe('https://docs.example.com/c4');
+
+      expect(() =>
+        parseAndValidateBoardSnapshotJson(
+          JSON.stringify({
+            schemaVersion: 1,
+            shapes: [
+              {
+                id: 'bad',
+                type: 'rectangle',
+                x: 0,
+                y: 0,
+                width: 100,
+                height: 60,
+                externalUrl: 'javascript:alert(1)',
+              },
+            ],
+            connections: [],
+          }),
+        ),
+      ).toThrow(/unsafe externalUrl/i);
     });
   });
 });

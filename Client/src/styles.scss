@@ -903,6 +903,41 @@ textarea,
   color: var(--mat-sys-on-error-container);
 }
 
+/* Global Material 3 Snackbar Contrast & Dark-Mode Surface */
+.cdk-overlay-container .cdk-overlay-pane .mat-mdc-snack-bar-container {
+  --mat-snack-bar-container-shape: 12px;
+
+  .mat-mdc-snackbar-surface,
+  .mdc-snackbar__surface {
+    border-radius: 12px;
+    box-shadow: 0 8px 24px color-mix(in srgb, var(--mat-sys-shadow, #000) 24%, transparent);
+  }
+}
+
+html[data-theme='dark'] .cdk-overlay-container .cdk-overlay-pane .mat-mdc-snack-bar-container {
+  --mat-snack-bar-container-color: var(--mat-sys-surface-container-highest);
+  --mat-snack-bar-supporting-text-color: var(--mat-sys-on-surface);
+  --mat-snack-bar-button-color: var(--mat-sys-primary);
+
+  .mat-mdc-snackbar-surface,
+  .mdc-snackbar__surface {
+    border: 1px solid var(--mat-sys-outline-variant);
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-theme='system'] .cdk-overlay-container .cdk-overlay-pane .mat-mdc-snack-bar-container {
+    --mat-snack-bar-container-color: var(--mat-sys-surface-container-highest);
+    --mat-snack-bar-supporting-text-color: var(--mat-sys-on-surface);
+    --mat-snack-bar-button-color: var(--mat-sys-primary);
+
+    .mat-mdc-snackbar-surface,
+    .mdc-snackbar__surface {
+      border: 1px solid var(--mat-sys-outline-variant);
+    }
+  }
+}
+
 @media (max-width: 768px) {
   :root {
     --app-top-bar-height: 54px;

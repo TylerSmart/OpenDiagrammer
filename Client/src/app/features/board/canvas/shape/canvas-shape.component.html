@@ -3,6 +3,8 @@
   [attr.data-shape-id]="shape().id"
   [class.is-selected]="isSelected()"
   [class.is-frame]="isFrame()"
+  [class.is-locked]="shape().locked === true"
+  [class.is-top-voted]="isTopVoted() && totalVotes() > 0 && !isMasked()"
   [style.transform]="shapeStyles().transform"
   [style.width]="shapeStyles().width"
   [style.height]="shapeStyles().height"
@@ -22,6 +24,7 @@
           [attr.fill]="shape().fillColor"
           [attr.stroke]="shape().strokeColor"
           [attr.stroke-width]="shape().strokeWidth"
+          [attr.stroke-dasharray]="strokeDashArray()"
         />
       }
       @case ('rounded-rectangle') {
@@ -35,6 +38,7 @@
           [attr.fill]="shape().fillColor"
           [attr.stroke]="shape().strokeColor"
           [attr.stroke-width]="shape().strokeWidth"
+          [attr.stroke-dasharray]="strokeDashArray()"
         />
       }
       @case ('ellipse') {
@@ -46,6 +50,7 @@
           [attr.fill]="shape().fillColor"
           [attr.stroke]="shape().strokeColor"
           [attr.stroke-width]="shape().strokeWidth"
+          [attr.stroke-dasharray]="strokeDashArray()"
         />
       }
       @case ('diamond') {
@@ -54,6 +59,7 @@
           [attr.fill]="shape().fillColor"
           [attr.stroke]="shape().strokeColor"
           [attr.stroke-width]="shape().strokeWidth"
+          [attr.stroke-dasharray]="strokeDashArray()"
         />
       }
       @case ('triangle') {
@@ -62,6 +68,7 @@
           [attr.fill]="shape().fillColor"
           [attr.stroke]="shape().strokeColor"
           [attr.stroke-width]="shape().strokeWidth"
+          [attr.stroke-dasharray]="strokeDashArray()"
         />
       }
       @case ('text-block') {
@@ -74,6 +81,18 @@
           stroke="none"
         />
       }
+      @case ('image') {
+        <rect
+          x="1"
+          y="1"
+          [attr.width]="shape().width - 2"
+          [attr.height]="shape().height - 2"
+          fill="none"
+          [attr.stroke]="hasVisibleStroke() ? shape().strokeColor : 'none'"
+          [attr.stroke-width]="hasVisibleStroke() ? shape().strokeWidth : 0"
+          [attr.stroke-dasharray]="strokeDashArray()"
+        />
+      }
       @case ('flowchart-process') {
         <rect
           x="1"
@@ -83,6 +102,7 @@
           [attr.fill]="shape().fillColor"
           [attr.stroke]="shape().strokeColor"
           [attr.stroke-width]="shape().strokeWidth"
+          [attr.stroke-dasharray]="strokeDashArray()"
         />
       }
       @case ('flowchart-decision') {
@@ -91,6 +111,7 @@
           [attr.fill]="shape().fillColor"
           [attr.stroke]="shape().strokeColor"
           [attr.stroke-width]="shape().strokeWidth"
+          [attr.stroke-dasharray]="strokeDashArray()"
         />
       }
       @case ('flowchart-terminal') {
@@ -104,6 +125,7 @@
           [attr.fill]="shape().fillColor"
           [attr.stroke]="shape().strokeColor"
           [attr.stroke-width]="shape().strokeWidth"
+          [attr.stroke-dasharray]="strokeDashArray()"
         />
       }
       @case ('flowchart-io') {
@@ -112,6 +134,7 @@
           [attr.fill]="shape().fillColor"
           [attr.stroke]="shape().strokeColor"
           [attr.stroke-width]="shape().strokeWidth"
+          [attr.stroke-dasharray]="strokeDashArray()"
         />
       }
       @case ('flowchart-document') {
@@ -120,6 +143,7 @@
           [attr.fill]="shape().fillColor"
           [attr.stroke]="shape().strokeColor"
           [attr.stroke-width]="shape().strokeWidth"
+          [attr.stroke-dasharray]="strokeDashArray()"
         />
       }
       @case ('flowchart-database') {
@@ -128,6 +152,7 @@
           [attr.fill]="shape().fillColor"
           [attr.stroke]="shape().strokeColor"
           [attr.stroke-width]="shape().strokeWidth"
+          [attr.stroke-dasharray]="strokeDashArray()"
         />
         <ellipse
           [attr.cx]="shape().width / 2"
@@ -137,6 +162,7 @@
           [attr.fill]="shape().fillColor"
           [attr.stroke]="shape().strokeColor"
           [attr.stroke-width]="shape().strokeWidth"
+          [attr.stroke-dasharray]="strokeDashArray()"
         />
       }
       @case ('uml-class') {
@@ -148,6 +174,7 @@
           [attr.fill]="shape().fillColor"
           [attr.stroke]="shape().strokeColor"
           [attr.stroke-width]="shape().strokeWidth"
+          [attr.stroke-dasharray]="strokeDashArray()"
         />
       }
       @case ('uml-interface') {
@@ -159,6 +186,21 @@
           [attr.fill]="shape().fillColor"
           [attr.stroke]="shape().strokeColor"
           [attr.stroke-width]="shape().strokeWidth"
+          [attr.stroke-dasharray]="strokeDashArray()"
+        />
+      }
+      @case ('er-table') {
+        <rect
+          x="1"
+          y="1"
+          rx="6"
+          ry="6"
+          [attr.width]="shape().width - 2"
+          [attr.height]="shape().height - 2"
+          [attr.fill]="shape().fillColor"
+          [attr.stroke]="shape().strokeColor"
+          [attr.stroke-width]="shape().strokeWidth"
+          [attr.stroke-dasharray]="strokeDashArray()"
         />
       }
       @case ('uml-actor') {
@@ -169,6 +211,7 @@
           [attr.fill]="shape().fillColor"
           [attr.stroke]="shape().strokeColor"
           [attr.stroke-width]="shape().strokeWidth"
+          [attr.stroke-dasharray]="strokeDashArray()"
         />
         <line
           [attr.x1]="shape().width / 2"
@@ -177,6 +220,7 @@
           [attr.y2]="shape().height * 0.7"
           [attr.stroke]="shape().strokeColor"
           [attr.stroke-width]="shape().strokeWidth"
+          [attr.stroke-dasharray]="strokeDashArray()"
         />
         <line
           [attr.x1]="shape().width * 0.15"
@@ -185,6 +229,7 @@
           [attr.y2]="shape().height * 0.45"
           [attr.stroke]="shape().strokeColor"
           [attr.stroke-width]="shape().strokeWidth"
+          [attr.stroke-dasharray]="strokeDashArray()"
         />
         <line
           [attr.x1]="shape().width / 2"
@@ -193,6 +238,7 @@
           [attr.y2]="shape().height - 2"
           [attr.stroke]="shape().strokeColor"
           [attr.stroke-width]="shape().strokeWidth"
+          [attr.stroke-dasharray]="strokeDashArray()"
         />
         <line
           [attr.x1]="shape().width / 2"
@@ -201,6 +247,7 @@
           [attr.y2]="shape().height - 2"
           [attr.stroke]="shape().strokeColor"
           [attr.stroke-width]="shape().strokeWidth"
+          [attr.stroke-dasharray]="strokeDashArray()"
         />
       }
       @case ('uml-usecase') {
@@ -212,6 +259,7 @@
           [attr.fill]="shape().fillColor"
           [attr.stroke]="shape().strokeColor"
           [attr.stroke-width]="shape().strokeWidth"
+          [attr.stroke-dasharray]="strokeDashArray()"
         />
       }
       @case ('uml-package') {
@@ -220,6 +268,7 @@
           [attr.fill]="shape().fillColor"
           [attr.stroke]="shape().strokeColor"
           [attr.stroke-width]="shape().strokeWidth"
+          [attr.stroke-dasharray]="strokeDashArray()"
         />
         <rect
           x="1"
@@ -229,6 +278,7 @@
           [attr.fill]="shape().fillColor"
           [attr.stroke]="shape().strokeColor"
           [attr.stroke-width]="shape().strokeWidth"
+          [attr.stroke-dasharray]="strokeDashArray()"
         />
       }
       @case ('sticky-note') {
@@ -242,6 +292,7 @@
           [attr.fill]="shape().fillColor"
           [attr.stroke]="shape().strokeColor"
           [attr.stroke-width]="shape().strokeWidth"
+          [attr.stroke-dasharray]="strokeDashArray()"
         />
       }
       @case ('sticky-pad') {
@@ -274,6 +325,7 @@
           [attr.fill]="shape().fillColor || 'var(--canvas-color-amber-fill)'"
           [attr.stroke]="shape().strokeColor || 'var(--canvas-color-amber-stroke)'"
           [attr.stroke-width]="shape().strokeWidth"
+          [attr.stroke-dasharray]="strokeDashArray()"
         />
         <rect
           x="1"
@@ -296,7 +348,7 @@
           [attr.fill]="shape().fillColor || 'rgba(128, 128, 128, 0.03)'"
           [attr.stroke]="shape().strokeColor || 'rgba(140, 140, 160, 0.5)'"
           [attr.stroke-width]="shape().strokeWidth || 1.5"
-          stroke-dasharray="6,4"
+          [attr.stroke-dasharray]="strokeDashArray()"
         />
       }
     }
@@ -363,6 +415,48 @@
         [innerHTML]="umlInterfaceSections().methodsHtml"
       ></div>
     </div>
+  } @else if (isErTable() && !isEditing()) {
+    <div
+      class="er-table-container"
+      [style.color]="textColor()"
+      [style.--shape-stroke]="shape().strokeColor"
+      [style.font-size.px]="umlContentFontSize()"
+    >
+      <div
+        class="er-table-header"
+        data-er-section="header"
+        [style.font-size.px]="umlHeaderFontSize()"
+      >
+        <span class="er-table-title">{{ erTableData().tableName }}</span>
+      </div>
+      <div class="er-table-rows" data-er-section="columns">
+        @for (row of erTableData().rows; track $index) {
+          <div class="er-table-row">
+            @if (row.keys.length > 0) {
+              <span class="er-key-badges">
+                @for (k of row.keys; track k) {
+                  <span class="er-key-badge" [attr.data-key]="k">{{ k }}</span>
+                }
+              </span>
+            }
+            <span class="er-col-name">{{ row.name }}</span>
+            @if (row.dataType) {
+              <span class="er-col-type">{{ row.dataType }}</span>
+            }
+          </div>
+        }
+      </div>
+    </div>
+  } @else if (isImageShape()) {
+    <div class="shape-image-wrapper">
+      @if (trustedImageUrl(); as imgSrc) {
+        <img class="shape-image-element" [src]="imgSrc" alt="Diagram embedded image" />
+      } @else {
+        <div class="shape-image-placeholder">
+          <span>Image</span>
+        </div>
+      }
+    </div>
   } @else if (!isFrame() && shape().text && !isEditing()) {
     <div
       class="shape-text-overlay"
@@ -394,6 +488,7 @@
 
   @if (
     shape().type === 'sticky-note' &&
+    !hideAuthorForce() &&
     shape().showAuthor !== false &&
     shape().authorName &&
     !isMasked()
@@ -401,6 +496,133 @@
     <div class="sticky-author-badge" [attr.aria-label]="'Author: ' + shape().authorName">
       <span class="author-icon">✍</span>
       <span class="author-name">{{ shape().authorName }}</span>
+    </div>
+  }
+
+  @if (isTopVoted() && totalVotes() > 0 && !isMasked()) {
+    <div
+      class="sticky-top-voted-badge"
+      data-testid="top-voted-badge"
+      aria-label="Top voted idea"
+      title="Top voted"
+    >
+      <span aria-hidden="true">★</span>
+    </div>
+  }
+
+  @if (shape().type === 'sticky-note' && (votingActive() || totalVotes() > 0) && !isMasked()) {
+    <div
+      class="sticky-vote-bar"
+      data-testid="sticky-vote-bar"
+      (pointerdown)="$event.stopPropagation()"
+      (dblclick)="$event.stopPropagation()"
+    >
+      @if (votingActive() && myVotes() > 0) {
+        <button
+          type="button"
+          class="vote-step-btn"
+          data-testid="sticky-unvote-btn"
+          aria-label="Remove vote"
+          (click)="handleVoteClick($event, -1)"
+        >
+          −
+        </button>
+      }
+      <span class="vote-count-pill" data-testid="sticky-vote-count">
+        <span class="vote-dot" aria-hidden="true">●</span>
+        <span>{{ totalVotes() }}</span>
+      </span>
+      @if (votingActive()) {
+        <button
+          type="button"
+          class="vote-step-btn add-vote"
+          data-testid="sticky-vote-btn"
+          aria-label="Add vote"
+          [disabled]="!canAddVote()"
+          (click)="handleVoteClick($event, 1)"
+        >
+          +
+        </button>
+      }
+    </div>
+  }
+
+  @if (shape().locked && (isSelected() || isHovered())) {
+    <div class="shape-lock-badge" aria-label="Shape locked" title="Locked (Ctrl+Shift+L)">
+      <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+        <path
+          fill="currentColor"
+          d="M11 7V5a3 3 0 0 0-6 0v2H4a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1h-1zm-4.5-2a1.5 1.5 0 0 1 3 0v2h-3V5z"
+        />
+      </svg>
+    </div>
+  }
+
+  @if (hasLink() && !isMasked() && !isEditing()) {
+    <button
+      type="button"
+      class="shape-link-badge"
+      [class.has-lock-sibling]="shape().locked"
+      data-testid="shape-link-badge"
+      (pointerdown)="$event.stopPropagation()"
+      (click)="handleLinkClick($event)"
+      [attr.aria-label]="linkTooltip()"
+      [attr.title]="linkTooltip()"
+    >
+      @if (isExternalOnlyLink()) {
+        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+          <path
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            d="M9 3h4v4M13 3L7 9M12 9v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3"
+          />
+        </svg>
+      } @else {
+        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+          <path
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            d="M6.5 9.5l3-3M5 7L3.5 8.5a2.1 2.1 0 0 0 3 3L8 10M11 9l1.5-1.5a2.1 2.1 0 0 0-3-3L8 6"
+          />
+        </svg>
+      }
+    </button>
+  }
+
+  @if (primaryCollaborator(); as collab) {
+    <div
+      class="collaborator-selection-ring"
+      data-testid="collaborator-selection-ring"
+      [style.borderColor]="collab.color"
+      aria-hidden="true"
+    ></div>
+    <div
+      class="collaborator-presence-pill"
+      data-testid="collaborator-presence-pill"
+      [style.backgroundColor]="collab.color"
+      [attr.aria-label]="
+        collab.username + (anyCollaboratorTyping() ? ' is editing' : ' selected this shape')
+      "
+    >
+      <span class="collab-name">{{ collab.username }}</span>
+      @if (extraCollaboratorCount() > 0) {
+        <span class="collab-extra">+{{ extraCollaboratorCount() }}</span>
+      }
+      @if (anyCollaboratorTyping()) {
+        <span
+          class="collab-typing-indicator"
+          data-testid="collaborator-typing-indicator"
+          aria-hidden="true"
+        >
+          typing…
+        </span>
+      }
     </div>
   }
 

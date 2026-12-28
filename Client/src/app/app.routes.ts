@@ -30,6 +30,24 @@ export const routes: Routes = [
     title: `${APP_NAME} | Terms of Service`,
   },
   {
+    path: 'share/:token',
+    loadComponent: () =>
+      import('./features/share/public-board-view/public-board-view.component').then(
+        (m) => m.PublicBoardViewComponent,
+      ),
+    data: { embed: false },
+    title: `${APP_NAME} | Shared Board`,
+  },
+  {
+    path: 'embed/:token',
+    loadComponent: () =>
+      import('./features/share/public-board-view/public-board-view.component').then(
+        (m) => m.PublicBoardViewComponent,
+      ),
+    data: { embed: true },
+    title: `${APP_NAME} | Embedded Board`,
+  },
+  {
     path: 'oauth/authorize',
     loadComponent: () =>
       import('./features/oauth-consent/oauth-consent/oauth-consent.component').then(

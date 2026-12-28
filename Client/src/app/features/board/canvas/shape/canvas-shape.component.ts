@@ -1,9 +1,16 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
-import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
+import { DomSanitizer, SafeHtml, SafeUrl } from '@angular/platform-browser';
+import { UserPresenceDto } from '../../../../core/models/board.models';
+import { computeShapeRenderZIndex } from '../canvas-geometry.util';
 import { AnchorPosition } from '../connection.models';
+import { validateSafeImageDataUrl } from '../image-sanitizer.util';
 import {
   CanvasShape,
   computeFittingFontSize,
+  getShapeStrokeDashArray,
+  getShapeTotalVotes,
+  hasShapeLink,
+  parseErTableText,
   parseUmlClassText,
   parseUmlInterfaceText,
   sanitizeRichText,
@@ -23,14 +30,32 @@ export class CanvasShapeComponent {
   readonly allowHoverAnchors = input<boolean>(true);
   readonly isEditing = input<boolean>(false);
   readonly isMasked = input<boolean>(false);
+  readonly hideAuthorForce = input<boolean>(false);
+  readonly votingActive = input<boolean>(false);
+  readonly canAddVote = input<boolean>(false);
+  readonly currentUsername = input<string | null>(null);
+  readonly isTopVoted = input<boolean>(false);
+  readonly remoteCollaborators = input<UserPresenceDto[]>([]);
+
+  readonly primaryCollaborator = computed<UserPresenceDto | null>(
+    () => this.remoteCollaborators()[0] ?? null,
+  );
+  readonly extraCollaboratorCount = computed<number>(() =>
+    Math.max(0, this.remoteCollaborators().length - 1),
+  );
+  readonly anyCollaboratorTyping = computed<boolean>(() =>
+    this.remoteCollaborators().some((c) => Boolean(c.isTyping)),
+  );
 
   readonly isHovered = signal<boolean>(false);
 
   readonly shapeDoubleClick = output<{
     shape: CanvasShape;
-    section?: 'header' | 'attributes' | 'methods';
+    section?: 'header' | 'attributes' | 'methods' | 'columns';
   }>();
   readonly pullStickyNote = output<CanvasShape>();
+  readonly linkClick = output<CanvasShape>();
+  readonly voteChange = output<{ shape: CanvasShape; delta: 1 | -1 }>();
 
   readonly anchorPointerDown = output<{
     event: PointerEvent;
@@ -46,6 +71,11 @@ export class CanvasShapeComponent {
   readonly anchors: AnchorPosition[] = ['top', 'right', 'bottom', 'left'];
 
   readonly isFrame = computed(() => this.shape().type === 'frame');
+  readonly strokeDashArray = computed(() => getShapeStrokeDashArray(this.shape()));
+  readonly hasVisibleStroke = computed(() => {
+    const s = this.shape();
+    return s.strokeWidth > 0 && s.strokeColor !== 'transparent' && s.strokeColor !== 'none';
+  });
 
   readonly shapeStyles = computed(() => {
     const s = this.shape();
@@ -53,7 +83,7 @@ export class CanvasShapeComponent {
       transform: `translate(${s.x}px, ${s.y}px)`,
       width: `${s.width}px`,
       height: `${s.height}px`,
-      zIndex: s.type === 'frame' ? Math.max(1, s.zIndex) : 10 + s.zIndex,
+      zIndex: computeShapeRenderZIndex(s),
     };
   });
 
@@ -109,6 +139,10 @@ export class CanvasShapeComponent {
   );
 
   readonly textColor = computed(() => {
+    const custom = this.shape().textColor;
+    if (custom && custom.trim().length > 0 && custom !== 'transparent') {
+      return custom.trim();
+    }
     const fill = this.shape().fillColor;
     if (fill.includes('inverse')) {
       return 'var(--canvas-color-inverse-text)';
@@ -132,6 +166,65 @@ export class CanvasShapeComponent {
 
   readonly isUmlClass = computed(() => this.shape().type === 'uml-class');
   readonly isUmlInterface = computed(() => this.shape().type === 'uml-interface');
+  readonly isErTable = computed(() => this.shape().type === 'er-table');
+  readonly isImageShape = computed(() => this.shape().type === 'image');
+  readonly totalVotes = computed(() => getShapeTotalVotes(this.shape()));
+  readonly myVotes = computed(() => {
+    const username = this.currentUsername();
+    const votes = this.shape().votes;
+    if (!username || !votes) {
+      return 0;
+    }
+    return Math.max(0, Math.round(votes[username] ?? 0));
+  });
+  readonly hasLink = computed(() => hasShapeLink(this.shape()));
+  readonly isExternalOnlyLink = computed(
+    () =>
+      !this.shape().linkBoardId && !this.shape().linkFrameId && Boolean(this.shape().externalUrl),
+  );
+  readonly linkTooltip = computed(() => {
+    const s = this.shape();
+    if (s.linkBoardId && s.linkFrameId) {
+      return 'Open linked board & frame';
+    }
+    if (s.linkBoardId) {
+      return 'Open linked board';
+    }
+    if (s.linkFrameId) {
+      return `Jump to frame: ${s.linkFrameId}`;
+    }
+    if (s.externalUrl) {
+      return `Open link: ${s.externalUrl}`;
+    }
+    return 'Open link';
+  });
+
+  readonly erTableData = computed(() => parseErTableText(this.shape().text));
+
+  readonly trustedImageUrl = computed<SafeUrl | null>(() => {
+    const url = this.shape().imageUrl;
+    if (!url || !validateSafeImageDataUrl(url)) {
+      return null;
+    }
+    if (url.toLowerCase().startsWith('data:image/svg+xml;base64,')) {
+      try {
+        const b64 = url.split(',')[1] ?? '';
+        const decoded = atob(b64);
+        if (
+          /<(?:script|foreignObject|iframe|object|embed|link|meta|base|audio|video|form)\b/i.test(
+            decoded,
+          ) ||
+          /\bon[a-z]+\s*=/i.test(decoded) ||
+          /javascript\s*:/i.test(decoded)
+        ) {
+          return null;
+        }
+      } catch {
+        return null;
+      }
+    }
+    return this.sanitizer.bypassSecurityTrustUrl(url);
+  });
 
   readonly umlHeaderFontSize = computed(() => {
     const fs = this.shape().fontSize;
@@ -164,14 +257,28 @@ export class CanvasShapeComponent {
       return;
     }
     const target = event.target as HTMLElement | null;
-    const section = (target?.closest('[data-uml-section]')?.getAttribute('data-uml-section') ||
-      undefined) as 'header' | 'attributes' | 'methods' | undefined;
+    const umlSection = target?.closest('[data-uml-section]')?.getAttribute('data-uml-section');
+    const erSection = target?.closest('[data-er-section]')?.getAttribute('data-er-section');
+    const section = (umlSection || erSection || undefined) as
+      'header' | 'attributes' | 'methods' | 'columns' | undefined;
     this.shapeDoubleClick.emit({ shape: this.shape(), section });
   }
 
   handlePullNote(event: MouseEvent): void {
     event.stopPropagation();
     this.pullStickyNote.emit(this.shape());
+  }
+
+  handleLinkClick(event: MouseEvent): void {
+    event.stopPropagation();
+    event.preventDefault();
+    this.linkClick.emit(this.shape());
+  }
+
+  handleVoteClick(event: MouseEvent, delta: 1 | -1): void {
+    event.stopPropagation();
+    event.preventDefault();
+    this.voteChange.emit({ shape: this.shape(), delta });
   }
 
   handleAnchorDown(event: PointerEvent, anchor: AnchorPosition): void {

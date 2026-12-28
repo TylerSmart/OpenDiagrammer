@@ -1,0 +1,82 @@
+<div
+  class="canvas-minimap"
+  role="region"
+  aria-label="Canvas minimap"
+  (pointerdown)="$event.stopPropagation()"
+  (dblclick)="$event.stopPropagation()"
+>
+  <div class="minimap-header">
+    <span class="minimap-title">Minimap</span>
+    <button
+      mat-icon-button
+      type="button"
+      class="minimap-close-btn"
+      (click)="closeMinimap.emit()"
+      aria-label="Close minimap"
+      matTooltip="Hide minimap (M)"
+    >
+      <mat-icon>close</mat-icon>
+    </button>
+  </div>
+
+  <svg
+    #minimapSvg
+    class="minimap-svg"
+    [attr.viewBox]="viewBoxStr()"
+    preserveAspectRatio="xMidYMid meet"
+    (pointerdown)="handlePointerDown($event)"
+    (pointermove)="handlePointerMove($event)"
+    (pointerup)="handlePointerUp($event)"
+    (pointercancel)="handlePointerUp($event)"
+  >
+    @for (frame of frameShapes(); track frame.id) {
+      <rect
+        class="minimap-frame"
+        [attr.x]="frame.x"
+        [attr.y]="frame.y"
+        [attr.width]="frame.width"
+        [attr.height]="frame.height"
+        [attr.stroke-width]="strokeScale() * 1.2"
+        [attr.stroke-dasharray]="strokeScale() * 4 + ' ' + strokeScale() * 3"
+      />
+    }
+
+    @for (conn of connections(); track conn.id) {
+      <path class="minimap-conn" [attr.d]="conn.path" [attr.stroke-width]="strokeScale() * 1.2" />
+    }
+
+    @for (shape of contentShapes(); track shape.id) {
+      @if (shape.type === 'ellipse' || shape.type === 'uml-usecase') {
+        <ellipse
+          class="minimap-shape"
+          [class.selected]="selectedShapeIds().has(shape.id)"
+          [attr.cx]="shape.x + shape.width / 2"
+          [attr.cy]="shape.y + shape.height / 2"
+          [attr.rx]="shape.width / 2"
+          [attr.ry]="shape.height / 2"
+          [attr.stroke-width]="strokeScale()"
+        />
+      } @else {
+        <rect
+          class="minimap-shape"
+          [class.selected]="selectedShapeIds().has(shape.id)"
+          [attr.x]="shape.x"
+          [attr.y]="shape.y"
+          [attr.width]="shape.width"
+          [attr.height]="shape.height"
+          [attr.rx]="shape.type === 'rounded-rectangle' ? strokeScale() * 3 : strokeScale()"
+          [attr.stroke-width]="strokeScale()"
+        />
+      }
+    }
+
+    <rect
+      class="minimap-viewport-rect"
+      [attr.x]="viewportWorldRect().x"
+      [attr.y]="viewportWorldRect().y"
+      [attr.width]="viewportWorldRect().width"
+      [attr.height]="viewportWorldRect().height"
+      [attr.stroke-width]="strokeScale() * 1.8"
+    />
+  </svg>
+</div>

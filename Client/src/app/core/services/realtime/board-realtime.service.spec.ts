@@ -14,6 +14,7 @@ describe('BoardRealtimeService', () => {
 
     const crdtMock = {
       applyRemoteUpdate: vi.fn(),
+      encodeStateAsUpdate: vi.fn().mockReturnValue(new Uint8Array([1, 2, 3])),
     };
 
     TestBed.configureTestingModule({
@@ -98,5 +99,19 @@ describe('BoardRealtimeService', () => {
       1,
       '{"timerSeconds":300}',
     );
+  });
+
+  it('should sync pending offline CRDT state back to server when connected', async () => {
+    const mockInvoke = vi.fn().mockResolvedValue(undefined);
+    (service as unknown as { hubConnection: unknown }).hubConnection = {
+      invoke: mockInvoke,
+    };
+    (service as unknown as { currentBoardId: string }).currentBoardId = 'board-123';
+    service.connectionState.set('connected');
+
+    service.markPendingOfflineSync();
+    const synced = await service.syncLocalStateToServer('board-123');
+    expect(synced).toBe(true);
+    expect(mockInvoke).toHaveBeenCalledWith('SendCrdtUpdate', 'board-123', expect.any(String));
   });
 });

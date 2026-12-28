@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { CanvasShapeComponent } from './canvas-shape.component';
-import { CanvasShape } from '../shape.models';
+import { CanvasShape, sanitizePlainText, sanitizeRichText } from '../shape.models';
 
 describe('CanvasShapeComponent', () => {
   let component: CanvasShapeComponent;
@@ -74,10 +74,10 @@ describe('CanvasShapeComponent', () => {
     expect(anchors.length).toBe(0);
   });
 
-  it('should render rich text HTML safely inside overlay', () => {
+  it('should render rich text HTML safely inside overlay and strip dangerous XSS vectors', () => {
     fixture.componentRef.setInput('shape', {
       ...mockShape,
-      text: '<b>Hello</b> <i>World</i><script>alert(1)</script>',
+      text: '<b>Hello</b> <i>World</i><script>alert(1)</script><img src=x onerror=alert(1)><svg onload=alert(1)>',
       textAlign: 'left',
       isBold: true,
     });
@@ -88,6 +88,17 @@ describe('CanvasShapeComponent', () => {
     expect(overlay.innerHTML).toContain('<b>Hello</b>');
     expect(overlay.innerHTML).toContain('<i>World</i>');
     expect(overlay.innerHTML).not.toContain('<script>');
+    expect(overlay.innerHTML).not.toContain('onerror');
+    expect(overlay.innerHTML).not.toContain('<svg');
+    expect(overlay.innerHTML).not.toContain('<img');
+  });
+
+  it('should sanitize complex XSS payloads and convert frame titles to plain text', () => {
+    const cleaned = sanitizeRichText(
+      '<u>Title</u><iframe srcdoc="<script>alert(1)</script>"></iframe><span onmouseover=alert(1)>Safe</span>',
+    );
+    expect(cleaned).toBe('<u>Title</u><span>Safe</span>');
+    expect(sanitizePlainText('<div>Auth<br>Flow</div>')).toBe('Auth Flow');
   });
 
   it('should apply vertical alignment classes and default to middle alignment', () => {
@@ -314,6 +325,53 @@ describe('CanvasShapeComponent', () => {
       // Anchors should be omitted for frames
       const anchors = fixture.nativeElement.querySelectorAll('.shape-anchor');
       expect(anchors.length).toBe(0);
+    });
+
+    it('should render C4 drill-down link badge and emit linkClick when clicked', () => {
+      const linkedShape: CanvasShape = {
+        ...mockShape,
+        linkBoardId: 'child-board-id',
+        linkFrameId: 'child-frame-id',
+      };
+      fixture.componentRef.setInput('shape', linkedShape);
+      fixture.detectChanges();
+
+      const emitted: CanvasShape[] = [];
+      component.linkClick.subscribe((s) => emitted.push(s));
+
+      const badge = fixture.nativeElement.querySelector('[data-testid="shape-link-badge"]');
+      expect(badge).toBeTruthy();
+
+      badge.click();
+      expect(emitted).toEqual([linkedShape]);
+    });
+
+    it('should hide author badge when hideAuthorForce is true and emit voteChange events', () => {
+      const sticky: CanvasShape = {
+        ...mockShape,
+        type: 'sticky-note',
+        authorName: 'Alice',
+        votes: { Bob: 2 },
+      };
+      fixture.componentRef.setInput('shape', sticky);
+      fixture.componentRef.setInput('hideAuthorForce', true);
+      fixture.componentRef.setInput('votingActive', true);
+      fixture.componentRef.setInput('canAddVote', true);
+      fixture.componentRef.setInput('currentUsername', 'Bob');
+      fixture.componentRef.setInput('isTopVoted', true);
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('.sticky-author-badge')).toBeNull();
+      expect(fixture.nativeElement.querySelector('[data-testid="top-voted-badge"]')).toBeTruthy();
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="sticky-vote-count"]')?.textContent,
+      ).toContain('2');
+
+      const events: { shape: CanvasShape; delta: 1 | -1 }[] = [];
+      component.voteChange.subscribe((ev) => events.push(ev));
+      fixture.nativeElement.querySelector('[data-testid="sticky-vote-btn"]').click();
+      fixture.nativeElement.querySelector('[data-testid="sticky-unvote-btn"]').click();
+      expect(events.map((e) => e.delta)).toEqual([1, -1]);
     });
   });
 });

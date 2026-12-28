@@ -16,6 +16,7 @@ const SW_BYPASS_PREFIXES = [
   '/api/version',
   '/api/mcp',
   '/api/oauth',
+  '/api/public/',
 ];
 
 export function shouldBypassServiceWorker(method: string, url: string): boolean {

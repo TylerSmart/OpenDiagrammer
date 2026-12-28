@@ -15,13 +15,15 @@ export type ShapeType =
   | 'flowchart-io'
   | 'flowchart-document'
   | 'flowchart-database'
-  // UML
+  // UML & ERD
   | 'uml-class'
   | 'uml-interface'
   | 'uml-actor'
   | 'uml-usecase'
   | 'uml-package'
-  // Sticky note
+  | 'er-table'
+  // Media & Sticky note
+  | 'image'
   | 'sticky-note'
   | 'sticky-pad'
   // Frames & Pages
@@ -192,6 +194,15 @@ export const SHAPE_CATALOG: CatalogShapeItem[] = [
     defaultText: 'Package',
   },
   {
+    type: 'er-table',
+    category: 'uml',
+    label: 'ER Table',
+    icon: 'table_chart',
+    defaultWidth: 200,
+    defaultHeight: 124,
+    defaultText: 'EntityName\n---\nPK id: uuid\nFK parent_id: uuid\nname: varchar(255)',
+  },
+  {
     type: 'sticky-note',
     category: 'basic',
     label: 'Sticky Note',
@@ -310,6 +321,50 @@ export interface CanvasShape {
   zIndex: number;
   locked?: boolean;
   groupId?: string;
+  strokePattern?: 'solid' | 'dashed' | 'dotted';
+  textColor?: string;
+  imageUrl?: string;
+  linkBoardId?: string;
+  linkFrameId?: string;
+  externalUrl?: string;
+  votes?: Record<string, number>;
+}
+
+export function getShapeTotalVotes(shape: Pick<CanvasShape, 'votes'>): number {
+  if (!shape.votes) {
+    return 0;
+  }
+  let total = 0;
+  for (const count of Object.values(shape.votes)) {
+    if (typeof count === 'number' && Number.isFinite(count) && count > 0) {
+      total += Math.round(count);
+    }
+  }
+  return total;
+}
+
+export function isSafeExternalUrl(url: string | null | undefined): boolean {
+  if (!url || typeof url !== 'string') {
+    return false;
+  }
+  const trimmed = url.trim();
+  if (!trimmed || trimmed.length > 2048) {
+    return false;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+export function hasShapeLink(
+  shape: Pick<CanvasShape, 'linkBoardId' | 'linkFrameId' | 'externalUrl'>,
+): boolean {
+  return Boolean(
+    shape.linkBoardId?.trim() || shape.linkFrameId?.trim() || shape.externalUrl?.trim(),
+  );
 }
 
 export type ResizeHandlePosition = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
@@ -330,7 +385,7 @@ export interface MarqueeBox {
   currentY: number;
 }
 
-export type ActiveTool = 'select' | 'pan' | 'connection' | ShapeType;
+export type ActiveTool = 'select' | 'pan' | 'connection' | 'comment' | ShapeType;
 
 export interface CanvasColorPreset {
   id: string;
@@ -936,19 +991,115 @@ export function computeFittingFontSize(
   return Math.max(minSize, size);
 }
 
+const ALLOWED_RICH_TEXT_TAGS = new Set([
+  'B',
+  'STRONG',
+  'I',
+  'EM',
+  'U',
+  'BR',
+  'HR',
+  'P',
+  'DIV',
+  'SPAN',
+]);
+
+const DANGEROUS_RICH_TEXT_TAGS = new Set([
+  'SCRIPT',
+  'STYLE',
+  'IFRAME',
+  'OBJECT',
+  'EMBED',
+  'SVG',
+  'MATH',
+  'TEMPLATE',
+  'NOSCRIPT',
+  'LINK',
+  'META',
+  'BASE',
+]);
+
 /**
- * Cleans user-entered rich text HTML to ensure safe display without malicious scripts.
+ * Cleans user-entered rich text HTML using a strict allowlist so only safe formatting tags remain.
  */
 export function sanitizeRichText(html: string | undefined | null): string {
   if (!html) {
     return '';
   }
+
+  if (typeof DOMParser !== 'undefined' && typeof document !== 'undefined') {
+    const parser = new DOMParser();
+    const parsed = parser.parseFromString(html, 'text/html');
+    const output = document.createElement('div');
+
+    const appendSanitized = (source: Node, target: Node): void => {
+      for (const child of Array.from(source.childNodes)) {
+        if (child.nodeType === Node.TEXT_NODE) {
+          target.appendChild(document.createTextNode(child.textContent ?? ''));
+          continue;
+        }
+        if (child.nodeType !== Node.ELEMENT_NODE) {
+          continue;
+        }
+        const el = child as Element;
+        const tag = el.tagName.toUpperCase();
+        if (DANGEROUS_RICH_TEXT_TAGS.has(tag)) {
+          continue;
+        }
+        if (ALLOWED_RICH_TEXT_TAGS.has(tag)) {
+          const cleanEl = document.createElement(tag.toLowerCase());
+          if (tag !== 'BR' && tag !== 'HR') {
+            appendSanitized(el, cleanEl);
+          }
+          target.appendChild(cleanEl);
+        } else {
+          appendSanitized(el, target);
+        }
+      }
+    };
+
+    appendSanitized(parsed.body, output);
+    return output.innerHTML;
+  }
+
   return html
-    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-    .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '')
-    .replace(/on\w+="[^"]*"/gi, '')
-    .replace(/on\w+='[^']*'/gi, '')
-    .replace(/javascript:[^"']*/gi, '');
+    .replace(/<(script|style|iframe|object|embed|svg|math|template|noscript)\b[\s\S]*?<\/\1>/gi, '')
+    .replace(/<(?!\/?(?:b|strong|i|em|u|br|hr|p|div|span)\b)[^>]*>/gi, '')
+    .replace(/<(\/?(?:b|strong|i|em|u|br|hr|p|div|span))\b[^>]*>/gi, '<$1>');
+}
+
+/**
+ * Strips all HTML formatting into collapsed single-line plain text (used for Frame titles).
+ */
+export function sanitizePlainText(value: string | undefined | null): string {
+  if (!value) {
+    return '';
+  }
+
+  const normalizedBreaks = value
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<\/?(?:div|p|li|tr|h[1-6])\b[^>]*>/gi, ' ');
+
+  if (typeof DOMParser !== 'undefined') {
+    const parser = new DOMParser();
+    const cleanedHtml = normalizedBreaks.replace(
+      /<(script|style|iframe|object|embed|svg|math|template|noscript)\b[\s\S]*?<\/\1>/gi,
+      '',
+    );
+    const parsed = parser.parseFromString(cleanedHtml, 'text/html');
+    return (parsed.body.textContent ?? '').replace(/\s+/g, ' ').trim();
+  }
+
+  return normalizedBreaks
+    .replace(/<[^>]*>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 export interface UmlClassSections {
@@ -1075,4 +1226,132 @@ export function computeUmlInterfaceRequiredHeight(
   const methodH = Math.max(26, methodLines * lineH + 12);
 
   return headerH + methodH;
+}
+
+export function computeTextBlockRequiredHeight(
+  text: string | undefined | null,
+  width: number,
+  fontSize = 14,
+  isBold = false,
+): number {
+  const availWidth = Math.max(40, width - 16);
+  const effectiveFontSize = isBold ? fontSize * 1.08 : fontSize;
+  const lines = countLines(text, availWidth + 24, effectiveFontSize);
+  const lineH = Math.max(20, Math.round(fontSize * 1.4));
+  return Math.max(36, lines * lineH + 16);
+}
+
+export interface ErTableRow {
+  keys: string[];
+  name: string;
+  dataType: string;
+}
+
+export interface ParsedErTable {
+  tableName: string;
+  rawColumns: string;
+  rows: ErTableRow[];
+}
+
+export function parseErTableText(text: string | undefined | null): ParsedErTable {
+  if (!text) {
+    return {
+      tableName: 'EntityName',
+      rawColumns: 'PK id: uuid\nFK parent_id: uuid\nname: varchar(255)',
+      rows: [
+        { keys: ['PK'], name: 'id', dataType: 'uuid' },
+        { keys: ['FK'], name: 'parent_id', dataType: 'uuid' },
+        { keys: [], name: 'name', dataType: 'varchar(255)' },
+      ],
+    };
+  }
+
+  const parts = text.split(/(?:\r?\n)?[ \t]*(?:---|<hr\s*\/?>)[ \t]*(?:\r?\n)?/i);
+  let headerRaw: string;
+  let columnsRaw: string;
+  if (parts.length > 1) {
+    headerRaw = parts[0] ?? '';
+    columnsRaw = parts.slice(1).join('\n');
+  } else {
+    const lines = normalizeHtmlToText(text)
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l.length > 0);
+    if (lines.length === 0) {
+      return { tableName: 'EntityName', rawColumns: '', rows: [] };
+    }
+    headerRaw = lines[0];
+    columnsRaw = lines.slice(1).join('\n');
+  }
+
+  const tableName = normalizeHtmlToText(headerRaw).trim() || 'EntityName';
+  const rows: ErTableRow[] = [];
+  for (const line of normalizeHtmlToText(columnsRaw)
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0)) {
+    let remaining = line;
+    const keys: string[] = [];
+    const keyMatch = /^((?:(?:PK|FK|UK|NN)(?:\s*,\s*|\s+))+)(.+)$/i.exec(remaining);
+    if (keyMatch) {
+      for (const token of keyMatch[1].split(/[\s,]+/)) {
+        const up = token.trim().toUpperCase();
+        if (up) {
+          keys.push(up);
+        }
+      }
+      remaining = keyMatch[2].trim();
+    }
+
+    const colonIdx = remaining.indexOf(':');
+    if (colonIdx >= 0) {
+      rows.push({
+        keys,
+        name: remaining.slice(0, colonIdx).trim(),
+        dataType: remaining.slice(colonIdx + 1).trim(),
+      });
+    } else {
+      rows.push({ keys, name: remaining, dataType: '' });
+    }
+  }
+
+  return {
+    tableName,
+    rawColumns: columnsRaw,
+    rows,
+  };
+}
+
+export function computeErTableRequiredHeight(
+  parsed: ParsedErTable,
+  fontSize = 13,
+  width?: number,
+): number {
+  const lineH = Math.max(18, Math.round(fontSize * 1.4));
+  const headerLines = countLines(parsed.tableName, width, fontSize);
+  const headerH = Math.max(34, headerLines * lineH + 14);
+  const bodyH = Math.max(1, parsed.rows.length) * 24 + 10;
+  return Math.max(84, headerH + bodyH);
+}
+
+export function getShapeStrokeDashArray(
+  shape: Pick<CanvasShape, 'type' | 'strokePattern'>,
+): string | null {
+  if (shape.type === 'frame') {
+    if (shape.strokePattern === 'solid') {
+      return null;
+    }
+    if (shape.strokePattern === 'dotted') {
+      return '2,3';
+    }
+    return '6,4';
+  }
+  switch (shape.strokePattern) {
+    case 'dashed':
+      return '6,4';
+    case 'dotted':
+      return '2,3';
+    default:
+      return null;
+  }
 }

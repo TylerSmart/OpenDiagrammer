@@ -195,4 +195,222 @@ describe('CrdtService', () => {
     expect(shape.zIndex).toBe(3);
     expect(() => JSON.stringify(service.diagramData())).not.toThrow();
   });
+
+  it('should merge concurrent edits to distinct properties of the same shape including verticalAlign', async () => {
+    const baseShape: CanvasShape = {
+      id: 'shared-1',
+      type: 'rectangle',
+      x: 100,
+      y: 100,
+      width: 140,
+      height: 80,
+      strokeColor: '#000000',
+      fillColor: '#ffffff',
+      strokeWidth: 2,
+      text: 'Original',
+      verticalAlign: 'middle',
+      zIndex: 1,
+    };
+
+    const peerA = new CrdtService();
+    const peerB = new CrdtService();
+    await peerA.initBoard('board-merge', { shapes: [baseShape], connections: [] });
+    const seed = peerA.encodeStateAsUpdate();
+    await peerB.initBoard('board-merge');
+    peerB.applyRemoteUpdate(seed);
+
+    // Peer A changes only position
+    peerA.applyLocalDiagramChange({
+      shapes: [{ ...baseShape, x: 350, y: 220 }],
+      connections: [],
+    });
+
+    // Peer B concurrently changes only text and verticalAlign
+    peerB.applyLocalDiagramChange({
+      shapes: [{ ...baseShape, text: 'Updated Text', verticalAlign: 'top' }],
+      connections: [],
+    });
+
+    const deltaB = peerB.encodeStateAsUpdate();
+    peerA.applyRemoteUpdate(deltaB);
+
+    const merged = peerA.diagramData().shapes[0];
+    expect(merged.x).toBe(350);
+    expect(merged.y).toBe(220);
+    expect(merged.text).toBe('Updated Text');
+    expect(merged.verticalAlign).toBe('top');
+
+    peerA.destroy();
+    peerB.destroy();
+  });
+
+  it('should undo and redo local edits via Y.UndoManager without reverting remote peer additions', async () => {
+    await service.initBoard('board-undo');
+    expect(service.canUndo()).toBe(false);
+    expect(service.canRedo()).toBe(false);
+
+    const s1: CanvasShape = {
+      id: 'u-1',
+      type: 'rectangle',
+      x: 50,
+      y: 50,
+      width: 120,
+      height: 80,
+      strokeColor: '#000000',
+      fillColor: '#ffffff',
+      strokeWidth: 2,
+      text: 'Step 1',
+      zIndex: 1,
+    };
+
+    service.applyLocalDiagramChange({ shapes: [s1], connections: [] });
+    service.stopUndoCapturing();
+    service.applyLocalDiagramChange({
+      shapes: [{ ...s1, x: 240, verticalAlign: 'bottom' }],
+      connections: [],
+    });
+    expect(service.canUndo()).toBe(true);
+
+    // Remote peer adds another shape
+    const remotePeer = new CrdtService();
+    await remotePeer.initBoard('board-undo');
+    remotePeer.applyRemoteUpdate(service.encodeStateAsUpdate());
+    const remoteShape: CanvasShape = {
+      id: 'remote-1',
+      type: 'ellipse',
+      x: 500,
+      y: 300,
+      width: 100,
+      height: 100,
+      strokeColor: '#111',
+      fillColor: '#eee',
+      strokeWidth: 2,
+      zIndex: 2,
+    };
+    remotePeer.applyLocalDiagramChange({
+      shapes: [{ ...s1, x: 240, verticalAlign: 'bottom' }, remoteShape],
+      connections: [],
+    });
+    service.applyRemoteUpdate(remotePeer.encodeStateAsUpdate());
+    expect(service.diagramData().shapes.length).toBe(2);
+
+    // Undo should revert ONLY local move/verticalAlign on u-1 and keep remote-1 intact
+    let historyEvents = 0;
+    service.historyDiagramData$.subscribe(() => {
+      historyEvents++;
+    });
+
+    expect(service.undo()).toBe(true);
+    expect(historyEvents).toBeGreaterThan(0);
+    const shapesAfterUndo = service.diagramData().shapes;
+    expect(shapesAfterUndo.length).toBe(2);
+    expect(shapesAfterUndo.find((s) => s.id === 'remote-1')).toBeTruthy();
+    expect(shapesAfterUndo.find((s) => s.id === 'u-1')?.x).toBe(50);
+
+    expect(service.canRedo()).toBe(true);
+    expect(service.redo()).toBe(true);
+    expect(service.diagramData().shapes.find((s) => s.id === 'u-1')?.x).toBe(240);
+    expect(service.diagramData().shapes.find((s) => s.id === 'u-1')?.verticalAlign).toBe('bottom');
+
+    remotePeer.destroy();
+  });
+
+  it('should reset diagramData and undo flags on destroy to prevent cross-board state leakage', async () => {
+    await service.initBoard('board-leak-a');
+    service.applyLocalDiagramChange({
+      shapes: [
+        {
+          id: 'leak-1',
+          type: 'rectangle',
+          x: 20,
+          y: 20,
+          width: 100,
+          height: 60,
+          strokeColor: '#000',
+          fillColor: '#fff',
+          strokeWidth: 2,
+          zIndex: 1,
+        },
+      ],
+      connections: [],
+    });
+    expect(service.diagramData().shapes.length).toBe(1);
+    expect(service.canUndo()).toBe(true);
+
+    service.destroy();
+    expect(service.diagramData()).toEqual({ shapes: [], connections: [] });
+    expect(service.isIndexedDbSynced()).toBe(false);
+    expect(service.canUndo()).toBe(false);
+    expect(service.canRedo()).toBe(false);
+  });
+
+  it('should sync and clear C4 drill-down link fields through CRDT', async () => {
+    await service.initBoard('board-c4-links');
+    service.applyLocalDiagramChange({
+      shapes: [
+        {
+          id: 'c4-1',
+          type: 'rounded-rectangle',
+          x: 10,
+          y: 10,
+          width: 140,
+          height: 80,
+          strokeColor: '#000',
+          fillColor: '#fff',
+          strokeWidth: 2,
+          zIndex: 1,
+          linkBoardId: 'target-board-guid',
+          linkFrameId: 'target-frame-id',
+          externalUrl: 'https://docs.example.com/svc',
+        },
+      ],
+      connections: [],
+    });
+
+    const synced = service.diagramData().shapes[0];
+    expect(synced.linkBoardId).toBe('target-board-guid');
+    expect(synced.linkFrameId).toBe('target-frame-id');
+    expect(synced.externalUrl).toBe('https://docs.example.com/svc');
+
+    service.applyLocalDiagramChange({
+      shapes: [
+        {
+          ...synced,
+          linkBoardId: undefined,
+          linkFrameId: undefined,
+          externalUrl: undefined,
+        },
+      ],
+      connections: [],
+    });
+
+    const cleared = service.diagramData().shapes[0];
+    expect(cleared.linkBoardId).toBeUndefined();
+    expect(cleared.linkFrameId).toBeUndefined();
+    expect(cleared.externalUrl).toBeUndefined();
+  });
+
+  it('should sync sticky note dot votes through CRDT', async () => {
+    await service.initBoard('board-votes');
+    service.applyLocalDiagramChange({
+      shapes: [
+        {
+          id: 'sv-1',
+          type: 'sticky-note',
+          x: 10,
+          y: 10,
+          width: 120,
+          height: 120,
+          strokeColor: '#000',
+          fillColor: '#fff',
+          strokeWidth: 2,
+          zIndex: 1,
+          votes: { alice: 2, bob: 1 },
+        },
+      ],
+      connections: [],
+    });
+
+    expect(service.diagramData().shapes[0].votes).toEqual({ alice: 2, bob: 1 });
+  });
 });

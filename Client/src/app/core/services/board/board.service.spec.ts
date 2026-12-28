@@ -133,4 +133,65 @@ describe('BoardService', () => {
     expect(req.request.body).toEqual(updateReq);
     req.flush({ id: 'b1', canvasDataJson: '{"shapes":[]}' });
   });
+
+  it('should call Diagram-as-Code export and import endpoints', () => {
+    service.exportMermaid('b1', 'flowchart-lr').subscribe((res) => {
+      expect(res.diagramType).toBe('flowchart-lr');
+    });
+    const exportReq = httpMock.expectOne('/api/boards/b1/mermaid?type=flowchart-lr');
+    expect(exportReq.request.method).toBe('GET');
+    exportReq.flush({
+      boardId: 'b1',
+      boardName: 'Board',
+      diagramType: 'flowchart-lr',
+      mermaidCode: 'flowchart LR\n  a --> b',
+    });
+
+    service.importMermaid('b1', { mermaidCode: 'flowchart LR\n  a --> b' }).subscribe();
+    const mermaidReq = httpMock.expectOne('/api/boards/b1/import/mermaid');
+    expect(mermaidReq.request.method).toBe('POST');
+    mermaidReq.flush({ boardId: 'b1', totalShapes: 2, totalConnections: 1 });
+
+    service.importSqlErd('b1', { sqlDdl: 'CREATE TABLE t (id int PRIMARY KEY);' }).subscribe();
+    const sqlReq = httpMock.expectOne('/api/boards/b1/import/sql-erd');
+    expect(sqlReq.request.method).toBe('POST');
+    sqlReq.flush({ boardId: 'b1', totalShapes: 1, totalConnections: 0 });
+
+    service
+      .importArchitecture('b1', { specContent: 'services:\n  api:\n    image: x' })
+      .subscribe();
+    const archReq = httpMock.expectOne('/api/boards/b1/import/architecture');
+    expect(archReq.request.method).toBe('POST');
+    archReq.flush({ boardId: 'b1', totalShapes: 1, totalConnections: 0 });
+  });
+
+  it('should call share link management and public board endpoints', () => {
+    service.getShareLinks('b1').subscribe();
+    const listReq = httpMock.expectOne('/api/boards/b1/share-links');
+    expect(listReq.request.method).toBe('GET');
+    listReq.flush([]);
+
+    service.createShareLink('b1', { label: 'Docs', allowEmbed: true }).subscribe();
+    const createReq = httpMock.expectOne('/api/boards/b1/share-links');
+    expect(createReq.request.method).toBe('POST');
+    createReq.flush({ id: 'l1', token: 'tok1' });
+
+    service.revokeShareLink('b1', 'l1').subscribe();
+    const revokeReq = httpMock.expectOne('/api/boards/b1/share-links/l1');
+    expect(revokeReq.request.method).toBe('DELETE');
+    revokeReq.flush(null);
+
+    service.getPublicSharedBoard('tok1').subscribe();
+    const pubReq = httpMock.expectOne('/api/public/share/tok1');
+    expect(pubReq.request.method).toBe('GET');
+    pubReq.flush({ boardId: 'b1', boardName: 'Shared' });
+  });
+
+  it('should call synthesizeThinkMode endpoint', () => {
+    service.synthesizeThinkMode('b1', { applyClusterColors: true }).subscribe();
+    const req = httpMock.expectOne('/api/boards/b1/think-mode/synthesize');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ applyClusterColors: true });
+    req.flush({ boardId: 'b1', clustersCreated: 1 });
+  });
 });

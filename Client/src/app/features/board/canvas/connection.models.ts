@@ -10,7 +10,43 @@ export interface ShapeAnchor {
 
 export type ConnectionRouting = 'straight' | 'orthogonal' | 'curved';
 
-export type ConnectionMarker = 'none' | 'arrow';
+export type ConnectionMarker =
+  | 'none'
+  | 'arrow'
+  | 'open-arrow'
+  | 'hollow-triangle'
+  | 'hollow-diamond'
+  | 'filled-diamond'
+  | 'crow-one'
+  | 'crow-many'
+  | 'crow-zero-one'
+  | 'crow-zero-many';
+
+export interface ConnectionMarkerOption {
+  id: ConnectionMarker;
+  label: string;
+  group: 'basic' | 'uml' | 'erd';
+}
+
+export const CONNECTION_MARKER_OPTIONS: readonly ConnectionMarkerOption[] = [
+  { id: 'none', label: 'None', group: 'basic' },
+  { id: 'arrow', label: 'Filled Arrow', group: 'basic' },
+  { id: 'open-arrow', label: 'Open Arrow', group: 'uml' },
+  { id: 'hollow-triangle', label: 'Inheritance (Hollow Triangle)', group: 'uml' },
+  { id: 'hollow-diamond', label: 'Aggregation (Hollow Diamond)', group: 'uml' },
+  { id: 'filled-diamond', label: 'Composition (Filled Diamond)', group: 'uml' },
+  { id: 'crow-one', label: 'One (|)', group: 'erd' },
+  { id: 'crow-many', label: 'Many (<)', group: 'erd' },
+  { id: 'crow-zero-one', label: 'Zero or One (o|)', group: 'erd' },
+  { id: 'crow-zero-many', label: 'Zero or Many (o<)', group: 'erd' },
+];
+
+export function getConnectionMarkerUrl(marker?: ConnectionMarker): string | null {
+  if (!marker || marker === 'none') {
+    return null;
+  }
+  return `url(#marker-${marker})`;
+}
 
 export type ConnectionPattern = 'solid' | 'dashed' | 'dotted';
 

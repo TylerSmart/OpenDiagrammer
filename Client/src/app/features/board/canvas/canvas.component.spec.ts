@@ -2297,6 +2297,35 @@ describe('CanvasComponent', () => {
       component.handleKeyDown(new KeyboardEvent('keydown', { key: 'y', ctrlKey: true }));
       expect(component.shapes().length).toBe(1);
     });
+
+    it('should undo and redo shape moves, style changes, and connection edits in standalone mode', () => {
+      const s1 = component.createShape('rectangle', { x: 100, y: 100 });
+      const origX = s1.x;
+      component.nudgeSelectedShapes(30, 0);
+      expect(component.shapes()[0].x).toBe(origX + 30);
+
+      expect(component.undo()).toBe(true);
+      expect(component.shapes()[0].x).toBe(origX);
+
+      expect(component.redo()).toBe(true);
+      expect(component.shapes()[0].x).toBe(origX + 30);
+    });
+
+    it('should commit Frame title as plain text when Enter is pressed without leaking div tags', () => {
+      const frame = component.createFrame(undefined, { x: 300, y: 300 });
+      component.startEditingShapeText(frame.id);
+      fixture.detectChanges();
+
+      const editorEl = fixture.nativeElement.querySelector('.frame-title-editor') as HTMLElement;
+      expect(editorEl).toBeTruthy();
+      editorEl.innerHTML = '<div>Auth Architecture</div>';
+      editorEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      fixture.detectChanges();
+
+      const updated = component.shapes().find((s) => s.id === frame.id)!;
+      expect(updated.text).toBe('Auth Architecture');
+      expect(updated.text).not.toContain('<div>');
+    });
   });
 
   describe('Alt+Click+Drag to duplicate (Miro-style)', () => {
@@ -4488,6 +4517,305 @@ describe('CanvasComponent', () => {
 
       expect(component.shapes().length).toBe(2);
       expect(emitted.length).toBeGreaterThan(0);
+    });
+
+    it('allows single-clicking inside an existing frame to create a child shape instead of only selecting the frame', () => {
+      const frame = component.createShape('frame', { x: 400, y: 300 });
+      component.clearSelection();
+      component.setActiveTool('rectangle');
+      fixture.detectChanges();
+
+      component.handleShapePointerDown(
+        new PointerEvent('pointerdown', { button: 0, clientX: 400, clientY: 300 }),
+        frame,
+      );
+      component.handlePointerDown(
+        new PointerEvent('pointerdown', { button: 0, clientX: 400, clientY: 300 }),
+      );
+      component.handlePointerUp(
+        new PointerEvent('pointerup', { button: 0, clientX: 400, clientY: 300 }),
+      );
+
+      expect(component.shapes().length).toBe(2);
+      expect(component.shapes()[1].type).toBe('rectangle');
+      expect(component.isShapeInsideFrame(component.shapes()[1], frame)).toBe(true);
+    });
+
+    it('supports drag-to-size creation for custom dimensions on new frames and shapes', () => {
+      component.setActiveTool('frame');
+      component.handlePointerDown(
+        new PointerEvent('pointerdown', { button: 0, clientX: 100, clientY: 120 }),
+      );
+      component.handlePointerMove(
+        new PointerEvent('pointermove', { button: 0, clientX: 520, clientY: 420 }),
+      );
+      component.handlePointerUp(
+        new PointerEvent('pointerup', { button: 0, clientX: 520, clientY: 420 }),
+      );
+
+      expect(component.shapes().length).toBe(1);
+      const frame = component.shapes()[0];
+      expect(frame.type).toBe('frame');
+      expect(frame.width).toBeGreaterThanOrEqual(380);
+      expect(frame.height).toBeGreaterThanOrEqual(280);
+    });
+
+    it('hides Bold/Italic/Underline buttons when a frame is selected and exposes connector Delete + Stroke Width controls', () => {
+      const frame = component.createShape('frame', { x: 350, y: 300 });
+      component.selectShape(frame.id);
+      fixture.detectChanges();
+
+      const el = fixture.nativeElement as HTMLElement;
+      expect(el.querySelector('button[aria-label="Bold text"]')).toBeNull();
+      expect(el.querySelector('button[aria-label="Italic text"]')).toBeNull();
+      expect(el.querySelector('button[aria-label="Underline text"]')).toBeNull();
+      expect(el.querySelector('button[aria-label="Edit node text"]')).not.toBeNull();
+
+      const s1 = component.createShape('rectangle', { x: 150, y: 200 });
+      const s2 = component.createShape('rectangle', { x: 450, y: 200 });
+      const conn = component.createConnection(s1.id, 'right', s2.id, 'left');
+      component.selectConnection(conn.id);
+      fixture.detectChanges();
+
+      expect(el.querySelector('button[aria-label="Line thickness"]')).not.toBeNull();
+      expect(el.querySelector('button[aria-label="Delete connection"]')).not.toBeNull();
+
+      component.setConnectionWidth(4);
+      expect(component.connections().find((c) => c.id === conn.id)?.strokeWidth).toBe(4);
+    });
+
+    it('auto-grows text-block height on multi-line input and supports T tool on main dock', () => {
+      const el = fixture.nativeElement as HTMLElement;
+      expect(el.querySelector('.canvas-tools-dock button[aria-label="Add Text"]')).not.toBeNull();
+
+      component.handleKeyDown(new KeyboardEvent('keydown', { key: 't' }));
+      expect(component.activeTool()).toBe('text-block');
+      expect(component.isCatalogToolActive()).toBe(false);
+
+      const textShape = component.createShape('text-block', { x: 250, y: 250 });
+      const initialH = textShape.height;
+      component.handleShapeTextInput(
+        textShape.id,
+        'Line one<br>Line two<br>Line three<br>Line four<br>Line five',
+      );
+      const updated = component.shapes().find((s) => s.id === textShape.id)!;
+      expect(updated.height).toBeGreaterThan(initialH);
+    });
+
+    it('snaps Connection Tool near non-frame anchors and applies viewport culling when > 40 shapes exist', () => {
+      const s1 = component.createShape('rectangle', { x: 200, y: 200 });
+      const s2 = component.createShape('rectangle', { x: 500, y: 200 });
+
+      component.setActiveTool('connection');
+      // Click 12px away from s1 right anchor
+      component.handlePointerDown(
+        new PointerEvent('pointerdown', {
+          button: 0,
+          clientX: s1.x + s1.width + 12,
+          clientY: s1.y + s1.height / 2,
+        }),
+      );
+      expect(component.inProgressConnection()?.sourceShapeId).toBe(s1.id);
+      expect(component.inProgressConnection()?.sourceAnchor).toBe('right');
+
+      // Complete 12px away from s2 left anchor
+      component.handlePointerDown(
+        new PointerEvent('pointerdown', {
+          button: 0,
+          clientX: s2.x - 12,
+          clientY: s2.y + s2.height / 2,
+        }),
+      );
+      expect(component.connections().length).toBe(1);
+      expect(component.connections()[0].targetShapeId).toBe(s2.id);
+      expect(component.connections()[0].targetAnchor).toBe('left');
+
+      // Viewport culling with > 40 shapes
+      component.viewportSize.set({ width: 1000, height: 800 });
+      for (let i = 0; i < 45; i++) {
+        component.createShape('rectangle', { x: 5000 + i * 200, y: 5000 });
+      }
+      expect(component.shapes().length).toBeGreaterThan(40);
+      expect(component.visibleShapes().length).toBeLessThan(component.shapes().length);
+      expect(component.visibleShapes().some((s) => s.id === s1.id)).toBe(true);
+    });
+  });
+
+  describe('Milestone 3A Power-User Styling, UML/ERD, Locking, Multi-Resize, Context Menu & SVG Paste', () => {
+    it('supports granular fill, transparent fill, border width/dash/color, and textColor controls', () => {
+      const rect = component.createShape('rectangle', { x: 300, y: 260 });
+      component.selectShape(rect.id);
+      fixture.detectChanges();
+
+      component.setSelectedShapesFillColor('transparent');
+      component.setSelectedShapesStrokeColor('#dc2626');
+      component.setSelectedShapesStrokeWidth(4);
+      component.setSelectedShapesStrokePattern('dashed');
+      component.setSelectedShapesTextColor('#7c3aed');
+
+      const updated = component.shapes().find((s) => s.id === rect.id)!;
+      expect(updated.fillColor).toBe('transparent');
+      expect(updated.strokeColor).toBe('#dc2626');
+      expect(updated.strokeWidth).toBe(4);
+      expect(updated.strokePattern).toBe('dashed');
+      expect(updated.textColor).toBe('#7c3aed');
+    });
+
+    it('creates ER table shapes and swaps custom UML/ERD connector markers', () => {
+      const er = component.createShape('er-table', { x: 240, y: 240 });
+      expect(er.type).toBe('er-table');
+      expect(er.text).toContain('EntityName');
+
+      const box = component.createShape('rectangle', { x: 560, y: 240 });
+      const conn = component.createConnection(er.id, 'right', box.id, 'left');
+      component.selectConnection(conn.id);
+      component.setConnectionStartMarker('hollow-diamond');
+      component.setConnectionEndMarker('crow-many');
+
+      let updatedConn = component.connections().find((c) => c.id === conn.id)!;
+      expect(updatedConn.startMarker).toBe('hollow-diamond');
+      expect(updatedConn.endMarker).toBe('crow-many');
+
+      component.swapConnectionMarkers();
+      updatedConn = component.connections().find((c) => c.id === conn.id)!;
+      expect(updatedConn.startMarker).toBe('crow-many');
+      expect(updatedConn.endMarker).toBe('hollow-diamond');
+    });
+
+    it('locks shapes against move/nudge/delete/style edits with Ctrl+Shift+L and supports match size + multi-resize', () => {
+      const s1 = component.createShape('rectangle', { x: 160, y: 180 });
+      const s2 = component.createShape('rectangle', { x: 400, y: 220 });
+      component.updateShape(s2.id, { width: 200, height: 140 });
+
+      // Lock s2 via Ctrl+Shift+L
+      component.selectShape(s2.id);
+      component.handleKeyDown(
+        new KeyboardEvent('keydown', { key: 'L', ctrlKey: true, shiftKey: true }),
+      );
+      expect(component.shapes().find((s) => s.id === s2.id)?.locked).toBe(true);
+
+      // Nudge, fill edit, and delete do not mutate locked shape
+      const lockedX = component.shapes().find((s) => s.id === s2.id)!.x;
+      component.nudgeSelectedShapes(20, 0);
+      component.setSelectedShapesFillColor('#ff0000');
+      component.deleteSelectedShapes();
+      const stillLocked = component.shapes().find((s) => s.id === s2.id);
+      expect(stillLocked).toBeDefined();
+      expect(stillLocked!.x).toBe(lockedX);
+      expect(stillLocked!.fillColor).not.toBe('#ff0000');
+
+      // Unlock s2, select both, match width, and multi-resize
+      component.toggleLockSelectedShapes();
+      expect(component.shapes().find((s) => s.id === s2.id)?.locked).toBeUndefined();
+
+      component.selectAll();
+      component.matchSelectedShapesSize('width');
+      expect(component.shapes().find((s) => s.id === s1.id)!.width).toBe(200);
+
+      component.handleResizePointerDown(
+        new PointerEvent('pointerdown', { button: 0, clientX: 500, clientY: 290 }),
+        'se',
+      );
+      component.handlePointerMove(
+        new PointerEvent('pointermove', { button: 0, clientX: 600, clientY: 350 }),
+      );
+      component.handlePointerUp(
+        new PointerEvent('pointerup', { button: 0, clientX: 600, clientY: 350 }),
+      );
+      expect(component.shapes().find((s) => s.id === s1.id)!.width).toBeGreaterThan(200);
+    });
+
+    it('opens right-click context menu when not panning and sanitizes pasted SVG markup', () => {
+      component.handleContextMenu(
+        new MouseEvent('contextmenu', { clientX: 300, clientY: 300, cancelable: true }),
+      );
+      expect(component.contextMenuState()).not.toBeNull();
+      expect(component.contextMenuState()!.target).toBe('canvas');
+
+      component.handleKeyDown(new KeyboardEvent('keydown', { key: 'Escape' }));
+      expect(component.contextMenuState()).toBeNull();
+
+      const dirtySvg =
+        '<svg width="160" height="90" xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><rect width="160" height="90" fill="#2563eb" /></svg>';
+      const clipboardData = {
+        getData: (type: string) => (type === 'text/plain' ? dirtySvg : ''),
+        files: [] as unknown as FileList,
+        items: [] as unknown as DataTransferItemList,
+      } as unknown as DataTransfer;
+      const pasteEvent = new Event('paste', { cancelable: true }) as ClipboardEvent;
+      Object.defineProperty(pasteEvent, 'clipboardData', { value: clipboardData });
+
+      component.handlePaste(pasteEvent);
+
+      const imgShape = component.shapes().find((s) => s.type === 'image');
+      expect(imgShape).toBeDefined();
+      expect(imgShape!.imageUrl!.startsWith('data:image/svg+xml;base64,')).toBe(true);
+      const decodedSvg = atob(imgShape!.imageUrl!.split(',')[1]);
+      expect(decodedSvg).not.toContain('<script');
+      expect(decodedSvg).toContain('<rect');
+    });
+
+    it('supports zoom presets, Shift+1 fit all, Shift+2 fit selection, minimap toggle (M), find on canvas, and JSON snapshot import', () => {
+      const s1 = component.createShape('rectangle', { x: 100, y: 120 });
+      component.updateShape(s1.id, { text: 'Alpha Gateway' });
+      const s2 = component.createShape('rectangle', { x: 900, y: 700 });
+      component.updateShape(s2.id, { text: 'Beta Storage' });
+
+      // Zoom preset
+      component.setZoomPreset(0.5);
+      expect(component.zoom()).toBe(0.5);
+      expect(component.isZoomPresetActive(0.5)).toBe(true);
+
+      // Shift+1 zoom to fit all
+      component.handleKeyDown(
+        new KeyboardEvent('keydown', { key: '!', code: 'Digit1', shiftKey: true }),
+      );
+      const fitAllZoom = component.zoom();
+      expect(fitAllZoom).not.toBe(0.5);
+
+      // Select s2 and Shift+2 zoom to fit selection
+      component.selectShape(s2.id);
+      component.handleKeyDown(
+        new KeyboardEvent('keydown', { key: '@', code: 'Digit2', shiftKey: true }),
+      );
+      expect(component.zoom()).toBeGreaterThan(fitAllZoom);
+
+      // Minimap toggle via 'M'
+      expect(component.showMinimap()).toBe(false);
+      component.handleKeyDown(new KeyboardEvent('keydown', { key: 'm' }));
+      expect(component.showMinimap()).toBe(true);
+
+      // Find bar matching & navigation
+      component.openFindBar();
+      expect(component.isFindBarOpen()).toBe(true);
+      component.setFindQuery('Alpha');
+      expect(component.findMatches().length).toBe(1);
+      expect(component.selectedShapeIds().has(s1.id)).toBe(true);
+      component.closeFindBar();
+      expect(component.isFindBarOpen()).toBe(false);
+
+      // Import JSON snapshot appends non-destructively when board already has shapes
+      const summary = component.importDiagramSnapshot({
+        shapes: [
+          {
+            id: 'imp-1',
+            type: 'ellipse',
+            x: 0,
+            y: 0,
+            width: 120,
+            height: 80,
+            fillColor: '#ffffff',
+            strokeColor: '#2563eb',
+            strokeWidth: 2,
+            text: 'Imported Node',
+            zIndex: 1,
+          },
+        ],
+        connections: [],
+      });
+      expect(summary.shapesImported).toBe(1);
+      expect(component.shapes().length).toBe(3);
+      expect(component.shapes().some((s) => s.text === 'Imported Node')).toBe(true);
     });
   });
 });

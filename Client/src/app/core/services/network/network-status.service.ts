@@ -1,5 +1,6 @@
 import { Service, computed, inject, signal } from '@angular/core';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { Subject } from 'rxjs';
 import { BoardRealtimeService } from '../realtime/board-realtime.service';
 
 export type NetworkConnectionStatus = 'online' | 'offline' | 'reconnecting';
@@ -8,6 +9,9 @@ export type NetworkConnectionStatus = 'online' | 'offline' | 'reconnecting';
 export class NetworkStatusService {
   private readonly snackBar = inject(MatSnackBar);
   private readonly realtimeService = inject(BoardRealtimeService);
+  private readonly onlineSubject$ = new Subject<void>();
+
+  public readonly online$ = this.onlineSubject$.asObservable();
 
   public readonly isOnline = signal<boolean>(
     typeof navigator !== 'undefined' ? navigator.onLine : true,
@@ -37,6 +41,7 @@ export class NetworkStatusService {
 
     window.addEventListener('online', () => {
       this.isOnline.set(true);
+      this.onlineSubject$.next();
       this.snackBar.open('You are back online. Synchronizing board changes...', 'Dismiss', {
         duration: 4000,
       });
