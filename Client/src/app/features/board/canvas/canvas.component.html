@@ -1259,7 +1259,7 @@
         aria-label="Add Diamond"
         matTooltip="Diamond / Decision (D) - Click to stamp, or drag onto canvas"
       >
-        <mat-icon class="diamond-shape-icon">crop_square</mat-icon>
+        <mat-icon>stat_0</mat-icon>
       </button>
 
       <button
@@ -1329,12 +1329,7 @@
                   [matTooltip]="item.label"
                   [attr.aria-label]="item.label"
                 >
-                  <mat-icon
-                    [class.diamond-shape-icon]="
-                      item.type === 'diamond' || item.type === 'flowchart-decision'
-                    "
-                    >{{ item.icon }}</mat-icon
-                  >
+                  <mat-icon>{{ item.icon }}</mat-icon>
                   <span class="catalog-item-label">{{ item.label }}</span>
                 </button>
               }
@@ -1358,12 +1353,7 @@
                   [matTooltip]="item.label"
                   [attr.aria-label]="item.label"
                 >
-                  <mat-icon
-                    [class.diamond-shape-icon]="
-                      item.type === 'diamond' || item.type === 'flowchart-decision'
-                    "
-                    >{{ item.icon }}</mat-icon
-                  >
+                  <mat-icon>{{ item.icon }}</mat-icon>
                   <span class="catalog-item-label">{{ item.label }}</span>
                 </button>
               }
@@ -1387,12 +1377,7 @@
                   [matTooltip]="item.label"
                   [attr.aria-label]="item.label"
                 >
-                  <mat-icon
-                    [class.diamond-shape-icon]="
-                      item.type === 'diamond' || item.type === 'flowchart-decision'
-                    "
-                    >{{ item.icon }}</mat-icon
-                  >
+                  <mat-icon>{{ item.icon }}</mat-icon>
                   <span class="catalog-item-label">{{ item.label }}</span>
                 </button>
               }

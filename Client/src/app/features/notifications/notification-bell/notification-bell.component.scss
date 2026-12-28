@@ -80,9 +80,11 @@
 .notif-settings-btn {
   --compact-btn-size: 32px;
   --mat-icon-button-state-layer-size: 32px;
+  --mdc-icon-button-state-layer-size: 32px;
+  --mat-icon-button-touch-target-display: none;
   width: 32px;
   height: 32px;
-  padding: 4px;
+  padding: 0;
   color: var(--mat-sys-on-surface-variant);
 
   mat-icon {
@@ -310,16 +312,6 @@
   width: 16px;
   height: 16px;
   opacity: 0.65;
-}
-
-@media (max-width: 480px) {
-  .unread-badge {
-    top: 2px;
-    right: 2px;
-    min-width: 15px;
-    height: 15px;
-    font-size: 0.62rem;
-  }
 }
 
 @media (max-width: 480px) {
