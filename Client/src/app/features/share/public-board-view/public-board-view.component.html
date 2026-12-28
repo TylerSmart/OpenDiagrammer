@@ -1,0 +1,109 @@
+@if (isLoading()) {
+  <div class="public-state-container">
+    <mat-spinner diameter="38"></mat-spinner>
+    <span>Loading shared diagram...</span>
+  </div>
+} @else if (errorMessage(); as error) {
+  <div class="public-state-container" role="alert" data-testid="public-share-error">
+    <mat-icon class="state-icon error-icon" aria-hidden="true">link_off</mat-icon>
+    <h1>Share link unavailable</h1>
+    <p>{{ error }}</p>
+    <a mat-flat-button color="primary" routerLink="/dashboard">
+      <mat-icon>open_in_new</mat-icon>
+      <span>Open {{ appName }}</span>
+    </a>
+  </div>
+} @else if (board(); as shared) {
+  @if (isEmbedMode() && !shared.allowEmbed) {
+    <div class="public-state-container" role="alert" data-testid="embed-disabled-notice">
+      <mat-icon class="state-icon" aria-hidden="true">block</mat-icon>
+      <h1>Embedding disabled</h1>
+      <p>The owner of this board has disabled iframe embedding for this share link.</p>
+      <a
+        mat-flat-button
+        color="primary"
+        [href]="sharePageUrl()"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        <mat-icon>open_in_new</mat-icon>
+        <span>Open Shared Board</span>
+      </a>
+    </div>
+  } @else {
+    <div class="public-board-shell" [class.embed-mode]="isEmbedMode()">
+      @if (!isEmbedMode()) {
+        <header class="public-share-header" data-testid="public-share-header">
+          <div class="header-left">
+            <span class="app-brand">{{ appName }}</span>
+            <span class="header-sep" aria-hidden="true">/</span>
+            <h1 class="shared-board-title" data-testid="public-share-title">
+              {{ shared.boardName }}
+            </h1>
+            <span class="readonly-pill">Read-Only</span>
+          </div>
+
+          <div class="header-right">
+            <button
+              mat-icon-button
+              (click)="fitToView()"
+              aria-label="Fit diagram to view"
+              matTooltip="Fit to view"
+            >
+              <mat-icon>fit_screen</mat-icon>
+            </button>
+            <button
+              mat-icon-button
+              (click)="toggleTheme()"
+              [attr.aria-label]="
+                themeService.isDark() ? 'Switch to light theme' : 'Switch to dark theme'
+              "
+              matTooltip="Toggle theme"
+            >
+              <mat-icon>{{ themeService.isDark() ? 'light_mode' : 'dark_mode' }}</mat-icon>
+            </button>
+            <a
+              mat-stroked-button
+              class="desktop-link-btn"
+              [href]="svgDownloadUrl()"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Download SVG"
+            >
+              <mat-icon>download</mat-icon>
+              <span>SVG</span>
+            </a>
+            <a mat-flat-button color="primary" class="desktop-link-btn" routerLink="/dashboard">
+              <span>Open App</span>
+            </a>
+          </div>
+        </header>
+      }
+
+      <main class="public-canvas-host">
+        <app-canvas
+          [boardId]="shared.boardId"
+          [backgroundType]="shared.backgroundType"
+          [backgroundColor]="shared.backgroundColor"
+          [backgroundOpacity]="shared.backgroundOpacity"
+          [initialCanvasData]="shared.canvasDataJson"
+          [readOnly]="true"
+          [showLiveCursors]="false"
+        ></app-canvas>
+
+        @if (isEmbedMode()) {
+          <a
+            class="embed-watermark"
+            data-testid="embed-watermark"
+            [href]="sharePageUrl()"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <mat-icon aria-hidden="true">open_in_new</mat-icon>
+            <span>Open in {{ appName }}</span>
+          </a>
+        }
+      </main>
+    </div>
+  }
+}

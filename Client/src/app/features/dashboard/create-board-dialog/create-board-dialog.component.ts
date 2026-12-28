@@ -1,8 +1,9 @@
 import { A11yModule } from '@angular/cdk/a11y';
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import {
+  MAT_DIALOG_DATA,
   MatDialogActions,
   MatDialogContent,
   MatDialogRef,
@@ -12,6 +13,11 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { BoardBackgroundType, CreateBoardRequest } from '../../../core/models/board.models';
+import { BOARD_TEMPLATES, BoardTemplateDefinition } from '../board-templates';
+
+export interface CreateBoardDialogData {
+  initialTemplateId?: string;
+}
 
 @Component({
   imports: [
@@ -31,7 +37,12 @@ import { BoardBackgroundType, CreateBoardRequest } from '../../../core/models/bo
 })
 export class CreateBoardDialogComponent {
   protected readonly dialogRef = inject(MatDialogRef<CreateBoardDialogComponent>);
+  private readonly dialogData = inject<CreateBoardDialogData | null>(MAT_DIALOG_DATA, {
+    optional: true,
+  });
   protected readonly BoardBackgroundType = BoardBackgroundType;
+  protected readonly templates = BOARD_TEMPLATES;
+  protected readonly selectedTemplateId = signal<string>('blank');
 
   protected readonly backgroundOptions: {
     type: BoardBackgroundType;
@@ -56,6 +67,24 @@ export class CreateBoardDialogComponent {
     }),
   });
 
+  constructor() {
+    const initialId = this.dialogData?.initialTemplateId;
+    if (initialId) {
+      const match = this.templates.find((t) => t.id === initialId);
+      if (match) {
+        this.selectTemplate(match);
+      }
+    }
+  }
+
+  selectTemplate(template: BoardTemplateDefinition): void {
+    this.selectedTemplateId.set(template.id);
+    this.form.controls.backgroundType.setValue(template.backgroundType);
+    if (template.id !== 'blank' && !this.form.controls.name.value.trim()) {
+      this.form.controls.name.setValue(template.suggestedBoardName);
+    }
+  }
+
   selectBackground(type: BoardBackgroundType): void {
     this.form.controls.backgroundType.setValue(type);
   }
@@ -67,12 +96,15 @@ export class CreateBoardDialogComponent {
     }
 
     const value = this.form.getRawValue();
+    const template = this.templates.find((t) => t.id === this.selectedTemplateId());
+    const canvasData = template?.buildCanvasData() ?? null;
     const request: CreateBoardRequest = {
       name: value.name.trim(),
       description: value.description?.trim() || null,
       backgroundType: value.backgroundType,
       backgroundColor: null,
       backgroundOpacity: 1.0,
+      ...(canvasData ? { canvasDataJson: JSON.stringify(canvasData) } : {}),
     };
 
     this.dialogRef.close(request);

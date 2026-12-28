@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router } from '@angular/router';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import {
   BoardBackgroundType,
   BoardMode,
@@ -54,6 +54,10 @@ describe('DashboardComponent', () => {
     getBoards: ReturnType<typeof vi.fn>;
     createBoard: ReturnType<typeof vi.fn>;
     deleteBoard: ReturnType<typeof vi.fn>;
+    getBoardThumbnailSvg: ReturnType<typeof vi.fn>;
+    duplicateBoard: ReturnType<typeof vi.fn>;
+    favoriteBoard: ReturnType<typeof vi.fn>;
+    unfavoriteBoard: ReturnType<typeof vi.fn>;
   };
 
   let mockAuthService: {
@@ -95,6 +99,17 @@ describe('DashboardComponent', () => {
         }),
       ),
       deleteBoard: vi.fn().mockReturnValue(of(undefined)),
+      getBoardThumbnailSvg: vi
+        .fn()
+        .mockReturnValue(of('<svg xmlns="http://www.w3.org/2000/svg"></svg>')),
+      duplicateBoard: vi.fn().mockReturnValue(
+        of({
+          id: 'b-copy',
+          name: 'System Design (Copy)',
+        }),
+      ),
+      favoriteBoard: vi.fn().mockReturnValue(of({ boardId: 'b-1', isFavorite: true })),
+      unfavoriteBoard: vi.fn().mockReturnValue(of({ boardId: 'b-1', isFavorite: false })),
     };
 
     mockAuthService = {
@@ -189,6 +204,35 @@ describe('DashboardComponent', () => {
 
     expect(mockBoardService.deleteBoard).toHaveBeenCalledWith('b-1');
     expect(component['boards']().length).toBe(1);
+    expect(mockSnackBar.open).toHaveBeenCalled();
+  });
+
+  it('should load cached boards from localStorage when API request fails offline', () => {
+    localStorage.setItem('opendiagrammer_boards_cache', JSON.stringify(mockBoards));
+    mockBoardService.getBoards.mockReturnValue(throwError(() => new Error('Offline')));
+
+    component.loadBoards();
+
+    expect(component['isShowingOfflineCache']()).toBe(true);
+    expect(component['errorMessage']()).toBeNull();
+    expect(component['boards']().length).toBe(2);
+    localStorage.removeItem('opendiagrammer_boards_cache');
+  });
+
+  it('should toggle favorite state optimistically and filter starred boards', () => {
+    const evt = { stopPropagation: vi.fn() } as unknown as Event;
+    component.toggleFavorite(mockBoards[0], evt);
+    expect(evt.stopPropagation).toHaveBeenCalled();
+    expect(mockBoardService.favoriteBoard).toHaveBeenCalledWith('b-1');
+    expect(component['boards']()[0].isFavorite).toBe(true);
+
+    component.toggleFavoritesFilter();
+    expect(component['filteredBoards']().map((b) => b.id)).toEqual(['b-1']);
+  });
+
+  it('should duplicate a board and reload the list', () => {
+    component.duplicateBoard(mockBoards[0]);
+    expect(mockBoardService.duplicateBoard).toHaveBeenCalledWith('b-1');
     expect(mockSnackBar.open).toHaveBeenCalled();
   });
 });

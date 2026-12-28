@@ -52,6 +52,33 @@
         ></textarea>
       </mat-form-field>
 
+      <div class="template-selector-group" data-testid="template-picker">
+        <span class="field-section-label" id="create-template-label">Starter Template</span>
+        <div
+          class="template-options-grid"
+          role="radiogroup"
+          aria-labelledby="create-template-label"
+        >
+          @for (tpl of templates; track tpl.id) {
+            <button
+              type="button"
+              class="template-option-card"
+              [class.is-selected]="selectedTemplateId() === tpl.id"
+              [attr.data-testid]="'template-option-' + tpl.id"
+              (click)="selectTemplate(tpl)"
+              role="radio"
+              [attr.aria-checked]="selectedTemplateId() === tpl.id"
+            >
+              <mat-icon class="template-icon" aria-hidden="true">{{ tpl.icon }}</mat-icon>
+              <span class="template-meta">
+                <span class="template-name">{{ tpl.name }}</span>
+                <span class="template-category">{{ tpl.category }}</span>
+              </span>
+            </button>
+          }
+        </div>
+      </div>
+
       <div class="bg-selector-group">
         <span class="field-section-label" id="create-bg-label">Canvas Background</span>
         <div class="bg-options-grid" role="radiogroup" aria-labelledby="create-bg-label">

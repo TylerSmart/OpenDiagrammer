@@ -28,7 +28,7 @@ describe('NotificationBellComponent', () => {
             type: NotificationTypes.BoardShared,
             title: 'Board Shared With You',
             body: 'You were added to "Architecture" as Editor.',
-            actionUrl: '/boards/b-1',
+            actionUrl: '/board/b-1',
             isRead: false,
             readAt: null,
             createdAt: '2026-12-21T00:00:00Z',
@@ -38,7 +38,7 @@ describe('NotificationBellComponent', () => {
             type: NotificationTypes.OwnershipTransferred,
             title: 'Board Ownership Transferred',
             body: 'You are now owner of "System Map".',
-            actionUrl: '/boards/b-2',
+            actionUrl: '/board/b-2',
             isRead: true,
             readAt: '2026-12-21T01:00:00Z',
             createdAt: '2026-12-21T00:30:00Z',
@@ -115,7 +115,7 @@ describe('NotificationBellComponent', () => {
     (cards[0] as HTMLElement).click();
     fixture.detectChanges();
     expect(mockNotificationService.markRead).toHaveBeenCalledWith('n-1');
-    expect(mockRouter.navigateByUrl).toHaveBeenCalledWith('/boards/b-1');
+    expect(mockRouter.navigateByUrl).toHaveBeenCalledWith('/board/b-1');
 
     component['markAllRead']();
     fixture.detectChanges();

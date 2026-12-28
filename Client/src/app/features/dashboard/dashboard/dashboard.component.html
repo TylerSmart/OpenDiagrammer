@@ -79,7 +79,7 @@
           class="compact-mat-field sort-field"
         >
           <mat-label>Sort by</mat-label>
-          <mat-select [value]="sortBy()" (valueChange)="sortBy.set($event)">
+          <mat-select [value]="sortBy()" (valueChange)="setSortBy($event)">
             <mat-option value="modified">Recently updated</mat-option>
             <mat-option value="name">Name (A–Z)</mat-option>
             <mat-option value="created">Newest</mat-option>
@@ -87,13 +87,28 @@
         </mat-form-field>
       </div>
 
-      @if (roleFilterOptions().length > 1) {
-        <div class="role-filter-strip" role="group" aria-label="Filter by board role">
+      <div class="role-filter-strip" role="group" aria-label="Filter boards">
+        <button
+          type="button"
+          class="role-filter-pill"
+          data-testid="favorites-filter-btn"
+          [class.active]="favoritesOnly()"
+          (click)="toggleFavoritesFilter()"
+          [attr.aria-pressed]="favoritesOnly()"
+        >
+          <mat-icon class="pill-star-icon" aria-hidden="true">{{
+            favoritesOnly() ? 'star' : 'star_outline'
+          }}</mat-icon>
+          <span>Starred</span>
+          <span class="count-badge">{{ favoriteCount() }}</span>
+        </button>
+
+        @if (roleFilterOptions().length > 1) {
           <button
             type="button"
             class="role-filter-pill"
             [class.active]="selectedRole() === 'all'"
-            (click)="selectedRole.set('all')"
+            (click)="setRoleFilter('all')"
           >
             <span>All</span>
             <span class="count-badge">{{ boards().length }}</span>
@@ -103,15 +118,55 @@
               type="button"
               class="role-filter-pill"
               [class.active]="selectedRole() === option.role"
-              (click)="selectedRole.set(option.role)"
+              (click)="setRoleFilter(option.role)"
             >
               <span>{{ option.label }}</span>
               <span class="count-badge">{{ option.count }}</span>
             </button>
           }
-        </div>
-      }
+        }
+      </div>
     </section>
+  }
+
+  <!-- Starter Templates Quick Gallery -->
+  @if (canCreateBoard() && !isLoading()) {
+    <section
+      class="templates-gallery"
+      data-testid="templates-gallery"
+      aria-label="Start from a template"
+    >
+      <div class="templates-gallery-header">
+        <span class="templates-heading">Start from a template</span>
+      </div>
+      <div class="templates-strip">
+        @for (tpl of quickTemplates; track tpl.id) {
+          <button
+            type="button"
+            class="template-quick-card"
+            [attr.data-testid]="'dashboard-template-' + tpl.id"
+            (click)="openCreateBoardDialog(tpl.id)"
+          >
+            <mat-icon class="template-quick-icon" aria-hidden="true">{{ tpl.icon }}</mat-icon>
+            <span class="template-quick-text">
+              <span class="template-quick-name">{{ tpl.name }}</span>
+              <span class="template-quick-cat">{{ tpl.category }}</span>
+            </span>
+          </button>
+        }
+      </div>
+    </section>
+  }
+
+  <!-- Offline Cached Boards Notice -->
+  @if (isShowingOfflineCache()) {
+    <div class="offline-cache-banner" role="status" data-testid="dashboard-offline-banner">
+      <div class="offline-message">
+        <mat-icon aria-hidden="true">cloud_off</mat-icon>
+        <span>Offline mode: showing your recently cached boards.</span>
+      </div>
+      <button mat-button type="button" (click)="loadBoards()">Reconnect</button>
+    </div>
   }
 
   <!-- Error State -->
@@ -185,11 +240,33 @@
               [class]="getBackgroundClass(board.backgroundType)"
               aria-hidden="true"
             >
-              <div class="preview-motif">
-                <span class="motif-node"></span>
-                <span class="motif-connector"></span>
-                <span class="motif-node accent"></span>
-              </div>
+              @if (thumbnails()[board.id]; as thumbUrl) {
+                <img
+                  class="board-thumbnail-img"
+                  data-testid="board-card-thumbnail"
+                  [src]="thumbUrl"
+                  [alt]="board.name + ' preview'"
+                  loading="lazy"
+                />
+              } @else {
+                <div class="preview-motif">
+                  <span class="motif-node"></span>
+                  <span class="motif-connector"></span>
+                  <span class="motif-node accent"></span>
+                </div>
+              }
+              <button
+                mat-icon-button
+                type="button"
+                class="compact-icon-btn card-favorite-btn"
+                data-testid="toggle-favorite-btn"
+                [class.is-favorite]="board.isFavorite"
+                [attr.aria-pressed]="!!board.isFavorite"
+                [attr.aria-label]="board.isFavorite ? 'Unstar ' + board.name : 'Star ' + board.name"
+                (click)="toggleFavorite(board, $event)"
+              >
+                <mat-icon>{{ board.isFavorite ? 'star' : 'star_outline' }}</mat-icon>
+              </button>
               <div class="preview-chips">
                 @if (board.mode === BoardMode.ThinkMode) {
                   <span class="preview-chip think-chip">
@@ -220,6 +297,16 @@
                     <mat-icon>open_in_new</mat-icon>
                     <span>Open</span>
                   </button>
+                  @if (canCreateBoard()) {
+                    <button
+                      mat-menu-item
+                      data-testid="duplicate-board-menu-item"
+                      (click)="duplicateBoard(board)"
+                    >
+                      <mat-icon>content_copy</mat-icon>
+                      <span>Duplicate</span>
+                    </button>
+                  }
                   @if (canManageSettings(board.userRole)) {
                     <button mat-menu-item (click)="openSettingsDialog(board)">
                       <mat-icon>settings</mat-icon>
