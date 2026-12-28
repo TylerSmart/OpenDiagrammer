@@ -151,14 +151,16 @@ export class BoardSettingsDialogComponent implements OnInit {
     this.errorMessage.set(null);
 
     const value = this.form.getRawValue();
+    const existingThinkModeConfig =
+      'thinkModeConfigJson' in this.data.board ? this.data.board.thinkModeConfigJson : null;
     const updateRequest: UpdateBoardRequest = {
       name: value.name.trim(),
       description: value.description?.trim() || null,
       backgroundType: value.backgroundType,
-      backgroundColor: null,
-      backgroundOpacity: 1.0,
+      backgroundColor: this.data.board.backgroundColor ?? null,
+      backgroundOpacity: this.data.board.backgroundOpacity ?? 1.0,
       mode: value.mode,
-      thinkModeConfigJson: null,
+      thinkModeConfigJson: value.mode === BoardMode.Normal ? null : existingThinkModeConfig,
     };
 
     this.boardService.updateBoard(this.data.board.id, updateRequest).subscribe({

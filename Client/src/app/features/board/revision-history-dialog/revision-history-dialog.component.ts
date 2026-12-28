@@ -1,7 +1,8 @@
 import { A11yModule } from '@angular/cdk/a11y';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, viewChild } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
+import { FormBuilder, FormGroupDirective, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -14,9 +15,12 @@ import {
   BoardDetailDto,
   BoardRevisionSummaryDto,
   BoardRole,
+  canCreateRevision,
   canManageRevisions,
 } from '../../../core/models/board.models';
+import { AuthService } from '../../../core/services/auth/auth.service';
 import { BoardService } from '../../../core/services/board/board.service';
+import { ThemeService } from '../../../core/services/theme/theme.service';
 
 export interface RevisionHistoryDialogData {
   boardId: string;
@@ -25,6 +29,7 @@ export interface RevisionHistoryDialogData {
 
 export interface RevisionHistoryDialogResult {
   restoredBoard?: BoardDetailDto;
+  createdBoard?: BoardDetailDto;
 }
 
 @Component({
@@ -52,13 +57,27 @@ export class RevisionHistoryDialogComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly boardService = inject(BoardService);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly sanitizer = inject(DomSanitizer);
+  private readonly themeService = inject(ThemeService, { optional: true });
+  private readonly authService = inject(AuthService, { optional: true });
 
   readonly revisions = signal<BoardRevisionSummaryDto[]>([]);
   readonly isLoading = signal<boolean>(true);
   readonly isCreating = signal<boolean>(false);
   readonly restoringId = signal<string | null>(null);
+  readonly duplicatingId = signal<string | null>(null);
+  readonly selectedPreviewId = signal<string | null>(null);
+  readonly selectedPreviewTitle = signal<string>('');
+  readonly previewUrl = signal<SafeUrl | null>(null);
+  readonly previewEmpty = signal<boolean>(false);
+  readonly isLoadingPreview = signal<boolean>(false);
 
+  readonly canCreateSnapshot = canCreateRevision(this.data.userRole);
   readonly canRestore = canManageRevisions(this.data.userRole);
+  readonly canCreateBoardFromRevision = this.authService
+    ? this.authService.hasRole('User', 'Admin')
+    : true;
+  private readonly snapshotFormDir = viewChild<FormGroupDirective>('snapshotFormDir');
 
   readonly form = this.fb.group({
     title: ['', [Validators.required, Validators.maxLength(200)]],
@@ -102,7 +121,12 @@ export class RevisionHistoryDialogComponent implements OnInit {
       .subscribe({
         next: (created) => {
           this.isCreating.set(false);
-          this.form.reset();
+          const dir = this.snapshotFormDir();
+          if (dir) {
+            dir.resetForm({ title: '', description: '' });
+          } else {
+            this.form.reset({ title: '', description: '' });
+          }
           this.revisions.update((list) => [
             {
               id: created.id,
@@ -124,8 +148,74 @@ export class RevisionHistoryDialogComponent implements OnInit {
       });
   }
 
+  handlePreview(revision: BoardRevisionSummaryDto): void {
+    if (this.selectedPreviewId() === revision.id) {
+      this.closePreview();
+      return;
+    }
+
+    this.selectedPreviewId.set(revision.id);
+    this.selectedPreviewTitle.set(revision.title);
+    this.previewUrl.set(null);
+    this.previewEmpty.set(false);
+    this.isLoadingPreview.set(true);
+
+    const isDark = this.themeService?.isDark() ?? false;
+    this.boardService.getRevisionSvg(this.data.boardId, revision.id, isDark).subscribe({
+      next: (svg) => {
+        if (this.selectedPreviewId() !== revision.id) {
+          return;
+        }
+        this.isLoadingPreview.set(false);
+        if (!svg) {
+          this.previewEmpty.set(true);
+          return;
+        }
+        const dataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+        this.previewUrl.set(this.sanitizer.bypassSecurityTrustUrl(dataUrl));
+      },
+      error: () => {
+        if (this.selectedPreviewId() !== revision.id) {
+          return;
+        }
+        this.isLoadingPreview.set(false);
+        this.closePreview();
+        this.snackBar.open('Failed to load snapshot preview.', 'Dismiss', { duration: 3000 });
+      },
+    });
+  }
+
+  closePreview(): void {
+    this.selectedPreviewId.set(null);
+    this.selectedPreviewTitle.set('');
+    this.previewUrl.set(null);
+    this.previewEmpty.set(false);
+    this.isLoadingPreview.set(false);
+  }
+
+  handleRestoreAsNew(revision: BoardRevisionSummaryDto): void {
+    if (this.duplicatingId() !== null || this.restoringId() !== null) {
+      return;
+    }
+
+    this.duplicatingId.set(revision.id);
+    this.boardService.restoreRevisionAsNewBoard(this.data.boardId, revision.id).subscribe({
+      next: (createdBoard) => {
+        this.duplicatingId.set(null);
+        this.snackBar.open(`Created "${createdBoard.name}" from snapshot.`, undefined, {
+          duration: 3000,
+        });
+        this.dialogRef.close({ createdBoard });
+      },
+      error: () => {
+        this.duplicatingId.set(null);
+        this.snackBar.open('Failed to create board from snapshot.', 'Dismiss', { duration: 3000 });
+      },
+    });
+  }
+
   handleRestore(revision: BoardRevisionSummaryDto): void {
-    if (this.restoringId() !== null) {
+    if (this.restoringId() !== null || this.duplicatingId() !== null) {
       return;
     }
 

@@ -85,6 +85,36 @@
         <mat-slide-toggle formControlName="hideOthersWriting" color="primary"></mat-slide-toggle>
       </div>
 
+      <!-- Anonymous Sticky Notes -->
+      <div class="toggle-card">
+        <div class="toggle-info">
+          <span class="toggle-label">Anonymous Sticky Notes</span>
+          <span class="toggle-hint">
+            Hide author names on sticky notes to encourage candid brainstorming.
+          </span>
+        </div>
+        <mat-slide-toggle
+          formControlName="anonymousStickies"
+          data-testid="think-anonymous-toggle"
+          color="primary"
+        ></mat-slide-toggle>
+      </div>
+
+      <!-- Dot Votes Per Participant -->
+      <mat-form-field
+        appearance="outline"
+        subscriptSizing="dynamic"
+        class="compact-mat-field full-width"
+      >
+        <mat-label>Votes Per Participant</mat-label>
+        <mat-select formControlName="votesPerUser" data-testid="think-votes-per-user-select">
+          <mat-option [value]="3">3 votes</mat-option>
+          <mat-option [value]="5">5 votes</mat-option>
+          <mat-option [value]="8">8 votes</mat-option>
+          <mat-option [value]="10">10 votes</mat-option>
+        </mat-select>
+      </mat-form-field>
+
       <!-- Groups Configuration Section -->
       <div class="groups-section">
         <div class="groups-header">

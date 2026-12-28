@@ -58,6 +58,8 @@ describe('ExportDialogComponent', () => {
 
     mockExportService = {
       downloadExport: vi.fn().mockResolvedValue(undefined),
+      copySvgToClipboard: vi.fn().mockResolvedValue(undefined),
+      copyPngToClipboard: vi.fn().mockResolvedValue(undefined),
     };
 
     mockSnackBar = {
@@ -84,23 +86,33 @@ describe('ExportDialogComponent', () => {
     expect(component.selectedFormat()).toBe('png');
     expect(component.selectedArea()).toBe('full');
     expect(component.selectedBackground()).toBe('theme');
+    expect(component.selectedScale()).toBe(2);
   });
 
   it('should compute selectedAreaLabel and selectedAreaIcon correctly', () => {
     expect(component.selectedAreaIcon()).toBe('select_all');
     expect(component.selectedAreaLabel()).toBe('Entire Board (All content)');
 
-    component.selectedArea.set('frame-1');
+    component.selectArea('frame-1');
     expect(component.selectedAreaIcon()).toBe('crop_free');
     expect(component.selectedAreaLabel()).toContain('Frame A');
+
+    component.selectArea('frames-deck');
+    expect(component.selectedFormat()).toBe('pdf');
+    expect(component.selectedAreaIcon()).toBe('auto_stories');
+    expect(component.selectedAreaLabel()).toContain('Multi-Page PDF Deck');
   });
 
-  it('should update format when user selects a different format', () => {
-    component.selectedFormat.set('svg');
-    expect(component.selectedFormat()).toBe('svg');
-
-    component.selectedFormat.set('pdf');
+  it('should update format and reset frames-deck when leaving pdf', () => {
+    component.selectArea('frames-deck');
     expect(component.selectedFormat()).toBe('pdf');
+
+    component.selectFormat('svg');
+    expect(component.selectedFormat()).toBe('svg');
+    expect(component.selectedArea()).toBe('full');
+
+    component.selectFormat('json');
+    expect(component.selectedFormat()).toBe('json');
   });
 
   it('should compute estimated bounds', () => {
@@ -115,19 +127,25 @@ describe('ExportDialogComponent', () => {
   });
 
   it('should invoke export service and close on handleExport', async () => {
-    component.selectedFormat.set('svg');
+    component.selectFormat('svg');
     component.selectedBackground.set('transparent');
+    component.selectedScale.set(4);
 
     await component.handleExport();
 
     expect(mockExportService.downloadExport).toHaveBeenCalledWith({
       shapes: dialogData.shapes,
       connections: dialogData.connections,
+      rawConnections: [],
       frameId: null,
       format: 'svg',
       background: 'transparent',
       isDark: false,
       boardName: 'System Architecture',
+      scale: 4,
+      scope: 'full',
+      exportFramesDeck: false,
+      frames: undefined,
     });
 
     expect(mockSnackBar.open).toHaveBeenCalledWith(
@@ -139,14 +157,55 @@ describe('ExportDialogComponent', () => {
   });
 
   it('should pass frameId when specific frame is selected', async () => {
-    component.selectedArea.set('frame-1');
+    component.selectArea('frame-1');
 
     await component.handleExport();
 
     expect(mockExportService.downloadExport).toHaveBeenCalledWith(
       expect.objectContaining({
         frameId: 'frame-1',
+        scope: 'frame',
       }),
     );
+  });
+
+  it('should support selection-only export, multi-page PDF deck export, and clipboard copy', async () => {
+    dialogData.selectedShapeIds = ['shape-1'];
+    try {
+      const selFixture = TestBed.createComponent(ExportDialogComponent);
+      const selComponent = selFixture.componentInstance;
+      selFixture.detectChanges();
+
+      expect(selComponent.hasSelection()).toBe(true);
+
+      selComponent.selectArea('selection');
+      await selComponent.handleCopyToClipboard('svg');
+      expect(mockExportService.copySvgToClipboard).toHaveBeenCalledWith(
+        expect.objectContaining({
+          shapes: [mockShapes[0]],
+          frameId: null,
+        }),
+      );
+
+      await selComponent.handleCopyToClipboard('png');
+      expect(mockExportService.copyPngToClipboard).toHaveBeenCalledWith(
+        expect.objectContaining({
+          shapes: [mockShapes[0]],
+          scale: 2,
+        }),
+      );
+
+      selComponent.selectArea('frames-deck');
+      await selComponent.handleExport();
+      expect(mockExportService.downloadExport).toHaveBeenCalledWith(
+        expect.objectContaining({
+          format: 'pdf',
+          exportFramesDeck: true,
+          frames: dialogData.frames,
+        }),
+      );
+    } finally {
+      dialogData.selectedShapeIds = undefined;
+    }
   });
 });

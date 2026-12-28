@@ -21,51 +21,108 @@
   </div>
 
   <mat-dialog-content class="dialog-content">
-    <!-- Create Snapshot Section -->
-    <section class="section-card">
-      <h3 class="section-heading">
-        <mat-icon aria-hidden="true">add_a_photo</mat-icon>
-        <span>Capture Snapshot</span>
-      </h3>
-      <form [formGroup]="form" (ngSubmit)="handleCreateSnapshot()" class="snapshot-form">
-        <div class="snapshot-fields-grid">
-          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="compact-mat-field">
-            <mat-label>Snapshot Name</mat-label>
-            <input
-              matInput
-              cdkFocusInitial
-              formControlName="title"
-              placeholder="e.g., Major Release v1.0"
-            />
-          </mat-form-field>
+    @if (canCreateSnapshot) {
+      <!-- Create Snapshot Section -->
+      <section class="section-card">
+        <h3 class="section-heading">
+          <mat-icon aria-hidden="true">add_a_photo</mat-icon>
+          <span>Capture Snapshot</span>
+        </h3>
+        <form
+          #snapshotFormDir="ngForm"
+          [formGroup]="form"
+          (ngSubmit)="handleCreateSnapshot()"
+          class="snapshot-form"
+        >
+          <div class="snapshot-fields-grid">
+            <mat-form-field
+              appearance="outline"
+              subscriptSizing="dynamic"
+              class="compact-mat-field"
+            >
+              <mat-label>Snapshot Name</mat-label>
+              <input
+                matInput
+                cdkFocusInitial
+                formControlName="title"
+                placeholder="e.g., Major Release v1.0"
+              />
+            </mat-form-field>
 
-          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="compact-mat-field">
-            <mat-label>Description (optional)</mat-label>
-            <input
-              matInput
-              formControlName="description"
-              placeholder="Brief notes about this version"
-            />
-          </mat-form-field>
-        </div>
+            <mat-form-field
+              appearance="outline"
+              subscriptSizing="dynamic"
+              class="compact-mat-field"
+            >
+              <mat-label>Description (optional)</mat-label>
+              <input
+                matInput
+                formControlName="description"
+                placeholder="Brief notes about this version"
+              />
+            </mat-form-field>
+          </div>
 
-        <div class="snapshot-submit-row">
+          <div class="snapshot-submit-row">
+            <button
+              mat-flat-button
+              color="primary"
+              type="submit"
+              [disabled]="form.invalid || isCreating()"
+            >
+              @if (isCreating()) {
+                <mat-spinner diameter="18"></mat-spinner>
+              } @else {
+                <mat-icon>add</mat-icon>
+              }
+              <span>Take Snapshot</span>
+            </button>
+          </div>
+        </form>
+      </section>
+    }
+
+    <!-- Snapshot Live SVG Preview -->
+    @if (selectedPreviewId()) {
+      <section class="section-card preview-card" aria-label="Snapshot SVG preview">
+        <div class="preview-header-row">
+          <h3 class="section-heading">
+            <mat-icon aria-hidden="true">visibility</mat-icon>
+            <span class="preview-title-text">Preview: {{ selectedPreviewTitle() }}</span>
+          </h3>
           <button
-            mat-flat-button
-            color="primary"
-            type="submit"
-            [disabled]="form.invalid || isCreating()"
+            mat-icon-button
+            type="button"
+            class="compact-icon-btn"
+            (click)="closePreview()"
+            aria-label="Close preview"
           >
-            @if (isCreating()) {
-              <mat-spinner diameter="18"></mat-spinner>
-            } @else {
-              <mat-icon>add</mat-icon>
-            }
-            <span>Take Snapshot</span>
+            <mat-icon>close</mat-icon>
           </button>
         </div>
-      </form>
-    </section>
+
+        @if (isLoadingPreview()) {
+          <div class="preview-state">
+            <mat-spinner diameter="24"></mat-spinner>
+            <span>Rendering preview...</span>
+          </div>
+        } @else if (previewEmpty()) {
+          <div class="preview-state">
+            <mat-icon aria-hidden="true">crop_free</mat-icon>
+            <span>This snapshot has no shapes on the canvas.</span>
+          </div>
+        } @else if (previewUrl(); as src) {
+          <div class="preview-canvas-box">
+            <img
+              class="revision-preview-img"
+              data-testid="revision-svg-preview"
+              [src]="src"
+              [alt]="'Preview of ' + selectedPreviewTitle()"
+            />
+          </div>
+        }
+      </section>
+    }
 
     <!-- Revision List -->
     <section class="revisions-list-section">
@@ -110,12 +167,42 @@
                 </div>
               </div>
 
-              @if (canRestore) {
-                <div class="revision-actions">
+              <div class="revision-actions">
+                <button
+                  mat-button
+                  type="button"
+                  data-testid="preview-revision-btn"
+                  [color]="selectedPreviewId() === rev.id ? 'primary' : undefined"
+                  (click)="handlePreview(rev)"
+                  matTooltip="Preview this snapshot"
+                >
+                  <mat-icon>{{
+                    selectedPreviewId() === rev.id ? 'visibility_off' : 'visibility'
+                  }}</mat-icon>
+                  <span>{{ selectedPreviewId() === rev.id ? 'Hide' : 'Preview' }}</span>
+                </button>
+                @if (canCreateBoardFromRevision) {
+                  <button
+                    mat-stroked-button
+                    type="button"
+                    data-testid="restore-as-new-btn"
+                    [disabled]="restoringId() !== null || duplicatingId() !== null"
+                    (click)="handleRestoreAsNew(rev)"
+                    matTooltip="Create a new board from this snapshot"
+                  >
+                    @if (duplicatingId() === rev.id) {
+                      <mat-spinner diameter="16"></mat-spinner>
+                    } @else {
+                      <mat-icon>content_copy</mat-icon>
+                    }
+                    <span>Save as New</span>
+                  </button>
+                }
+                @if (canRestore) {
                   <button
                     mat-stroked-button
                     color="primary"
-                    [disabled]="restoringId() !== null"
+                    [disabled]="restoringId() !== null || duplicatingId() !== null"
                     (click)="handleRestore(rev)"
                     matTooltip="Restore this snapshot to the canvas"
                   >
@@ -126,8 +213,8 @@
                     }
                     <span>Restore</span>
                   </button>
-                </div>
-              }
+                }
+              </div>
             </div>
           }
         </div>

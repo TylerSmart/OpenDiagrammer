@@ -15,465 +15,674 @@
   </div>
 } @else if (board(); as currentBoard) {
   <div class="board-view-container">
-    <!-- Header -->
-    <header class="board-header">
-      <div class="header-left">
-        <button
-          mat-icon-button
-          class="compact-icon-btn header-icon-btn back-btn"
-          (click)="goBack()"
-          aria-label="Back to Dashboard"
-          matTooltip="Back to Dashboard"
-        >
-          <mat-icon>arrow_back</mat-icon>
-        </button>
-
-        <div class="board-title-group">
-          <h1 class="board-name">{{ currentBoard.name }}</h1>
-          <span
-            class="role-badge"
-            [class]="'role-' + getRoleName(currentBoard.userRole).toLowerCase()"
+    <!-- Header (hidden during slide presentation) -->
+    @if (!isPresenting()) {
+      <header class="board-header">
+        <div class="header-left">
+          <button
+            mat-icon-button
+            class="compact-icon-btn header-icon-btn back-btn"
+            (click)="goBack()"
+            aria-label="Back to Dashboard"
+            matTooltip="Back to Dashboard"
           >
-            {{ getRoleName(currentBoard.userRole) }}
-          </span>
+            <mat-icon>arrow_back</mat-icon>
+          </button>
 
-          @if (currentBoard.mode === BoardMode.ThinkMode) {
-            <span class="think-mode-badge">
-              <mat-icon aria-hidden="true">psychology</mat-icon>
-              <span>Think Mode</span>
-            </span>
-          }
-
-          <!-- Network Connection Status Badge -->
-          <span
-            class="network-status-badge"
-            [class]="'status-' + networkStatus()"
-            [attr.aria-label]="'Network status: ' + networkStatus()"
-            [matTooltip]="
-              networkStatus() === 'online'
-                ? 'Connected online'
-                : networkStatus() === 'reconnecting'
-                  ? 'Reconnecting to collaboration server...'
-                  : 'Working offline. Changes saved locally.'
-            "
-          >
-            @switch (networkStatus()) {
-              @case ('online') {
-                <span class="status-dot online"></span>
-                <span class="status-text">Online</span>
-              }
-              @case ('reconnecting') {
-                <mat-spinner diameter="10"></mat-spinner>
-                <span class="status-text">Reconnecting</span>
-              }
-              @case ('offline') {
-                <mat-icon class="status-icon">cloud_off</mat-icon>
-                <span class="status-text">Offline</span>
-              }
-            }
-          </span>
-
-          @if (currentBoard.userRole !== BoardRole.Viewer) {
+          <div class="board-title-group">
+            <h1 class="board-name">{{ currentBoard.name }}</h1>
             <span
-              class="save-status-indicator"
-              [class]="'status-' + saveStatus()"
-              [attr.aria-label]="'Save status: ' + saveStatus()"
+              class="role-badge"
+              [class]="'role-' + getRoleName(currentBoard.userRole).toLowerCase()"
+            >
+              {{ getRoleName(currentBoard.userRole) }}
+            </span>
+
+            @if (currentBoard.mode === BoardMode.ThinkMode) {
+              <span class="think-mode-badge">
+                <mat-icon aria-hidden="true">psychology</mat-icon>
+                <span>Think Mode</span>
+              </span>
+            }
+
+            <!-- Network Connection Status Badge -->
+            <span
+              class="network-status-badge"
+              [class]="'status-' + networkStatus()"
+              [attr.aria-label]="'Network status: ' + networkStatus()"
               [matTooltip]="
-                saveStatus() === 'saving'
-                  ? 'Saving changes...'
-                  : saveStatus() === 'error'
-                    ? 'Save error'
-                    : 'All changes saved'
+                networkStatus() === 'online'
+                  ? 'Connected online'
+                  : networkStatus() === 'reconnecting'
+                    ? 'Reconnecting to collaboration server...'
+                    : 'Working offline. Changes saved locally.'
               "
             >
-              @switch (saveStatus()) {
-                @case ('saving') {
-                  <mat-spinner diameter="12"></mat-spinner>
-                  <span class="save-status-text">Saving...</span>
+              @switch (networkStatus()) {
+                @case ('online') {
+                  <span class="status-dot online"></span>
+                  <span class="status-text">Online</span>
                 }
-                @case ('error') {
-                  <mat-icon>cloud_off</mat-icon>
-                  <span class="save-status-text">Save error</span>
+                @case ('reconnecting') {
+                  <mat-spinner diameter="10"></mat-spinner>
+                  <span class="status-text">Reconnecting</span>
                 }
-                @default {
-                  <mat-icon>cloud_done</mat-icon>
-                  <span class="save-status-text">Saved</span>
+                @case ('offline') {
+                  <mat-icon class="status-icon">cloud_off</mat-icon>
+                  <span class="status-text">Offline</span>
                 }
               }
             </span>
-          }
-        </div>
-      </div>
 
-      <div class="header-right">
-        <!-- Active Collaborators Presence Avatars -->
-        @if (activePresences().length > 0) {
-          <div class="presence-avatars-group desktop-only-action" aria-label="Active collaborators">
-            @for (user of activePresences(); track user.userId) {
-              <div
-                class="presence-avatar"
-                [style.backgroundColor]="user.color"
-                [matTooltip]="user.username + ' (' + getRoleName(user.role) + ')'"
-                [attr.aria-label]="user.username"
+            @if (canEditCanvas()) {
+              <span
+                class="save-status-indicator"
+                [class]="'status-' + saveStatus()"
+                [attr.aria-label]="'Save status: ' + saveStatus()"
+                [matTooltip]="
+                  saveStatus() === 'saving'
+                    ? 'Saving changes...'
+                    : saveStatus() === 'offline'
+                      ? 'Saved locally (offline)'
+                      : saveStatus() === 'error'
+                        ? 'Save error'
+                        : 'All changes saved'
+                "
               >
-                {{ user.username.substring(0, 1).toUpperCase() }}
-              </div>
+                @switch (saveStatus()) {
+                  @case ('saving') {
+                    <mat-spinner diameter="12"></mat-spinner>
+                    <span class="save-status-text">Saving...</span>
+                  }
+                  @case ('offline') {
+                    <mat-icon>save</mat-icon>
+                    <span class="save-status-text">Saved offline</span>
+                  }
+                  @case ('error') {
+                    <mat-icon>cloud_off</mat-icon>
+                    <span class="save-status-text">Save error</span>
+                  }
+                  @default {
+                    <mat-icon>cloud_done</mat-icon>
+                    <span class="save-status-text">Saved</span>
+                  }
+                }
+              </span>
             }
           </div>
-        }
+        </div>
 
-        <!-- Toggle Live Cursors button -->
-        <button
-          mat-icon-button
-          class="compact-icon-btn header-icon-btn desktop-only-action"
-          (click)="toggleLiveCursors()"
-          [attr.aria-label]="showLiveCursors() ? 'Hide other cursors' : 'Show other cursors'"
-          [matTooltip]="showLiveCursors() ? 'Hide live cursors' : 'Show live cursors'"
-          [class.active-toggle]="showLiveCursors()"
-        >
-          <mat-icon>{{ showLiveCursors() ? 'near_me' : 'near_me_disabled' }}</mat-icon>
-        </button>
-
-        <!-- Members button -->
-        <button
-          mat-button
-          class="header-pill-btn desktop-only-action"
-          (click)="openMembersDialog()"
-          aria-label="Manage board members"
-          matTooltip="Manage members"
-        >
-          <mat-icon>group</mat-icon>
-          <span>{{ currentBoard.members.length }}</span>
-        </button>
-
-        <span class="header-divider desktop-only-action" aria-hidden="true"></span>
-
-        <!-- Frames button -->
-        <button
-          mat-button
-          class="header-pill-btn frames-header-btn desktop-only-action"
-          [class.active-toggle]="isFramesNavigatorOpen()"
-          (click)="toggleFramesNavigator()"
-          aria-label="Frames and Pages"
-          matTooltip="Frames & Pages Navigator"
-        >
-          <mat-icon>art_track</mat-icon>
-          <span>Frames</span>
-          @if (framesList().length > 0) {
-            <span class="frames-header-count-pill">{{ framesList().length }}</span>
+        <div class="header-right">
+          <!-- Active Collaborators Presence Avatars -->
+          @if (activePresences().length > 0) {
+            <div
+              class="presence-avatars-group desktop-only-action"
+              aria-label="Active collaborators"
+            >
+              @for (user of visiblePresences(); track user.userId) {
+                <button
+                  type="button"
+                  class="presence-avatar"
+                  data-testid="presence-avatar"
+                  [class.is-self]="user.userId === authService.currentUser()?.id"
+                  [class.is-following]="followingUserId() === user.userId"
+                  [class.is-typing]="user.isTyping"
+                  [style.backgroundColor]="user.color"
+                  [matTooltip]="
+                    user.userId === authService.currentUser()?.id
+                      ? user.username + ' (You)'
+                      : followingUserId() === user.userId
+                        ? 'Following ' + user.username + ' — click to stop'
+                        : 'Click to follow ' + user.username + ' (' + getRoleName(user.role) + ')'
+                  "
+                  [attr.aria-label]="
+                    user.userId === authService.currentUser()?.id
+                      ? user.username + ' (You)'
+                      : 'Follow ' + user.username
+                  "
+                  [attr.aria-pressed]="
+                    user.userId === authService.currentUser()?.id
+                      ? null
+                      : followingUserId() === user.userId
+                  "
+                  (click)="toggleFollowUser(user)"
+                >
+                  {{ user.username.substring(0, 1).toUpperCase() }}
+                  @if (user.isTyping) {
+                    <span class="typing-dot" aria-hidden="true"></span>
+                  }
+                </button>
+              }
+              @if (overflowPresences().length > 0) {
+                <button
+                  type="button"
+                  class="presence-overflow-badge"
+                  data-testid="presence-overflow-btn"
+                  [matMenuTriggerFor]="presenceOverflowMenu"
+                  [attr.aria-label]="overflowPresences().length + ' more active collaborators'"
+                  matTooltip="View all active collaborators"
+                >
+                  +{{ overflowPresences().length }}
+                </button>
+                <mat-menu #presenceOverflowMenu="matMenu">
+                  @for (user of activePresences(); track user.userId) {
+                    <button
+                      mat-menu-item
+                      [disabled]="user.userId === authService.currentUser()?.id"
+                      (click)="toggleFollowUser(user)"
+                    >
+                      <span
+                        class="menu-presence-dot"
+                        [style.backgroundColor]="user.color"
+                        aria-hidden="true"
+                      ></span>
+                      <span>
+                        {{ user.username }}
+                        @if (user.userId === authService.currentUser()?.id) {
+                          (You)
+                        } @else if (followingUserId() === user.userId) {
+                          (Following)
+                        }
+                      </span>
+                    </button>
+                  }
+                </mat-menu>
+              }
+            </div>
           }
-        </button>
 
-        <!-- Think Mode Start button (when not in Think Mode) -->
-        @if (canChangeMode(currentBoard.userRole) && currentBoard.mode !== BoardMode.ThinkMode) {
-          <button
-            mat-stroked-button
-            class="start-think-header-btn desktop-only-action"
-            (click)="openThinkModeDialog()"
-            aria-label="Start Think Mode"
-            matTooltip="Start Think Mode brainstorming session"
-          >
-            <mat-icon>psychology</mat-icon>
-            <span>Think Mode</span>
-          </button>
-        }
-
-        <span class="header-divider desktop-only-action" aria-hidden="true"></span>
-
-        <!-- Undo and Redo buttons -->
-        <button
-          mat-icon-button
-          class="compact-icon-btn header-icon-btn"
-          (click)="handleUndo()"
-          [disabled]="currentBoard.userRole === BoardRole.Viewer"
-          aria-label="Undo"
-          matTooltip="Undo (Ctrl+Z)"
-        >
-          <mat-icon>undo</mat-icon>
-        </button>
-        <button
-          mat-icon-button
-          class="compact-icon-btn header-icon-btn"
-          (click)="handleRedo()"
-          [disabled]="currentBoard.userRole === BoardRole.Viewer"
-          aria-label="Redo"
-          matTooltip="Redo (Ctrl+Y)"
-        >
-          <mat-icon>redo</mat-icon>
-        </button>
-
-        <span class="header-divider desktop-only-action" aria-hidden="true"></span>
-
-        <!-- Revision History button -->
-        <button
-          mat-icon-button
-          class="compact-icon-btn header-icon-btn desktop-only-action"
-          (click)="openRevisionHistoryDialog()"
-          aria-label="Revision history"
-          matTooltip="Revision history"
-        >
-          <mat-icon>history</mat-icon>
-        </button>
-
-        <!-- Export button -->
-        <button
-          mat-icon-button
-          class="compact-icon-btn header-icon-btn desktop-only-action"
-          (click)="openExportDialog()"
-          aria-label="Export board"
-          matTooltip="Export board (PDF, SVG, PNG, JPEG)"
-        >
-          <mat-icon>file_download</mat-icon>
-        </button>
-
-        <!-- Settings button -->
-        @if (canManageSettings(currentBoard.userRole)) {
+          <!-- Toggle Live Cursors button -->
           <button
             mat-icon-button
             class="compact-icon-btn header-icon-btn desktop-only-action"
-            (click)="openSettingsDialog()"
-            aria-label="Board settings"
-            matTooltip="Board settings"
+            (click)="toggleLiveCursors()"
+            [attr.aria-label]="showLiveCursors() ? 'Hide other cursors' : 'Show other cursors'"
+            [matTooltip]="showLiveCursors() ? 'Hide live cursors' : 'Show live cursors'"
+            [class.active-toggle]="showLiveCursors()"
           >
-            <mat-icon>settings</mat-icon>
-          </button>
-        }
-
-        <!-- Fullscreen toggle button -->
-        <button
-          mat-icon-button
-          class="compact-icon-btn header-icon-btn desktop-only-action"
-          (click)="fullscreenService.toggleFullscreen()"
-          [attr.aria-label]="fullscreenService.isFullscreen() ? 'Exit fullscreen' : 'Fullscreen'"
-          [matTooltip]="fullscreenService.isFullscreen() ? 'Exit fullscreen' : 'Fullscreen'"
-        >
-          <mat-icon>{{
-            fullscreenService.isFullscreen() ? 'fullscreen_exit' : 'fullscreen'
-          }}</mat-icon>
-        </button>
-
-        <!-- Compact Mobile Overflow Menu (<= 960px) -->
-        <button
-          mat-icon-button
-          class="compact-icon-btn header-icon-btn mobile-overflow-trigger"
-          [matMenuTriggerFor]="mobileBoardMenu"
-          aria-label="More board options"
-          matTooltip="Board options"
-        >
-          <mat-icon>more_vert</mat-icon>
-        </button>
-        <mat-menu #mobileBoardMenu="matMenu">
-          <button mat-menu-item (click)="openGlobalSearch()" data-testid="mobile-board-search-item">
-            <mat-icon>search</mat-icon>
-            <span>Search Boards</span>
-          </button>
-          <mat-divider></mat-divider>
-          <button mat-menu-item (click)="toggleFramesNavigator()">
-            <mat-icon>art_track</mat-icon>
-            <span>Frames &amp; Pages ({{ framesList().length }})</span>
-          </button>
-          <button mat-menu-item (click)="openMembersDialog()">
-            <mat-icon>group</mat-icon>
-            <span>Members ({{ currentBoard.members.length }})</span>
-          </button>
-          @if (canChangeMode(currentBoard.userRole)) {
-            <button mat-menu-item (click)="openThinkModeDialog()">
-              <mat-icon>psychology</mat-icon>
-              <span>{{
-                currentBoard.mode === BoardMode.ThinkMode
-                  ? 'Think Mode Settings'
-                  : 'Start Think Mode'
-              }}</span>
-            </button>
-          }
-          <button mat-menu-item (click)="toggleLiveCursors()">
             <mat-icon>{{ showLiveCursors() ? 'near_me' : 'near_me_disabled' }}</mat-icon>
-            <span>{{ showLiveCursors() ? 'Hide Live Cursors' : 'Show Live Cursors' }}</span>
           </button>
-          <mat-divider></mat-divider>
-          <button mat-menu-item (click)="openRevisionHistoryDialog()">
-            <mat-icon>history</mat-icon>
-            <span>Revision History</span>
+
+          <!-- Members button -->
+          <button
+            mat-button
+            class="header-pill-btn desktop-only-action"
+            (click)="openMembersDialog()"
+            aria-label="Manage board members"
+            matTooltip="Manage members"
+          >
+            <mat-icon>group</mat-icon>
+            <span>{{ currentBoard.members.length }}</span>
           </button>
-          <button mat-menu-item (click)="openExportDialog()">
-            <mat-icon>file_download</mat-icon>
-            <span>Export Board</span>
+
+          <span class="header-divider desktop-only-action" aria-hidden="true"></span>
+
+          <!-- Frames button -->
+          <button
+            mat-button
+            class="header-pill-btn frames-header-btn desktop-only-action"
+            [class.active-toggle]="isFramesNavigatorOpen()"
+            (click)="toggleFramesNavigator()"
+            aria-label="Frames and Pages"
+            matTooltip="Frames & Pages Navigator"
+          >
+            <mat-icon>art_track</mat-icon>
+            <span>Frames</span>
+            @if (framesList().length > 0) {
+              <span class="frames-header-count-pill">{{ framesList().length }}</span>
+            }
           </button>
-          @if (canManageSettings(currentBoard.userRole)) {
-            <button mat-menu-item (click)="openSettingsDialog()">
-              <mat-icon>settings</mat-icon>
-              <span>Board Settings</span>
+
+          <!-- Think Mode Start button (when not in Think Mode) -->
+          @if (canChangeMode(currentBoard.userRole) && currentBoard.mode !== BoardMode.ThinkMode) {
+            <button
+              mat-stroked-button
+              class="start-think-header-btn desktop-only-action"
+              (click)="openThinkModeDialog()"
+              aria-label="Start Think Mode"
+              matTooltip="Start Think Mode brainstorming session"
+            >
+              <mat-icon>psychology</mat-icon>
+              <span>Think Mode</span>
             </button>
           }
-          <button mat-menu-item (click)="fullscreenService.toggleFullscreen()">
+
+          <span class="header-divider desktop-only-action" aria-hidden="true"></span>
+
+          <!-- Undo and Redo buttons -->
+          <button
+            mat-icon-button
+            class="compact-icon-btn header-icon-btn"
+            (click)="handleUndo()"
+            [disabled]="!canEditCanvas() || !crdtService.canUndo()"
+            aria-label="Undo"
+            matTooltip="Undo (Ctrl+Z)"
+          >
+            <mat-icon>undo</mat-icon>
+          </button>
+          <button
+            mat-icon-button
+            class="compact-icon-btn header-icon-btn"
+            (click)="handleRedo()"
+            [disabled]="!canEditCanvas() || !crdtService.canRedo()"
+            aria-label="Redo"
+            matTooltip="Redo (Ctrl+Y)"
+          >
+            <mat-icon>redo</mat-icon>
+          </button>
+
+          <span class="header-divider desktop-only-action" aria-hidden="true"></span>
+
+          <!-- Comments Menu button -->
+          <button
+            mat-icon-button
+            class="compact-icon-btn header-icon-btn desktop-only-action comments-header-btn"
+            data-testid="board-comments-btn"
+            [matMenuTriggerFor]="commentsMenu"
+            aria-label="Comments"
+            matTooltip="Comments & @mentions"
+          >
+            <mat-icon>comment</mat-icon>
+            @if (openCommentCount() > 0) {
+              <span class="comments-count-badge">{{ openCommentCount() }}</span>
+            }
+          </button>
+          <mat-menu #commentsMenu="matMenu">
+            <button mat-menu-item (click)="activateCommentTool()">
+              <mat-icon>add_comment</mat-icon>
+              <span>Add Comment Pin (K)</span>
+            </button>
+            <button mat-menu-item (click)="toggleShowResolvedComments()">
+              <mat-icon>{{
+                showResolvedComments() ? 'check_box' : 'check_box_outline_blank'
+              }}</mat-icon>
+              <span>Show Resolved Comments</span>
+            </button>
+          </mat-menu>
+
+          <!-- Revision History button -->
+          <button
+            mat-icon-button
+            class="compact-icon-btn header-icon-btn desktop-only-action"
+            (click)="openRevisionHistoryDialog()"
+            aria-label="Revision history"
+            matTooltip="Revision history"
+          >
+            <mat-icon>history</mat-icon>
+          </button>
+
+          <!-- Duplicate Board button -->
+          @if (canDuplicateBoard()) {
+            <button
+              mat-icon-button
+              class="compact-icon-btn header-icon-btn desktop-only-action"
+              data-testid="board-duplicate-btn"
+              (click)="duplicateCurrentBoard()"
+              aria-label="Duplicate board"
+              matTooltip="Duplicate board"
+            >
+              <mat-icon>content_copy</mat-icon>
+            </button>
+          }
+
+          <!-- Mermaid Code Drawer toggle -->
+          <button
+            mat-icon-button
+            class="compact-icon-btn header-icon-btn desktop-only-action"
+            data-testid="toggle-mermaid-drawer-btn"
+            [class.active-toggle]="isMermaidDrawerOpen()"
+            (click)="toggleMermaidDrawer()"
+            aria-label="Mermaid code"
+            matTooltip="Mermaid Code Drawer"
+          >
+            <mat-icon>code</mat-icon>
+          </button>
+
+          <!-- Export & Import menu -->
+          @if (canEditCanvas()) {
+            <button
+              mat-icon-button
+              class="compact-icon-btn header-icon-btn desktop-only-action"
+              data-testid="board-import-menu-btn"
+              [matMenuTriggerFor]="importBoardMenu"
+              aria-label="Import diagram"
+              matTooltip="Import diagram (Mermaid, SQL, OpenAPI, JSON)"
+            >
+              <mat-icon>file_upload</mat-icon>
+            </button>
+            <mat-menu #importBoardMenu="matMenu">
+              <button
+                mat-menu-item
+                data-testid="open-import-diagram-btn"
+                (click)="openImportDiagramDialog()"
+              >
+                <mat-icon>data_object</mat-icon>
+                <span>Import Diagram (Mermaid, SQL, OpenAPI)...</span>
+              </button>
+              <button
+                mat-menu-item
+                data-testid="import-json-snapshot-btn"
+                (click)="openJsonImportPicker()"
+              >
+                <mat-icon>upload_file</mat-icon>
+                <span>Import JSON Snapshot...</span>
+              </button>
+            </mat-menu>
+          }
+
+          <button
+            mat-icon-button
+            class="compact-icon-btn header-icon-btn desktop-only-action"
+            (click)="openExportDialog()"
+            aria-label="Export board"
+            matTooltip="Export board (PDF, SVG, PNG, JPEG, JSON)"
+          >
+            <mat-icon>file_download</mat-icon>
+          </button>
+
+          <!-- Settings button -->
+          @if (canManageSettings(currentBoard.userRole)) {
+            <button
+              mat-icon-button
+              class="compact-icon-btn header-icon-btn desktop-only-action"
+              (click)="openSettingsDialog()"
+              aria-label="Board settings"
+              matTooltip="Board settings"
+            >
+              <mat-icon>settings</mat-icon>
+            </button>
+          }
+
+          <!-- Fullscreen toggle button -->
+          <button
+            mat-icon-button
+            class="compact-icon-btn header-icon-btn desktop-only-action"
+            (click)="fullscreenService.toggleFullscreen()"
+            [attr.aria-label]="fullscreenService.isFullscreen() ? 'Exit fullscreen' : 'Fullscreen'"
+            [matTooltip]="fullscreenService.isFullscreen() ? 'Exit fullscreen' : 'Fullscreen'"
+          >
             <mat-icon>{{
               fullscreenService.isFullscreen() ? 'fullscreen_exit' : 'fullscreen'
             }}</mat-icon>
-            <span>{{ fullscreenService.isFullscreen() ? 'Exit Fullscreen' : 'Fullscreen' }}</span>
           </button>
-        </mat-menu>
 
-        <!-- Global Search button -->
-        <button
-          mat-icon-button
-          class="compact-icon-btn header-icon-btn desktop-only-action"
-          data-testid="board-global-search-btn"
-          (click)="openGlobalSearch()"
-          aria-label="Search boards (Ctrl+K)"
-          matTooltip="Search boards (Ctrl+K)"
-        >
-          <mat-icon>search</mat-icon>
-        </button>
-
-        <!-- Theme menu -->
-        <button
-          mat-icon-button
-          class="compact-icon-btn header-icon-btn"
-          [matMenuTriggerFor]="themeMenu"
-          [attr.aria-label]="'Theme: ' + themeLabel()"
-          [matTooltip]="'Theme: ' + themeLabel()"
-        >
-          <mat-icon>{{ themeIcon() }}</mat-icon>
-        </button>
-        <mat-menu #themeMenu="matMenu">
+          <!-- Compact Mobile Overflow Menu (<= 960px) -->
           <button
-            mat-menu-item
-            [class.active-menu-item]="themeService.mode() === 'light'"
-            (click)="themeService.setMode('light')"
+            mat-icon-button
+            class="compact-icon-btn header-icon-btn mobile-overflow-trigger"
+            [matMenuTriggerFor]="mobileBoardMenu"
+            aria-label="More board options"
+            matTooltip="Board options"
           >
-            <mat-icon>light_mode</mat-icon>
-            <span class="menu-item-row">
-              <span>Light</span>
-              @if (themeService.mode() === 'light') {
-                <mat-icon class="menu-check-icon" aria-hidden="true">check</mat-icon>
-              }
-            </span>
+            <mat-icon>more_vert</mat-icon>
           </button>
-          <button
-            mat-menu-item
-            [class.active-menu-item]="themeService.mode() === 'dark'"
-            (click)="themeService.setMode('dark')"
-          >
-            <mat-icon>dark_mode</mat-icon>
-            <span class="menu-item-row">
-              <span>Dark</span>
-              @if (themeService.mode() === 'dark') {
-                <mat-icon class="menu-check-icon" aria-hidden="true">check</mat-icon>
-              }
-            </span>
-          </button>
-          <button
-            mat-menu-item
-            [class.active-menu-item]="themeService.mode() === 'system'"
-            (click)="themeService.setMode('system')"
-          >
-            <mat-icon>brightness_auto</mat-icon>
-            <span class="menu-item-row">
-              <span>System</span>
-              @if (themeService.mode() === 'system') {
-                <mat-icon class="menu-check-icon" aria-hidden="true">check</mat-icon>
-              }
-            </span>
-          </button>
-          <mat-divider></mat-divider>
-          <button mat-menu-item (click)="themeService.openThemeSettingsDialog()">
-            <mat-icon>palette</mat-icon>
-            <span>Customize Theme...</span>
-          </button>
-        </mat-menu>
-
-        <!-- User Menu -->
-        <button
-          mat-icon-button
-          class="compact-icon-btn header-icon-btn user-profile-btn"
-          [matMenuTriggerFor]="userMenu"
-          aria-label="User profile and account options"
-          [matTooltip]="authService.currentUser()?.username || 'Account'"
-        >
-          <mat-icon>account_circle</mat-icon>
-          <span class="user-name">{{ authService.currentUser()?.username || 'User' }}</span>
-        </button>
-        <mat-menu #userMenu="matMenu">
-          <div class="user-menu-header">
-            <div class="user-menu-avatar" aria-hidden="true">
-              {{ (authService.currentUser()?.username || 'U').charAt(0).toUpperCase() }}
-            </div>
-            <div class="user-menu-identity">
-              <span class="user-menu-name">{{ authService.currentUser()?.username }}</span>
-              <span class="user-menu-email">{{ authService.currentUser()?.email }}</span>
-            </div>
-          </div>
-          <mat-divider></mat-divider>
-          <button mat-menu-item (click)="accountService.openAccountSettingsDialog('tokens')">
-            <mat-icon>hub</mat-icon>
-            <span>MCP &amp; API Tokens</span>
-          </button>
-          <button
-            mat-menu-item
-            data-testid="notifications-menu-item"
-            (click)="accountService.openAccountSettingsDialog('notifications')"
-          >
-            <mat-icon>notifications</mat-icon>
-            <span>Notifications</span>
-          </button>
-          @if (authService.currentUser()?.isAdmin) {
+          <mat-menu #mobileBoardMenu="matMenu">
             <button
               mat-menu-item
-              data-testid="users-menu-item"
-              (click)="accountService.openAccountSettingsDialog('users')"
+              (click)="openGlobalSearch()"
+              data-testid="mobile-board-search-item"
             >
+              <mat-icon>search</mat-icon>
+              <span>Search Boards</span>
+            </button>
+            <mat-divider></mat-divider>
+            <button mat-menu-item (click)="toggleFramesNavigator()">
+              <mat-icon>art_track</mat-icon>
+              <span>Frames &amp; Pages ({{ framesList().length }})</span>
+            </button>
+            <button mat-menu-item (click)="openMembersDialog()">
               <mat-icon>group</mat-icon>
-              <span>Users</span>
+              <span>Members ({{ currentBoard.members.length }})</span>
             </button>
-          }
-          <button mat-menu-item (click)="accountService.openAccountSettingsDialog()">
-            <mat-icon>manage_accounts</mat-icon>
-            <span>Account Settings</span>
+            @if (canChangeMode(currentBoard.userRole)) {
+              <button mat-menu-item (click)="openThinkModeDialog()">
+                <mat-icon>psychology</mat-icon>
+                <span>{{
+                  currentBoard.mode === BoardMode.ThinkMode
+                    ? 'Think Mode Settings'
+                    : 'Start Think Mode'
+                }}</span>
+              </button>
+            }
+            <button mat-menu-item (click)="toggleLiveCursors()">
+              <mat-icon>{{ showLiveCursors() ? 'near_me' : 'near_me_disabled' }}</mat-icon>
+              <span>{{ showLiveCursors() ? 'Hide Live Cursors' : 'Show Live Cursors' }}</span>
+            </button>
+            <mat-divider></mat-divider>
+            <button mat-menu-item (click)="activateCommentTool()">
+              <mat-icon>add_comment</mat-icon>
+              <span>Add Comment Pin ({{ openCommentCount() }})</span>
+            </button>
+            <button mat-menu-item (click)="toggleShowResolvedComments()">
+              <mat-icon>{{
+                showResolvedComments() ? 'check_box' : 'check_box_outline_blank'
+              }}</mat-icon>
+              <span>Show Resolved Comments</span>
+            </button>
+            <button mat-menu-item (click)="openRevisionHistoryDialog()">
+              <mat-icon>history</mat-icon>
+              <span>Revision History</span>
+            </button>
+            @if (canDuplicateBoard()) {
+              <button mat-menu-item (click)="duplicateCurrentBoard()">
+                <mat-icon>content_copy</mat-icon>
+                <span>Duplicate Board</span>
+              </button>
+            }
+            <button mat-menu-item (click)="toggleMermaidDrawer()">
+              <mat-icon>code</mat-icon>
+              <span>Mermaid Code</span>
+            </button>
+            <button mat-menu-item (click)="openExportDialog()">
+              <mat-icon>file_download</mat-icon>
+              <span>Export Board</span>
+            </button>
+            @if (canEditCanvas()) {
+              <button mat-menu-item (click)="openImportDiagramDialog()">
+                <mat-icon>data_object</mat-icon>
+                <span>Import Diagram (Mermaid, SQL, OpenAPI)...</span>
+              </button>
+              <button mat-menu-item (click)="openJsonImportPicker()">
+                <mat-icon>file_upload</mat-icon>
+                <span>Import JSON Snapshot</span>
+              </button>
+            }
+            <button mat-menu-item (click)="openFindOnCanvas()">
+              <mat-icon>find_in_page</mat-icon>
+              <span>Find on Canvas</span>
+            </button>
+            <button mat-menu-item (click)="openShortcutsDialog()">
+              <mat-icon>keyboard</mat-icon>
+              <span>Keyboard Shortcuts</span>
+            </button>
+            @if (canManageSettings(currentBoard.userRole)) {
+              <button mat-menu-item (click)="openSettingsDialog()">
+                <mat-icon>settings</mat-icon>
+                <span>Board Settings</span>
+              </button>
+            }
+            <button mat-menu-item (click)="fullscreenService.toggleFullscreen()">
+              <mat-icon>{{
+                fullscreenService.isFullscreen() ? 'fullscreen_exit' : 'fullscreen'
+              }}</mat-icon>
+              <span>{{ fullscreenService.isFullscreen() ? 'Exit Fullscreen' : 'Fullscreen' }}</span>
+            </button>
+          </mat-menu>
+
+          <!-- Global Search button -->
+          <button
+            mat-icon-button
+            class="compact-icon-btn header-icon-btn desktop-only-action"
+            data-testid="board-global-search-btn"
+            (click)="openGlobalSearch()"
+            aria-label="Search boards (Ctrl+K)"
+            matTooltip="Search boards (Ctrl+K)"
+          >
+            <mat-icon>search</mat-icon>
           </button>
-          @if (pwaService.canShowInstallOption()) {
-            <button
-              mat-menu-item
-              data-testid="pwa-install-menu-item"
-              (click)="pwaService.promptInstall()"
-            >
-              <mat-icon>install_mobile</mat-icon>
-              <span>Install {{ appName }}</span>
-            </button>
-          }
-          @if (pwaService.updateAvailable()) {
-            <button
-              mat-menu-item
-              data-testid="pwa-update-menu-item"
-              [disabled]="pwaService.isApplyingUpdate()"
-              (click)="pwaService.applyUpdate()"
-            >
-              <mat-icon>system_update_alt</mat-icon>
-              <span>{{ pwaService.isApplyingUpdate() ? 'Updating...' : 'Update App' }}</span>
-            </button>
-          } @else if (pwaService.canCheckForUpdate()) {
-            <button
-              mat-menu-item
-              data-testid="pwa-check-update-menu-item"
-              [disabled]="pwaService.isCheckingForUpdate()"
-              (click)="pwaService.checkForUpdateManually()"
-            >
-              <mat-icon>refresh</mat-icon>
-              <span>{{
-                pwaService.isCheckingForUpdate() ? 'Checking for Updates...' : 'Check for Updates'
-              }}</span>
-            </button>
-          }
-          <mat-divider></mat-divider>
-          <button mat-menu-item class="logout-menu-item" (click)="onLogout()">
-            <mat-icon>logout</mat-icon>
-            <span>Log Out</span>
+
+          <!-- Notification Bell -->
+          <app-notification-bell />
+
+          <!-- Theme menu -->
+          <button
+            mat-icon-button
+            class="compact-icon-btn header-icon-btn"
+            [matMenuTriggerFor]="themeMenu"
+            [attr.aria-label]="'Theme: ' + themeLabel()"
+            [matTooltip]="'Theme: ' + themeLabel()"
+          >
+            <mat-icon>{{ themeIcon() }}</mat-icon>
           </button>
-        </mat-menu>
-      </div>
-    </header>
+          <mat-menu #themeMenu="matMenu">
+            <button
+              mat-menu-item
+              [class.active-menu-item]="themeService.mode() === 'light'"
+              (click)="themeService.setMode('light')"
+            >
+              <mat-icon>light_mode</mat-icon>
+              <span class="menu-item-row">
+                <span>Light</span>
+                @if (themeService.mode() === 'light') {
+                  <mat-icon class="menu-check-icon" aria-hidden="true">check</mat-icon>
+                }
+              </span>
+            </button>
+            <button
+              mat-menu-item
+              [class.active-menu-item]="themeService.mode() === 'dark'"
+              (click)="themeService.setMode('dark')"
+            >
+              <mat-icon>dark_mode</mat-icon>
+              <span class="menu-item-row">
+                <span>Dark</span>
+                @if (themeService.mode() === 'dark') {
+                  <mat-icon class="menu-check-icon" aria-hidden="true">check</mat-icon>
+                }
+              </span>
+            </button>
+            <button
+              mat-menu-item
+              [class.active-menu-item]="themeService.mode() === 'system'"
+              (click)="themeService.setMode('system')"
+            >
+              <mat-icon>brightness_auto</mat-icon>
+              <span class="menu-item-row">
+                <span>System</span>
+                @if (themeService.mode() === 'system') {
+                  <mat-icon class="menu-check-icon" aria-hidden="true">check</mat-icon>
+                }
+              </span>
+            </button>
+            <mat-divider></mat-divider>
+            <button mat-menu-item (click)="themeService.openThemeSettingsDialog()">
+              <mat-icon>palette</mat-icon>
+              <span>Customize Theme...</span>
+            </button>
+          </mat-menu>
+
+          <!-- User Menu -->
+          <button
+            mat-icon-button
+            class="compact-icon-btn header-icon-btn user-profile-btn"
+            [matMenuTriggerFor]="userMenu"
+            aria-label="User profile and account options"
+            [matTooltip]="authService.currentUser()?.username || 'Account'"
+          >
+            <mat-icon>account_circle</mat-icon>
+            <span class="user-name">{{ authService.currentUser()?.username || 'User' }}</span>
+          </button>
+          <mat-menu #userMenu="matMenu">
+            <div class="user-menu-header">
+              <div class="user-menu-avatar" aria-hidden="true">
+                {{ (authService.currentUser()?.username || 'U').charAt(0).toUpperCase() }}
+              </div>
+              <div class="user-menu-identity">
+                <span class="user-menu-name">{{ authService.currentUser()?.username }}</span>
+                <span class="user-menu-email">{{ authService.currentUser()?.email }}</span>
+              </div>
+            </div>
+            <mat-divider></mat-divider>
+            <button mat-menu-item (click)="accountService.openAccountSettingsDialog('tokens')">
+              <mat-icon>hub</mat-icon>
+              <span>MCP &amp; API Tokens</span>
+            </button>
+            <button
+              mat-menu-item
+              data-testid="notifications-menu-item"
+              (click)="accountService.openAccountSettingsDialog('notifications')"
+            >
+              <mat-icon>notifications</mat-icon>
+              <span>Notifications</span>
+            </button>
+            @if (authService.currentUser()?.isAdmin) {
+              <button
+                mat-menu-item
+                data-testid="users-menu-item"
+                (click)="accountService.openAccountSettingsDialog('users')"
+              >
+                <mat-icon>group</mat-icon>
+                <span>Users</span>
+              </button>
+            }
+            <button mat-menu-item (click)="accountService.openAccountSettingsDialog()">
+              <mat-icon>manage_accounts</mat-icon>
+              <span>Account Settings</span>
+            </button>
+            @if (pwaService.canShowInstallOption()) {
+              <button
+                mat-menu-item
+                data-testid="pwa-install-menu-item"
+                (click)="pwaService.promptInstall()"
+              >
+                <mat-icon>install_mobile</mat-icon>
+                <span>Install {{ appName }}</span>
+              </button>
+            }
+            @if (pwaService.updateAvailable()) {
+              <button
+                mat-menu-item
+                data-testid="pwa-update-menu-item"
+                [disabled]="pwaService.isApplyingUpdate()"
+                (click)="pwaService.applyUpdate()"
+              >
+                <mat-icon>system_update_alt</mat-icon>
+                <span>{{ pwaService.isApplyingUpdate() ? 'Updating...' : 'Update App' }}</span>
+              </button>
+            } @else if (pwaService.canCheckForUpdate()) {
+              <button
+                mat-menu-item
+                data-testid="pwa-check-update-menu-item"
+                [disabled]="pwaService.isCheckingForUpdate()"
+                (click)="pwaService.checkForUpdateManually()"
+              >
+                <mat-icon>refresh</mat-icon>
+                <span>{{
+                  pwaService.isCheckingForUpdate() ? 'Checking for Updates...' : 'Check for Updates'
+                }}</span>
+              </button>
+            }
+            <mat-divider></mat-divider>
+            <button mat-menu-item class="logout-menu-item" (click)="onLogout()">
+              <mat-icon>logout</mat-icon>
+              <span>Log Out</span>
+            </button>
+          </mat-menu>
+        </div>
+      </header>
+    }
+
+    <input
+      #jsonImportInput
+      type="file"
+      hidden
+      accept=".json,application/json"
+      aria-label="Import JSON snapshot file"
+      (change)="handleJsonImportSelected($event)"
+    />
 
     <!-- Think Mode Control Bar -->
-    @if (currentBoard.mode === BoardMode.ThinkMode) {
+    @if (!isPresenting() && currentBoard.mode === BoardMode.ThinkMode) {
       <div class="think-mode-bar" role="region" aria-label="Think Mode controls">
         <div class="think-bar-left">
           <div class="think-mode-pill">
@@ -513,7 +722,7 @@
             </div>
           }
 
-          @if (thinkModeConfig()?.hideOthersWriting) {
+          @if (thinkModeConfig()?.hideOthersWriting && thinkModePhase() === 'ideate') {
             <div class="think-status-pill">
               <mat-icon aria-hidden="true">visibility_off</mat-icon>
               <span>Blind Ideation</span>
@@ -536,6 +745,58 @@
             </div>
           }
 
+          <div class="think-phase-stepper" role="tablist" aria-label="Think Mode phase">
+            @for (phase of thinkModePhases; track phase.id) {
+              @if (canChangeMode(currentBoard.userRole)) {
+                <button
+                  type="button"
+                  role="tab"
+                  class="phase-step-btn"
+                  [class.active]="thinkModePhase() === phase.id"
+                  [attr.aria-selected]="thinkModePhase() === phase.id"
+                  [attr.data-testid]="'think-phase-' + phase.id"
+                  (click)="setThinkModePhase(phase.id)"
+                >
+                  {{ phase.label }}
+                </button>
+              } @else if (thinkModePhase() === phase.id) {
+                <span
+                  class="phase-step-btn active readonly"
+                  [attr.data-testid]="'think-phase-' + phase.id"
+                >
+                  {{ phase.label }}
+                </span>
+              }
+            }
+          </div>
+
+          @if (thinkModePhase() === 'vote') {
+            <div class="think-status-pill votes-pill" data-testid="think-votes-remaining">
+              <mat-icon aria-hidden="true">how_to_vote</mat-icon>
+              <span>{{ remainingVotes() }} / {{ votesPerUser() }} votes</span>
+            </div>
+          }
+
+          @if (
+            (thinkModePhase() === 'vote' || thinkModePhase() === 'discuss') &&
+            votedLeaderboard().length > 0
+          ) {
+            <div class="think-leaderboard-strip" data-testid="think-leaderboard-strip">
+              <mat-icon aria-hidden="true">star</mat-icon>
+              @for (item of votedLeaderboard(); track item.shapeId) {
+                <button
+                  type="button"
+                  class="leaderboard-chip"
+                  (click)="focusLeaderboardShape(item.shapeId)"
+                  [matTooltip]="item.text"
+                >
+                  <span class="lb-text">{{ item.text }}</span>
+                  <span class="lb-count">{{ item.votes }}</span>
+                </button>
+              }
+            </div>
+          }
+
           @if (thinkModeConfig()?.viewerParticipation) {
             <div class="think-status-pill viewer-active">
               <mat-icon aria-hidden="true">how_to_reg</mat-icon>
@@ -545,6 +806,24 @@
         </div>
 
         <div class="think-bar-right">
+          @if (
+            canChangeMode(currentBoard.userRole) &&
+            (thinkModePhase() === 'cluster' ||
+              thinkModePhase() === 'vote' ||
+              thinkModePhase() === 'discuss')
+          ) {
+            <button
+              mat-stroked-button
+              class="compact-btn think-synth-btn"
+              data-testid="think-synthesize-btn"
+              [disabled]="isSynthesizing()"
+              (click)="handleSynthesizeThinkMode()"
+              matTooltip="Auto-cluster sticky notes into themed frames"
+            >
+              <mat-icon>auto_awesome</mat-icon>
+              <span>{{ isSynthesizing() ? 'Clustering...' : 'Cluster Ideas' }}</span>
+            </button>
+          }
           @if (canChangeMode(currentBoard.userRole)) {
             <button
               mat-stroked-button
@@ -576,9 +855,15 @@
         #canvasComponent
         [boardId]="currentBoard.id"
         [backgroundType]="currentBoard.backgroundType"
-        [initialCanvasData]="currentBoard.canvasDataJson"
+        [backgroundColor]="currentBoard.backgroundColor"
+        [backgroundOpacity]="currentBoard.backgroundOpacity"
+        [initialCanvasData]="initialCanvasData()"
         [readOnly]="currentBoard.userRole === BoardRole.Viewer"
         [liveCursors]="liveCursorsList()"
+        [remotePresences]="otherPresences()"
+        [comments]="comments()"
+        [showResolvedComments]="showResolvedComments()"
+        [activeCommentId]="activeCommentThreadId()"
         [showLiveCursors]="showLiveCursors()"
         [currentUsername]="authService.currentUser()?.username ?? null"
         [thinkMode]="currentBoard.mode === BoardMode.ThinkMode"
@@ -586,12 +871,96 @@
         [canViewerParticipate]="thinkModeConfig()?.viewerParticipation === true"
         [facilitatorReveal]="facilitatorRevealNotes()"
         [isFramesNavigatorOpen]="isFramesNavigatorOpen()"
+        [presentationMode]="isPresenting()"
+        [useExternalHistory]="true"
+        [externalCanUndo]="crdtService.canUndo()"
+        [externalCanRedo]="crdtService.canRedo()"
+        (undoRequested)="handleUndo()"
+        (redoRequested)="handleRedo()"
+        (historyBoundary)="crdtService.stopUndoCapturing()"
+        (historyGestureStart)="crdtService.beginUndoGroup()"
+        (historyGestureContinue)="crdtService.beginUndoGroup(false)"
+        (historyGestureEnd)="crdtService.endUndoGroup()"
         (cursorMove)="handleCursorMove($event)"
+        (presenceChange)="handlePresenceChange($event)"
+        (transformChange)="handleCanvasTransformChange($event)"
+        (userManualViewportInteraction)="stopFollowing()"
+        (commentPinPlace)="handleCommentPinPlace($event)"
+        (commentPinSelect)="handleCommentPinSelect($event)"
         (diagramChange)="handleDiagramChange($event)"
         (openFramesNavigator)="toggleFramesNavigator()"
+        (openShortcutsRequested)="openShortcutsDialog()"
+        (shapeLinkClick)="handleShapeLinkClick($event)"
+        (editShapeLinkRequested)="handleEditShapeLink($event)"
+        (mermaidPasted)="handleMermaidPasted($event)"
       ></app-canvas>
 
-      @if (isFramesNavigatorOpen()) {
+      @if (followingUser(); as followed) {
+        <div
+          class="follow-mode-banner"
+          data-testid="follow-mode-banner"
+          [style.borderColor]="followed.color"
+          role="status"
+          aria-live="polite"
+        >
+          <span
+            class="follow-dot"
+            [style.backgroundColor]="followed.color"
+            aria-hidden="true"
+          ></span>
+          <span class="follow-text">Following {{ followed.username }}</span>
+          <button
+            mat-button
+            type="button"
+            class="stop-following-btn"
+            data-testid="stop-following-btn"
+            (click)="stopFollowing()"
+          >
+            Stop
+          </button>
+        </div>
+      }
+
+      @if ((activeCommentRoot() || draftCommentPoint()) && !isPresenting()) {
+        <aside
+          class="comment-popover-overlay"
+          (pointerdown)="$event.stopPropagation()"
+          (dblclick)="$event.stopPropagation()"
+        >
+          <app-comment-thread-popover
+            [rootComment]="activeCommentRoot()"
+            [replies]="activeCommentReplies()"
+            [members]="currentBoard.members"
+            [currentUserId]="authService.currentUser()?.id || ''"
+            [currentUserRole]="currentBoard.userRole"
+            [isSubmitting]="isSubmittingComment()"
+            (submitComment)="handleCommentSubmit($event)"
+            (toggleResolve)="handleCommentResolve($event)"
+            (deleteComment)="handleCommentDelete($event)"
+            (closePopover)="closeCommentPopover()"
+          />
+        </aside>
+      }
+
+      @if (isMermaidDrawerOpen() && !isPresenting()) {
+        <aside
+          class="mermaid-drawer-sidebar"
+          (pointerdown)="$event.stopPropagation()"
+          (dblclick)="$event.stopPropagation()"
+        >
+          <app-mermaid-drawer
+            [boardId]="currentBoard.id"
+            [readOnly]="!canEditCanvas()"
+            [diagramRevision]="diagramRevision()"
+            [initialCode]="mermaidDrawerInitialCode()"
+            [initialError]="mermaidDrawerInitialError()"
+            (closeDrawer)="closeMermaidDrawer()"
+            (applied)="handleMermaidDrawerApplied()"
+          ></app-mermaid-drawer>
+        </aside>
+      }
+
+      @if (isFramesNavigatorOpen() && !isPresenting()) {
         <aside
           class="frames-navigator-sidebar"
           (pointerdown)="$event.stopPropagation()"
@@ -610,6 +979,59 @@
             (present)="handlePresent()"
           ></app-frames-navigator>
         </aside>
+      }
+
+      @if (isPresenting()) {
+        <div
+          class="presentation-hud"
+          role="toolbar"
+          aria-label="Presentation navigation"
+          (pointerdown)="$event.stopPropagation()"
+          (dblclick)="$event.stopPropagation()"
+        >
+          <button
+            mat-icon-button
+            class="presentation-nav-btn"
+            [disabled]="presentationFrameIndex() <= 0"
+            (click)="stepPresentation(-1)"
+            aria-label="Previous slide"
+            matTooltip="Previous slide (←)"
+          >
+            <mat-icon>chevron_left</mat-icon>
+          </button>
+
+          <div class="presentation-slide-info">
+            <span class="presentation-counter">
+              {{ presentationFrameIndex() + 1 }} / {{ framesList().length }}
+            </span>
+            @if (activePresentationFrame(); as presFrame) {
+              <span class="presentation-title">{{ presFrame.text || 'Frame' }}</span>
+            }
+          </div>
+
+          <button
+            mat-icon-button
+            class="presentation-nav-btn"
+            [disabled]="presentationFrameIndex() >= framesList().length - 1"
+            (click)="stepPresentation(1)"
+            aria-label="Next slide"
+            matTooltip="Next slide (→)"
+          >
+            <mat-icon>chevron_right</mat-icon>
+          </button>
+
+          <div class="presentation-divider"></div>
+
+          <button
+            mat-stroked-button
+            class="presentation-exit-btn"
+            (click)="exitPresentation()"
+            aria-label="Exit presentation"
+          >
+            <mat-icon>close_fullscreen</mat-icon>
+            <span>Exit</span>
+          </button>
+        </div>
       }
     </main>
   </div>

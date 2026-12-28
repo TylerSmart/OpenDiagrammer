@@ -1,0 +1,51 @@
+<div class="shortcuts-dialog-container">
+  <div class="dialog-header">
+    <div class="header-title-group">
+      <div class="header-icon-badge" aria-hidden="true">
+        <mat-icon>keyboard</mat-icon>
+      </div>
+      <div class="header-titles">
+        <h2 mat-dialog-title class="dialog-title">Keyboard Shortcuts</h2>
+        <p class="dialog-subtitle">Quick reference for canvas tools, editing, and navigation</p>
+      </div>
+    </div>
+    <button
+      mat-icon-button
+      type="button"
+      class="close-btn"
+      (click)="close()"
+      aria-label="Close shortcuts"
+    >
+      <mat-icon>close</mat-icon>
+    </button>
+  </div>
+
+  <mat-dialog-content class="dialog-content">
+    <div class="shortcuts-grid">
+      @for (cat of categories; track cat.title) {
+        <section class="shortcut-category">
+          <div class="category-header">
+            <mat-icon class="category-icon" aria-hidden="true">{{ cat.icon }}</mat-icon>
+            <h3 class="category-title">{{ cat.title }}</h3>
+          </div>
+          <div class="shortcut-rows">
+            @for (item of cat.items; track item.label) {
+              <div class="shortcut-row">
+                <span class="shortcut-label">{{ item.label }}</span>
+                <span class="shortcut-keys">
+                  @for (key of item.keys; track key) {
+                    <kbd class="key-chip">{{ key }}</kbd>
+                  }
+                </span>
+              </div>
+            }
+          </div>
+        </section>
+      }
+    </div>
+  </mat-dialog-content>
+
+  <mat-dialog-actions align="end" class="dialog-actions">
+    <button mat-flat-button color="primary" type="button" (click)="close()">Done</button>
+  </mat-dialog-actions>
+</div>

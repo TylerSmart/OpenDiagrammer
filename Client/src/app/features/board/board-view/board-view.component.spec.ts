@@ -16,6 +16,7 @@ import { BoardService } from '../../../core/services/board/board.service';
 import { CrdtService } from '../../../core/services/crdt/crdt.service';
 import { FullscreenService } from '../../../core/services/fullscreen/fullscreen.service';
 import { NetworkStatusService } from '../../../core/services/network/network-status.service';
+import { NotificationService } from '../../../core/services/notification/notification.service';
 import { PwaService } from '../../../core/services/pwa/pwa.service';
 import { BoardRealtimeService } from '../../../core/services/realtime/board-realtime.service';
 import { ThemeService } from '../../../core/services/theme/theme.service';
@@ -58,6 +59,17 @@ describe('BoardViewComponent', () => {
     getBoardById: ReturnType<typeof vi.fn>;
     updateCanvasData: ReturnType<typeof vi.fn>;
     updateBoard: ReturnType<typeof vi.fn>;
+    exportMermaid: ReturnType<typeof vi.fn>;
+    importMermaid: ReturnType<typeof vi.fn>;
+    importSqlErd: ReturnType<typeof vi.fn>;
+    importArchitecture: ReturnType<typeof vi.fn>;
+    synthesizeThinkMode: ReturnType<typeof vi.fn>;
+    createRevision: ReturnType<typeof vi.fn>;
+    duplicateBoard: ReturnType<typeof vi.fn>;
+    getComments: ReturnType<typeof vi.fn>;
+    createComment: ReturnType<typeof vi.fn>;
+    resolveComment: ReturnType<typeof vi.fn>;
+    deleteComment: ReturnType<typeof vi.fn>;
   };
   let mockAccountService: {
     openAccountSettingsDialog: ReturnType<typeof vi.fn>;
@@ -87,16 +99,115 @@ describe('BoardViewComponent', () => {
     open: ReturnType<typeof vi.fn>;
   };
   let remoteDiagramDataSubject: Subject<CanvasDiagramData>;
+  let historyDiagramDataSubject: Subject<CanvasDiagramData>;
+  let onlineSubject: Subject<void>;
+  let backendRecoveredSubject: Subject<boolean>;
+  let mockCrdtService: {
+    initBoard: ReturnType<typeof vi.fn>;
+    applyLocalDiagramChange: ReturnType<typeof vi.fn>;
+    applyRemoteUpdate: ReturnType<typeof vi.fn>;
+    getDiagramData: ReturnType<typeof vi.fn>;
+    localUpdate$: ReturnType<typeof of>;
+    remoteDiagramData$: ReturnType<Subject<CanvasDiagramData>['asObservable']>;
+    historyDiagramData$: ReturnType<Subject<CanvasDiagramData>['asObservable']>;
+    diagramData: ReturnType<typeof signal<CanvasDiagramData>>;
+    canUndo: ReturnType<typeof signal<boolean>>;
+    canRedo: ReturnType<typeof signal<boolean>>;
+    undo: ReturnType<typeof vi.fn>;
+    redo: ReturnType<typeof vi.fn>;
+    stopUndoCapturing: ReturnType<typeof vi.fn>;
+    beginUndoGroup: ReturnType<typeof vi.fn>;
+    endUndoGroup: ReturnType<typeof vi.fn>;
+    destroy: ReturnType<typeof vi.fn>;
+  };
 
   beforeEach(async () => {
     mockBoardService = {
       getBoardById: vi.fn().mockReturnValue(of(mockBoardDetail)),
       updateCanvasData: vi.fn().mockReturnValue(of({ ...mockBoardDetail })),
       updateBoard: vi.fn().mockReturnValue(of({ ...mockBoardDetail })),
+      exportMermaid: vi.fn().mockReturnValue(
+        of({
+          boardId: 'test-board-id',
+          boardName: 'Architecture Plan',
+          diagramType: 'flowchart-lr',
+          mermaidCode: 'flowchart LR\n  a --> b',
+        }),
+      ),
+      importMermaid: vi.fn().mockReturnValue(
+        of({
+          boardId: 'test-board-id',
+          boardName: 'Architecture Plan',
+          boardPath: '/board/test-board-id',
+          totalShapes: 2,
+          totalFrames: 0,
+          totalConnections: 1,
+          upsertedShapeIds: ['a', 'b'],
+          upsertedConnectionIds: ['c1'],
+          deletedShapeIds: [],
+          deletedConnectionIds: [],
+        }),
+      ),
+      importSqlErd: vi.fn(),
+      importArchitecture: vi.fn(),
+      synthesizeThinkMode: vi.fn().mockReturnValue(
+        of({
+          boardId: 'test-board-id',
+          boardName: 'Architecture Plan',
+          clustersCreated: 1,
+          stickyNotesClustered: 2,
+          totalVotesCounted: 3,
+          clusters: [],
+          topVotedIdeas: [],
+        }),
+      ),
+      createRevision: vi.fn().mockReturnValue(of({})),
+      duplicateBoard: vi.fn().mockReturnValue(of({ ...mockBoardDetail, id: 'dup-id' })),
+      getComments: vi.fn().mockReturnValue(of([])),
+      createComment: vi.fn().mockReturnValue(
+        of({
+          id: 'c-new',
+          boardId: 'test-board-id',
+          parentCommentId: null,
+          shapeId: null,
+          worldX: 100,
+          worldY: 200,
+          body: 'Test pin',
+          authorId: 'u-1',
+          authorUsername: 'architect',
+          isResolved: false,
+          resolvedAt: null,
+          resolvedById: null,
+          resolvedByUsername: null,
+          createdAt: '2026-12-28T10:00:00Z',
+          modifiedAt: '2026-12-28T10:00:00Z',
+        }),
+      ),
+      resolveComment: vi.fn().mockReturnValue(
+        of({
+          id: 'c-new',
+          boardId: 'test-board-id',
+          parentCommentId: null,
+          shapeId: null,
+          worldX: 100,
+          worldY: 200,
+          body: 'Test pin',
+          authorId: 'u-1',
+          authorUsername: 'architect',
+          isResolved: true,
+          resolvedAt: '2026-12-28T10:05:00Z',
+          resolvedById: 'u-1',
+          resolvedByUsername: 'architect',
+          createdAt: '2026-12-28T10:00:00Z',
+          modifiedAt: '2026-12-28T10:05:00Z',
+        }),
+      ),
+      deleteComment: vi.fn().mockReturnValue(of(undefined)),
     };
     mockAccountService = {
       openAccountSettingsDialog: vi.fn(),
     };
+    backendRecoveredSubject = new Subject<boolean>();
     mockAuthService = {
       currentUser: vi.fn().mockReturnValue({
         id: 'u-1',
@@ -104,7 +215,12 @@ describe('BoardViewComponent', () => {
         username: 'architect',
       }),
       token: vi.fn().mockReturnValue('mock-jwt-token'),
+      isAuthenticated: vi.fn().mockReturnValue(true),
       logout: vi.fn(),
+      backendRecovered$: backendRecoveredSubject.asObservable(),
+    } as typeof mockAuthService & {
+      backendRecovered$: Subject<boolean>;
+      isAuthenticated: ReturnType<typeof vi.fn>;
     };
     mockPwaService = {
       canShowInstallOption: vi.fn().mockReturnValue(false),
@@ -127,30 +243,60 @@ describe('BoardViewComponent', () => {
     };
 
     remoteDiagramDataSubject = new Subject<CanvasDiagramData>();
-    const mockCrdtService = {
+    historyDiagramDataSubject = new Subject<CanvasDiagramData>();
+    onlineSubject = new Subject<void>();
+    mockCrdtService = {
       initBoard: vi.fn().mockResolvedValue(undefined),
       applyLocalDiagramChange: vi.fn(),
       applyRemoteUpdate: vi.fn(),
       getDiagramData: vi.fn().mockReturnValue({ shapes: [], connections: [] }),
       localUpdate$: of(),
       remoteDiagramData$: remoteDiagramDataSubject.asObservable(),
+      historyDiagramData$: historyDiagramDataSubject.asObservable(),
       diagramData: signal({ shapes: [], connections: [] }),
+      canUndo: signal(false),
+      canRedo: signal(false),
+      undo: vi.fn().mockReturnValue(true),
+      redo: vi.fn().mockReturnValue(true),
+      stopUndoCapturing: vi.fn(),
+      beginUndoGroup: vi.fn(),
+      endUndoGroup: vi.fn(),
       destroy: vi.fn(),
     };
     const mockRealtimeService = {
       startConnection: vi.fn().mockResolvedValue({ presences: [], crdtState: null }),
+      reconnectIfNeeded: vi.fn().mockResolvedValue(null),
+      markPendingOfflineSync: vi.fn(),
       stopConnection: vi.fn().mockResolvedValue(undefined),
       sendCrdtUpdate: vi.fn().mockResolvedValue(undefined),
       sendCursor: vi.fn().mockResolvedValue(undefined),
+      sendViewport: vi.fn().mockResolvedValue(undefined),
+      updatePresence: vi.fn().mockResolvedValue(undefined),
       sendBoardModeUpdate: vi.fn().mockResolvedValue(undefined),
       boardModeUpdate: signal(null),
       presences: signal([]),
       otherUsersCursors: signal({}),
+      otherUsersViewports: signal({}),
       connectionState: signal('connected'),
+    };
+    const mockNotificationService = {
+      unreadCount: signal(0),
+      items: signal([]),
+      isLoading: signal(false),
+      loadFeed: vi.fn().mockReturnValue(of({ unreadCount: 0, items: [] })),
+      refreshUnreadCount: vi.fn(),
+      refreshUnreadCountSafe: vi.fn(),
+      syncBrowserTimeZoneSafe: vi.fn(),
+      markAsRead: vi.fn().mockReturnValue(of(undefined)),
+      markAllAsRead: vi.fn().mockReturnValue(of(undefined)),
+      deleteNotification: vi.fn().mockReturnValue(of(undefined)),
+      startRealtime: vi.fn(),
+      stopRealtime: vi.fn(),
     };
     const mockNetworkStatusService = {
       isOnline: signal(true),
       status: signal('online'),
+      online$: onlineSubject.asObservable(),
     };
 
     await TestBed.configureTestingModule({
@@ -166,6 +312,7 @@ describe('BoardViewComponent', () => {
         { provide: CrdtService, useValue: mockCrdtService },
         { provide: BoardRealtimeService, useValue: mockRealtimeService },
         { provide: NetworkStatusService, useValue: mockNetworkStatusService },
+        { provide: NotificationService, useValue: mockNotificationService },
         {
           provide: ActivatedRoute,
           useValue: {
@@ -487,12 +634,85 @@ describe('BoardViewComponent', () => {
       expect(component['timerFormatted']()).toBe('--:--');
     });
 
-    it('should toggle facilitator reveal notes', () => {
+    it('should persist Viewer sticky note changes when Think Mode viewerParticipation is enabled', () => {
+      vi.useFakeTimers();
+      component['board'].set({
+        ...mockBoardDetail,
+        userRole: BoardRole.Viewer,
+        mode: BoardMode.ThinkMode,
+        thinkModeConfigJson: JSON.stringify({ viewerParticipation: true }),
+      });
+
+      const diagramData: CanvasDiagramData = {
+        shapes: [
+          {
+            id: 'sticky-viewer-1',
+            type: 'sticky-note',
+            x: 20,
+            y: 20,
+            width: 140,
+            height: 120,
+            strokeColor: '#000',
+            fillColor: '#fff',
+            strokeWidth: 2,
+            authorName: 'architect',
+            zIndex: 1,
+          },
+        ],
+        connections: [],
+      };
+
+      component.handleDiagramChange(diagramData);
+      vi.advanceTimersByTime(500);
+
+      expect(mockCrdtService.applyLocalDiagramChange).toHaveBeenCalledWith(diagramData);
+      expect(mockBoardService.updateCanvasData).toHaveBeenCalledWith('test-board-id', {
+        canvasDataJson: JSON.stringify(diagramData),
+      });
+    });
+
+    it('should delegate undo and redo to CrdtService and sync historyDiagramData$ without triggering snap-back', () => {
+      component.handleUndo();
+      component.handleRedo();
+      expect(mockCrdtService.undo).toHaveBeenCalledTimes(1);
+      expect(mockCrdtService.redo).toHaveBeenCalledTimes(1);
+
+      const canvas = component['canvasComponent']()!;
+      const applySpy = vi.spyOn(canvas, 'applyExternalDiagramData');
+      const historyState: CanvasDiagramData = {
+        shapes: [
+          {
+            id: 'h1',
+            type: 'rectangle',
+            x: 10,
+            y: 20,
+            width: 100,
+            height: 80,
+            fillColor: '#fff',
+            strokeColor: '#000',
+            strokeWidth: 2,
+            zIndex: 1,
+          },
+        ],
+        connections: [],
+      };
+
+      historyDiagramDataSubject.next(historyState);
+      expect(applySpy).toHaveBeenCalledWith(historyState);
+    });
+
+    it('should toggle facilitator reveal via shared Think Mode config broadcast', () => {
+      component.setBoardMode(
+        BoardMode.ThinkMode,
+        JSON.stringify({ timerSeconds: 300, hideOthersWriting: true, facilitatorReveal: false }),
+      );
       expect(component['facilitatorRevealNotes']()).toBe(false);
       component.toggleFacilitatorReveal();
       expect(component['facilitatorRevealNotes']()).toBe(true);
+      expect(component['thinkModeConfig']()?.facilitatorReveal).toBe(true);
       component.toggleFacilitatorReveal();
       expect(component['facilitatorRevealNotes']()).toBe(false);
+      expect(component['thinkModeConfig']()?.facilitatorReveal).toBe(false);
     });
 
     it('should add time to timer', () => {
@@ -675,6 +895,131 @@ describe('BoardViewComponent', () => {
 
       expect(document.querySelector('[data-testid="pwa-check-update-menu-item"]')).toBeNull();
       expect(document.querySelector('[data-testid="pwa-update-menu-item"]')).toBeTruthy();
+    });
+
+    it('supports presentation arrow-key frame stepping, Ctrl+F find bar, and ? shortcuts dialog', async () => {
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      component.handleFrameAdd({
+        id: 'f1',
+        name: 'Slide One',
+        width: 800,
+        height: 600,
+        icon: 'crop_free',
+      });
+      component.handleFrameAdd({
+        id: 'f2',
+        name: 'Slide Two',
+        width: 800,
+        height: 600,
+        icon: 'crop_free',
+      });
+      expect(component['framesList']().length).toBe(2);
+
+      // Ctrl+F opens canvas find bar
+      component.onGlobalKeydown(
+        new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, cancelable: true }),
+      );
+      expect(component['canvasComponent']()?.isFindBarOpen()).toBe(true);
+      component['canvasComponent']()?.closeFindBar();
+
+      // ? opens keyboard shortcuts dialog
+      component.onGlobalKeydown(new KeyboardEvent('keydown', { key: '?', cancelable: true }));
+      expect(mockDialog.open).toHaveBeenCalled();
+
+      // Select Slide 1 and verify presentation mode steps ArrowRight / ArrowLeft / Escape
+      component.handleFrameSelect(component['framesList']()[0]);
+      component.handlePresent();
+      expect(component['isPresenting']()).toBe(true);
+      expect(component['presentationFrameIndex']()).toBe(0);
+
+      component.onGlobalKeydown(
+        new KeyboardEvent('keydown', { key: 'ArrowRight', cancelable: true }),
+      );
+      expect(component['presentationFrameIndex']()).toBe(1);
+
+      component.onGlobalKeydown(
+        new KeyboardEvent('keydown', { key: 'ArrowLeft', cancelable: true }),
+      );
+      expect(component['presentationFrameIndex']()).toBe(0);
+
+      component.onGlobalKeydown(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+      expect(component['isPresenting']()).toBe(false);
+    });
+
+    it('toggles Mermaid drawer mutually exclusively with Frames navigator and handles paste + C4 links', () => {
+      component.toggleMermaidDrawer();
+      expect(component['isMermaidDrawerOpen']()).toBe(true);
+      expect(component['isFramesNavigatorOpen']()).toBe(false);
+
+      component.toggleFramesNavigator();
+      expect(component['isFramesNavigatorOpen']()).toBe(true);
+      expect(component['isMermaidDrawerOpen']()).toBe(false);
+
+      component.handleMermaidPasted('flowchart LR\n  a --> b');
+      expect(mockBoardService.importMermaid).toHaveBeenCalledWith('test-board-id', {
+        mermaidCode: 'flowchart LR\n  a --> b',
+        replaceExisting: false,
+      });
+
+      component.handleShapeLinkClick({
+        id: 's1',
+        type: 'rounded-rectangle',
+        x: 0,
+        y: 0,
+        width: 120,
+        height: 80,
+        fillColor: '#fff',
+        strokeColor: '#000',
+        strokeWidth: 2,
+        zIndex: 1,
+        linkBoardId: 'child-board-id',
+        linkFrameId: 'frame-99',
+      });
+      expect(mockRouter.navigate).toHaveBeenCalledWith(['/board', 'child-board-id'], {
+        queryParams: { frame: 'frame-99' },
+      });
+    });
+
+    it('advances Think Mode 2.0 phases and invokes synthesizeThinkMode', () => {
+      component.setThinkModePhase('vote');
+      expect(mockBoardService.updateBoard).toHaveBeenCalledWith(
+        'test-board-id',
+        expect.objectContaining({
+          mode: BoardMode.ThinkMode,
+          thinkModeConfigJson: expect.stringContaining('"phase":"vote"'),
+        }),
+      );
+
+      component.handleSynthesizeThinkMode();
+      expect(mockBoardService.synthesizeThinkMode).toHaveBeenCalledWith('test-board-id', {
+        applyClusterColors: true,
+      });
+    });
+
+    it('places, posts, resolves, and deletes canvas comment threads', () => {
+      component.handleCommentPinPlace({ worldX: 100, worldY: 200 });
+      expect(component['draftCommentPoint']()).toEqual({ worldX: 100, worldY: 200 });
+
+      component.handleCommentSubmit({ body: 'Test pin' });
+      expect(mockBoardService.createComment).toHaveBeenCalledWith('test-board-id', {
+        body: 'Test pin',
+        worldX: 100,
+        worldY: 200,
+        parentCommentId: null,
+        shapeId: null,
+      });
+      expect(component['activeCommentThreadId']()).toBe('c-new');
+      expect(component['openCommentCount']()).toBe(1);
+
+      component.handleCommentResolve({ commentId: 'c-new', isResolved: true });
+      expect(mockBoardService.resolveComment).toHaveBeenCalledWith('test-board-id', 'c-new', true);
+      expect(component['openCommentCount']()).toBe(0);
+
+      component.handleCommentDelete('c-new');
+      expect(mockBoardService.deleteComment).toHaveBeenCalledWith('test-board-id', 'c-new');
+      expect(component['comments']().length).toBe(0);
     });
   });
 });

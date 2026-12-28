@@ -30,8 +30,9 @@
           <button
             type="button"
             class="format-card"
+            [class.format-card-wide]="item.format === 'json'"
             [class.is-selected]="selectedFormat() === item.format"
-            (click)="selectedFormat.set(item.format)"
+            (click)="selectFormat(item.format)"
             role="radio"
             [attr.aria-checked]="selectedFormat() === item.format"
           >
@@ -54,7 +55,7 @@
         class="compact-mat-field full-width-field"
       >
         <mat-label>Area to Export</mat-label>
-        <mat-select [value]="selectedArea()" (valueChange)="selectedArea.set($event)">
+        <mat-select [value]="selectedArea()" (valueChange)="selectArea($event)">
           <mat-select-trigger>
             <div class="area-trigger">
               <mat-icon class="option-icon">{{ selectedAreaIcon() }}</mat-icon>
@@ -67,6 +68,22 @@
               <span>Entire Board (All content)</span>
             </div>
           </mat-option>
+          @if (hasSelection()) {
+            <mat-option value="selection">
+              <div class="area-option">
+                <mat-icon class="option-icon">filter_center_focus</mat-icon>
+                <span>Selection Only ({{ effectiveExportData().shapes.length }} shapes)</span>
+              </div>
+            </mat-option>
+          }
+          @if (data.frames.length > 0) {
+            <mat-option value="frames-deck">
+              <div class="area-option">
+                <mat-icon class="option-icon">auto_stories</mat-icon>
+                <span>All Frames — Multi-Page PDF Deck ({{ data.frames.length }} slides)</span>
+              </div>
+            </mat-option>
+          }
           @for (frame of data.frames; track frame.id) {
             <mat-option [value]="frame.id">
               <div class="area-option">
@@ -82,57 +99,134 @@
       </mat-form-field>
     </div>
 
-    <!-- Background Options -->
-    <div class="section-group">
-      <div class="section-label">Background</div>
-      <mat-radio-group
-        class="background-radio-group"
-        [ngModel]="selectedBackground()"
-        (ngModelChange)="selectedBackground.set($event)"
-      >
-        <div class="radio-option-card" [class.is-selected]="selectedBackground() === 'theme'">
-          <mat-radio-button value="theme">
-            <span class="radio-label-title">Match Theme Background</span>
-            <span class="radio-label-desc">
-              Uses current canvas background color ({{ data.isDark ? 'Dark' : 'Light' }})
-            </span>
-          </mat-radio-button>
+    <!-- Resolution Scale (PNG / JPEG / PDF) -->
+    @if (isRasterFormat()) {
+      <div class="section-group">
+        <div class="section-label">Resolution Scale</div>
+        <div class="scale-toggle-row" role="radiogroup" aria-label="Export scale">
+          @for (s of availableScales; track s) {
+            <button
+              type="button"
+              class="scale-pill-btn"
+              [class.is-selected]="selectedScale() === s"
+              (click)="selectedScale.set(s)"
+              role="radio"
+              [attr.aria-checked]="selectedScale() === s"
+              [attr.aria-label]="'Export scale ' + s + 'x'"
+            >
+              <span>{{ s }}x</span>
+              <span class="scale-hint">{{
+                s === 1 ? 'Standard' : s === 2 ? 'Retina' : 'Print'
+              }}</span>
+            </button>
+          }
         </div>
+      </div>
+    }
 
-        <div class="radio-option-card" [class.is-selected]="selectedBackground() === 'transparent'">
-          <mat-radio-button value="transparent">
-            <span class="radio-label-title">Transparent Background</span>
-            <span class="radio-label-desc">
-              @if (selectedFormat() === 'jpeg') {
-                Note: JPEG format will use a solid background
-              } @else {
-                Clean transparent background for embedding
-              }
-            </span>
-          </mat-radio-button>
-        </div>
-      </mat-radio-group>
-    </div>
+    <!-- Background Options -->
+    @if (selectedFormat() !== 'json') {
+      <div class="section-group">
+        <div class="section-label">Background</div>
+        <mat-radio-group
+          class="background-radio-group"
+          [ngModel]="selectedBackground()"
+          (ngModelChange)="selectedBackground.set($event)"
+        >
+          <div class="radio-option-card" [class.is-selected]="selectedBackground() === 'theme'">
+            <mat-radio-button value="theme">
+              <span class="radio-label-title">Match Theme Background</span>
+              <span class="radio-label-desc">
+                Uses current canvas background color ({{ data.isDark ? 'Dark' : 'Light' }})
+              </span>
+            </mat-radio-button>
+          </div>
+
+          <div
+            class="radio-option-card"
+            [class.is-selected]="selectedBackground() === 'transparent'"
+          >
+            <mat-radio-button value="transparent">
+              <span class="radio-label-title">Transparent Background</span>
+              <span class="radio-label-desc">
+                @if (selectedFormat() === 'jpeg') {
+                  Note: JPEG format will use a solid background
+                } @else {
+                  Clean transparent background for embedding
+                }
+              </span>
+            </mat-radio-button>
+          </div>
+        </mat-radio-group>
+      </div>
+    }
 
     <!-- Preview / Estimated Size Banner -->
     <div class="preview-info-banner">
       <mat-icon class="info-icon">info</mat-icon>
       <div class="info-text">
-        <span>Estimated Export Dimensions: </span>
-        <strong>{{ estimatedBounds().width }} × {{ estimatedBounds().height }} px</strong>
+        @if (selectedFormat() === 'json') {
+          <span>Snapshot includes </span>
+          <strong>
+            {{ effectiveExportData().shapes.length }} shapes,
+            {{ effectiveExportData().connections.length }} connections
+          </strong>
+        } @else if (isFramesDeckSelected()) {
+          <span>Multi-page deck: </span>
+          <strong>{{ data.frames.length }} frame slides at {{ selectedScale() }}x scale</strong>
+        } @else if (isRasterFormat()) {
+          <span>Output Size ({{ selectedScale() }}x): </span>
+          <strong>
+            {{ estimatedBounds().width * selectedScale() }} ×
+            {{ estimatedBounds().height * selectedScale() }} px
+          </strong>
+        } @else {
+          <span>Estimated Export Dimensions: </span>
+          <strong>{{ estimatedBounds().width }} × {{ estimatedBounds().height }} px</strong>
+        }
       </div>
     </div>
   </mat-dialog-content>
 
   <mat-dialog-actions align="end" class="dialog-actions">
-    <button mat-button type="button" [disabled]="isExporting()" (click)="handleCancel()">
+    @if (selectedFormat() !== 'json' && !isFramesDeckSelected()) {
+      <button
+        mat-stroked-button
+        type="button"
+        class="copy-clipboard-btn"
+        [disabled]="isExporting() || isCopying() !== null"
+        (click)="handleCopyToClipboard('svg')"
+        aria-label="Copy SVG to clipboard"
+      >
+        <mat-icon>content_copy</mat-icon>
+        <span>{{ isCopying() === 'svg' ? 'Copying...' : 'Copy SVG' }}</span>
+      </button>
+      <button
+        mat-stroked-button
+        type="button"
+        class="copy-clipboard-btn"
+        [disabled]="isExporting() || isCopying() !== null"
+        (click)="handleCopyToClipboard('png')"
+        aria-label="Copy PNG to clipboard"
+      >
+        <mat-icon>image</mat-icon>
+        <span>{{ isCopying() === 'png' ? 'Copying...' : 'Copy PNG' }}</span>
+      </button>
+    }
+    <span class="dialog-actions-spacer"></span>
+    <button
+      mat-button
+      type="button"
+      [disabled]="isExporting() || isCopying() !== null"
+      (click)="handleCancel()"
+    >
       Cancel
     </button>
     <button
       mat-flat-button
       color="primary"
       type="button"
-      [disabled]="isExporting()"
+      [disabled]="isExporting() || isCopying() !== null"
       (click)="handleExport()"
     >
       @if (isExporting()) {

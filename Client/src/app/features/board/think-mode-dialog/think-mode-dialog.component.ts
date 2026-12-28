@@ -61,6 +61,8 @@ export class ThinkModeDialogComponent implements OnInit {
     customMinutes: [5, [Validators.min(1), Validators.max(240)]],
     viewerParticipation: [true],
     hideOthersWriting: [true],
+    votesPerUser: [5],
+    anonymousStickies: [false],
   });
 
   constructor() {
@@ -81,6 +83,8 @@ export class ThinkModeDialogComponent implements OnInit {
         customMinutes: customMin,
         viewerParticipation: config.viewerParticipation ?? true,
         hideOthersWriting: config.hideOthersWriting ?? true,
+        votesPerUser: config.votesPerUser ?? 5,
+        anonymousStickies: config.anonymousStickies ?? false,
       });
 
       if (config.groups && config.groups.length > 0) {
@@ -200,6 +204,9 @@ export class ThinkModeDialogComponent implements OnInit {
       viewerParticipation: val.viewerParticipation,
       hideOthersWriting: val.hideOthersWriting,
       groups: parsedGroups.length > 0 ? parsedGroups : undefined,
+      phase: this.data.currentConfig?.phase ?? 'ideate',
+      votesPerUser: val.votesPerUser,
+      anonymousStickies: val.anonymousStickies,
     };
 
     this.dialogRef.close({

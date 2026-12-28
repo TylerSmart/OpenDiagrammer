@@ -38,6 +38,8 @@ describe('RevisionHistoryDialogComponent', () => {
     getRevisions: ReturnType<typeof vi.fn>;
     createRevision: ReturnType<typeof vi.fn>;
     restoreRevision: ReturnType<typeof vi.fn>;
+    getRevisionSvg: ReturnType<typeof vi.fn>;
+    restoreRevisionAsNewBoard: ReturnType<typeof vi.fn>;
   };
   let mockDialogRef: { close: ReturnType<typeof vi.fn> };
   let mockSnackBar: { open: ReturnType<typeof vi.fn> };
@@ -60,6 +62,13 @@ describe('RevisionHistoryDialogComponent', () => {
         of({
           id: 'b-123',
           name: 'Restored Board',
+        } as BoardDetailDto),
+      ),
+      getRevisionSvg: vi.fn().mockReturnValue(of('<svg xmlns="http://www.w3.org/2000/svg"></svg>')),
+      restoreRevisionAsNewBoard: vi.fn().mockReturnValue(
+        of({
+          id: 'b-copy',
+          name: 'Board Copy',
         } as BoardDetailDto),
       ),
     };
@@ -116,8 +125,35 @@ describe('RevisionHistoryDialogComponent', () => {
     });
   });
 
+  it('should load and toggle live SVG preview for a revision', () => {
+    component.handlePreview(mockRevisions[0]);
+    expect(mockBoardService.getRevisionSvg).toHaveBeenCalledWith('b-123', 'rev-1', false);
+    expect(component.selectedPreviewId()).toBe('rev-1');
+    expect(component.previewUrl()).toBeTruthy();
+
+    component.handlePreview(mockRevisions[0]);
+    expect(component.selectedPreviewId()).toBeNull();
+  });
+
+  it('should restore a revision as a new board and close dialog with createdBoard', () => {
+    component.handleRestoreAsNew(mockRevisions[0]);
+    expect(mockBoardService.restoreRevisionAsNewBoard).toHaveBeenCalledWith('b-123', 'rev-1');
+    expect(mockDialogRef.close).toHaveBeenCalledWith({
+      createdBoard: expect.objectContaining({ id: 'b-copy', name: 'Board Copy' }),
+    });
+  });
+
   it('should close dialog when cancel/close is clicked', () => {
     component.handleClose();
     expect(mockDialogRef.close).toHaveBeenCalled();
+  });
+
+  it('should hide Capture Snapshot section when user is a Viewer', () => {
+    const viewerFixture = TestBed.createComponent(RevisionHistoryDialogComponent);
+    const viewerComp = viewerFixture.componentInstance;
+    Object.defineProperty(viewerComp, 'canCreateSnapshot', { value: false });
+    viewerFixture.detectChanges();
+
+    expect(viewerFixture.nativeElement.querySelector('form.snapshot-form')).toBeNull();
   });
 });

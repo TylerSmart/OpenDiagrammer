@@ -47,6 +47,9 @@ describe('BoardMembersDialogComponent', () => {
     addMember: ReturnType<typeof vi.fn>;
     updateMemberRole: ReturnType<typeof vi.fn>;
     removeMember: ReturnType<typeof vi.fn>;
+    getShareLinks: ReturnType<typeof vi.fn>;
+    createShareLink: ReturnType<typeof vi.fn>;
+    revokeShareLink: ReturnType<typeof vi.fn>;
   };
   let mockDialogRef: { close: ReturnType<typeof vi.fn> };
   let mockDialog: { open: ReturnType<typeof vi.fn> };
@@ -86,6 +89,24 @@ describe('BoardMembersDialogComponent', () => {
         }),
       ),
       removeMember: vi.fn().mockReturnValue(of(undefined)),
+      getShareLinks: vi.fn().mockReturnValue(of([])),
+      createShareLink: vi.fn().mockReturnValue(
+        of({
+          id: 'sl-1',
+          boardId: 'b-members-id',
+          token: 'tok-xyz',
+          label: 'Public Docs',
+          frameId: null,
+          allowEmbed: true,
+          expiresAt: null,
+          revokedAt: null,
+          createdById: 'u-owner',
+          createdByUsername: 'owner',
+          createdAt: '2026-12-28T00:00:00Z',
+          isActive: true,
+        }),
+      ),
+      revokeShareLink: vi.fn().mockReturnValue(of(undefined)),
     };
     mockDialogRef = { close: vi.fn() };
     mockDialog = { open: vi.fn() };
@@ -175,5 +196,27 @@ describe('BoardMembersDialogComponent', () => {
       emailOrUsername: 'newmember',
       role: BoardRole.Editor,
     });
+  });
+
+  it('should lazy-load, create, and revoke public share links on tab switch', () => {
+    component.onTabIndexChange(1);
+    expect(mockBoardService.getShareLinks).toHaveBeenCalledWith('b-members-id');
+
+    component['shareLinkLabel'].set('Public Docs');
+    component.onCreateShareLink();
+    expect(mockBoardService.createShareLink).toHaveBeenCalledWith('b-members-id', {
+      label: 'Public Docs',
+      frameId: null,
+      allowEmbed: true,
+      expiresInDays: null,
+    });
+    expect(component['shareLinks']().length).toBe(1);
+    const created = component['shareLinks']()[0];
+    expect(component.getShareUrl(created)).toContain('/share/tok-xyz');
+    expect(component.getMarkdownSvgSnippet(created)).toContain('/api/public/share/tok-xyz/svg');
+
+    component.onRevokeShareLink(created);
+    expect(mockBoardService.revokeShareLink).toHaveBeenCalledWith('b-members-id', 'sl-1');
+    expect(component['shareLinks']()[0].isActive).toBe(false);
   });
 });

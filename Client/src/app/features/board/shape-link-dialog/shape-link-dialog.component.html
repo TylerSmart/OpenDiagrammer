@@ -1,0 +1,91 @@
+<h2 mat-dialog-title class="dialog-title">
+  <mat-icon aria-hidden="true">link</mat-icon>
+  <span>C4 Drill-Down Link</span>
+</h2>
+
+<mat-dialog-content class="link-dialog-content">
+  <p class="link-description">
+    Link <strong>{{ data.shapeLabel || 'this shape' }}</strong> to another board, a specific frame,
+    or an external documentation URL.
+  </p>
+
+  <mat-form-field appearance="outline" class="full-width">
+    <mat-label>Target Board</mat-label>
+    <mat-select
+      data-testid="shape-link-board-select"
+      [value]="linkBoardId()"
+      (selectionChange)="linkBoardId.set($event.value)"
+    >
+      <mat-option value="">None (current board / external only)</mat-option>
+      @for (board of boards(); track board.id) {
+        <mat-option [value]="board.id">{{ board.name }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+
+  @if (showLocalFramePicker()) {
+    <mat-form-field appearance="outline" class="full-width">
+      <mat-label>Quick-Pick Frame (Current Board)</mat-label>
+      <mat-select [value]="linkFrameId()" (selectionChange)="onLocalFrameSelect($event.value)">
+        <mat-option value="">None</mat-option>
+        @for (frame of data.frames; track frame.id) {
+          <mat-option [value]="frame.id">{{ frame.title }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+  }
+
+  <mat-form-field appearance="outline" class="full-width">
+    <mat-label>Target Frame ID (optional)</mat-label>
+    <input
+      matInput
+      data-testid="shape-link-frame-input"
+      placeholder="e.g. shape_123 or frame-api"
+      [value]="linkFrameId()"
+      (input)="linkFrameId.set($any($event.target).value)"
+    />
+  </mat-form-field>
+
+  <mat-form-field appearance="outline" class="full-width">
+    <mat-label>External URL (optional)</mat-label>
+    <input
+      matInput
+      data-testid="shape-link-url-input"
+      placeholder="https://docs.example.com/service"
+      [value]="externalUrl()"
+      (input)="externalUrl.set($any($event.target).value)"
+    />
+  </mat-form-field>
+
+  @if (externalUrlError(); as urlError) {
+    <div class="url-error" role="alert" data-testid="shape-link-url-error">
+      <mat-icon aria-hidden="true">error_outline</mat-icon>
+      <span>{{ urlError }}</span>
+    </div>
+  }
+</mat-dialog-content>
+
+<mat-dialog-actions align="end" class="dialog-actions">
+  @if (hasAnyExistingOrCurrentLink()) {
+    <button
+      mat-button
+      type="button"
+      class="clear-btn"
+      data-testid="clear-shape-link-btn"
+      (click)="clearLink()"
+    >
+      Clear Link
+    </button>
+  }
+  <button mat-button type="button" mat-dialog-close>Cancel</button>
+  <button
+    mat-flat-button
+    color="primary"
+    type="button"
+    data-testid="save-shape-link-btn"
+    [disabled]="!!externalUrlError()"
+    (click)="save()"
+  >
+    Save Link
+  </button>
+</mat-dialog-actions>

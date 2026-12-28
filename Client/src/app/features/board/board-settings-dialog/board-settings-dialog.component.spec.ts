@@ -97,16 +97,23 @@ describe('BoardSettingsDialogComponent', () => {
     expect(component['form'].controls.description.value).toBe('Initial description');
   });
 
-  it('should save board settings updates and close dialog', () => {
+  it('should save board settings updates while preserving backgroundColor, opacity, and ThinkModeConfig', () => {
     component['form'].controls.name.setValue('Updated Name');
+    component['form'].controls.mode.setValue(BoardMode.ThinkMode);
+    (
+      component['data'].board as BoardDetailDto & { thinkModeConfigJson: string | null }
+    ).thinkModeConfigJson = '{"timerSeconds":300}';
+
     component.onSave();
 
     expect(mockBoardService.updateBoard).toHaveBeenCalledWith(
       'b-settings-id',
       expect.objectContaining({
         name: 'Updated Name',
-        backgroundColor: null,
-        backgroundOpacity: 1.0,
+        backgroundColor: '#ffffff',
+        backgroundOpacity: 1,
+        mode: BoardMode.ThinkMode,
+        thinkModeConfigJson: '{"timerSeconds":300}',
       }),
     );
     expect(mockDialogRef.close).toHaveBeenCalledWith({

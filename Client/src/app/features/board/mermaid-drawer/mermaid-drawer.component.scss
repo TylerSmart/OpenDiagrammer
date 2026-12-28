@@ -1,0 +1,182 @@
+:host {
+  display: block;
+  height: 100%;
+}
+
+.mermaid-drawer-container {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background-color: color-mix(in srgb, var(--mat-sys-surface-container) 96%, transparent);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 16px;
+  box-shadow: var(--mat-sys-level3);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.65rem 0.85rem;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+  background-color: var(--mat-sys-surface-container-high);
+
+  .header-title-group {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .header-icon {
+    color: var(--mat-sys-primary);
+    font-size: 1.2rem;
+    width: 1.2rem;
+    height: 1.2rem;
+  }
+
+  .header-title {
+    margin: 0;
+    font-size: 0.92rem;
+    font-weight: 650;
+    color: var(--mat-sys-on-surface);
+    white-space: nowrap;
+  }
+
+  .dirty-pill {
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 1px 7px;
+    border-radius: 9999px;
+    background-color: var(--mat-sys-tertiary-container);
+    color: var(--mat-sys-on-tertiary-container);
+  }
+
+  .close-btn {
+    --compact-btn-size: 30px;
+    color: var(--mat-sys-on-surface-variant);
+  }
+}
+
+.drawer-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+
+  .type-select {
+    flex: 1;
+    min-width: 0;
+    height: 32px;
+    padding: 0 0.5rem;
+    border-radius: 8px;
+    border: 1px solid var(--mat-sys-outline-variant);
+    background-color: var(--mat-sys-surface);
+    color: var(--mat-sys-on-surface);
+    font-size: 0.8rem;
+    font-family: inherit;
+  }
+
+  .toolbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.15rem;
+  }
+
+  .compact-icon-btn {
+    --compact-btn-size: 30px;
+    color: var(--mat-sys-on-surface-variant);
+  }
+}
+
+.editor-wrapper {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0.65rem 0.75rem;
+}
+
+.loading-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background-color: color-mix(in srgb, var(--mat-sys-surface) 80%, transparent);
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 0.8rem;
+  z-index: 2;
+}
+
+.mermaid-textarea {
+  flex: 1;
+  width: 100%;
+  resize: none;
+  box-sizing: border-box;
+  border-radius: 10px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  background-color: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface);
+  font-family: 'Cascadia Code', 'Fira Code', 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  padding: 0.65rem;
+  outline: none;
+
+  &:focus {
+    border-color: var(--mat-sys-primary);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--mat-sys-primary) 20%, transparent);
+  }
+}
+
+.drawer-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  margin: 0 0.75rem 0.5rem;
+  padding: 0.5rem 0.65rem;
+  border-radius: 8px;
+  background-color: var(--mat-sys-error-container);
+  color: var(--mat-sys-on-error-container);
+  font-size: 0.78rem;
+  line-height: 1.35;
+
+  mat-icon {
+    font-size: 1rem;
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+}
+
+.drawer-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.6rem 0.75rem 0.75rem;
+  border-top: 1px solid var(--mat-sys-outline-variant);
+  background-color: var(--mat-sys-surface-container-low);
+
+  .footer-actions {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .apply-btn {
+    width: 100%;
+    border-radius: 9999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+  }
+}

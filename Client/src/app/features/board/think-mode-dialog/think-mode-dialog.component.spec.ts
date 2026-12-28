@@ -167,4 +167,23 @@ describe('ThinkModeDialogComponent', () => {
     component.removeMemberFromGroup(groupId, 'Alice');
     expect(component.groups()[0].members).toEqual([]);
   });
+
+  it('should submit Think Mode 2.0 phase, votesPerUser, and anonymousStickies settings', () => {
+    component.form.patchValue({
+      votesPerUser: 8,
+      anonymousStickies: true,
+    });
+    component.onSubmit();
+
+    expect(mockDialogRef.close).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'start',
+        config: expect.objectContaining({
+          phase: 'ideate',
+          votesPerUser: 8,
+          anonymousStickies: true,
+        }),
+      }),
+    );
+  });
 });

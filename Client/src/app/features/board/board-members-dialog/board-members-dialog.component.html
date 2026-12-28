@@ -28,132 +28,356 @@
       </div>
     }
 
-    @if (canAddMembers()) {
-      <section class="section-card">
-        <h3 class="section-heading">
-          <mat-icon aria-hidden="true">person_add</mat-icon>
-          <span>Add Collaborator</span>
-        </h3>
-        <form [formGroup]="addMemberForm" (ngSubmit)="onAddMember()" class="add-member-form">
-          <app-user-search-field
-            class="add-input"
-            label="Email or Username"
-            placeholder="Search by username or email..."
-            formControlName="emailOrUsername"
-            [compact]="true"
-            [required]="true"
-            [excludeUserIds]="excludedUserIds()"
-            [showError]="
-              addMemberForm.controls.emailOrUsername.hasError('required') &&
-              addMemberForm.controls.emailOrUsername.touched
-            "
-            errorMessage="Email or username is required"
-            inputTestId="board-member-search-input"
-          />
+    <ng-template #membersPanel>
+      @if (canAddMembers()) {
+        <section class="section-card">
+          <h3 class="section-heading">
+            <mat-icon aria-hidden="true">person_add</mat-icon>
+            <span>Add Collaborator</span>
+          </h3>
+          <form [formGroup]="addMemberForm" (ngSubmit)="onAddMember()" class="add-member-form">
+            <app-user-search-field
+              class="add-input"
+              label="Email or Username"
+              placeholder="Search by username or email..."
+              formControlName="emailOrUsername"
+              [compact]="true"
+              [required]="true"
+              [excludeUserIds]="excludedUserIds()"
+              [showError]="
+                addMemberForm.controls.emailOrUsername.hasError('required') &&
+                addMemberForm.controls.emailOrUsername.touched
+              "
+              errorMessage="Email or username is required"
+              inputTestId="board-member-search-input"
+            />
 
-          <div class="role-and-submit-row">
-            <mat-form-field
-              appearance="outline"
-              subscriptSizing="dynamic"
-              class="compact-mat-field role-select"
-            >
-              <mat-label>Role</mat-label>
-              <mat-select formControlName="role">
-                @if (data.currentUserRole === BoardRole.Owner) {
-                  <mat-option [value]="BoardRole.Admin">Admin</mat-option>
+            <div class="role-and-submit-row">
+              <mat-form-field
+                appearance="outline"
+                subscriptSizing="dynamic"
+                class="compact-mat-field role-select"
+              >
+                <mat-label>Role</mat-label>
+                <mat-select formControlName="role">
+                  @if (data.currentUserRole === BoardRole.Owner) {
+                    <mat-option [value]="BoardRole.Admin">Admin</mat-option>
+                  }
+                  <mat-option [value]="BoardRole.Editor">Editor</mat-option>
+                  <mat-option [value]="BoardRole.Viewer">Viewer</mat-option>
+                </mat-select>
+              </mat-form-field>
+
+              <button
+                mat-flat-button
+                color="primary"
+                type="submit"
+                class="add-btn"
+                data-testid="add-member-submit-btn"
+                [disabled]="addMemberForm.invalid || isAdding()"
+              >
+                @if (!isAdding()) {
+                  <mat-icon>person_add</mat-icon>
                 }
-                <mat-option [value]="BoardRole.Editor">Editor</mat-option>
-                <mat-option [value]="BoardRole.Viewer">Viewer</mat-option>
-              </mat-select>
-            </mat-form-field>
+                <span>{{ isAdding() ? 'Adding...' : 'Add' }}</span>
+              </button>
+            </div>
+          </form>
+        </section>
+      }
 
-            <button
-              mat-flat-button
-              color="primary"
-              type="submit"
-              class="add-btn"
-              data-testid="add-member-submit-btn"
-              [disabled]="addMemberForm.invalid || isAdding()"
-            >
-              @if (!isAdding()) {
-                <mat-icon>person_add</mat-icon>
-              }
-              <span>{{ isAdding() ? 'Adding...' : 'Add' }}</span>
-            </button>
-          </div>
-        </form>
-      </section>
-    }
-
-    <section class="members-list-section">
-      <div class="members-section-header">
-        <h3 class="section-heading">Current Members</h3>
-        <span class="members-count-pill">{{ members().length }}</span>
-      </div>
-
-      @if (isLoading()) {
-        <div class="loading-state">
-          <mat-spinner diameter="32"></mat-spinner>
-          <span>Loading members...</span>
+      <section class="members-list-section">
+        <div class="members-section-header">
+          <h3 class="section-heading">Current Members</h3>
+          <span class="members-count-pill">{{ members().length }}</span>
         </div>
-      } @else {
-        <div class="members-list">
-          @for (member of members(); track member.id) {
-            <div class="member-item">
-              <div class="member-avatar" aria-hidden="true">
-                {{ member.username.charAt(0).toUpperCase() }}
-              </div>
 
-              <div class="member-info">
-                <div class="member-name">{{ member.username }}</div>
-                <div class="member-email">{{ member.email }}</div>
-              </div>
+        @if (isLoading()) {
+          <div class="loading-state">
+            <mat-spinner diameter="32"></mat-spinner>
+            <span>Loading members...</span>
+          </div>
+        } @else {
+          <div class="members-list">
+            @for (member of members(); track member.id) {
+              <div class="member-item">
+                <div class="member-avatar" aria-hidden="true">
+                  {{ member.username.charAt(0).toUpperCase() }}
+                </div>
 
-              <div class="member-role-action">
-                @if (canChangeRoleOf(member)) {
+                <div class="member-info">
+                  <div class="member-name">{{ member.username }}</div>
+                  <div class="member-email">{{ member.email }}</div>
+                </div>
+
+                <div class="member-role-action">
+                  @if (canChangeRoleOf(member)) {
+                    <mat-form-field
+                      appearance="outline"
+                      subscriptSizing="dynamic"
+                      class="compact-mat-field mini-role-select"
+                    >
+                      <mat-select
+                        [value]="member.role"
+                        (selectionChange)="onChangeRole(member, $event.value)"
+                        [attr.aria-label]="'Role for ' + member.username"
+                      >
+                        @if (data.currentUserRole === BoardRole.Owner) {
+                          <mat-option [value]="BoardRole.Admin">Admin</mat-option>
+                        }
+                        <mat-option [value]="BoardRole.Editor">Editor</mat-option>
+                        <mat-option [value]="BoardRole.Viewer">Viewer</mat-option>
+                      </mat-select>
+                    </mat-form-field>
+                  } @else {
+                    <span
+                      class="role-badge"
+                      [class]="'role-' + getRoleName(member.role).toLowerCase()"
+                    >
+                      {{ getRoleName(member.role) }}
+                    </span>
+                  }
+
+                  @if (canRemove(member)) {
+                    <button
+                      mat-icon-button
+                      color="warn"
+                      class="compact-icon-btn btn-destructive-icon remove-member-btn"
+                      (click)="onRemoveMember(member)"
+                      [attr.aria-label]="'Remove ' + member.username"
+                    >
+                      <mat-icon>person_remove</mat-icon>
+                    </button>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        }
+      </section>
+    </ng-template>
+
+    @if (canAddMembers()) {
+      <mat-tab-group
+        class="dialog-tabs"
+        animationDuration="150ms"
+        (selectedIndexChange)="onTabIndexChange($event)"
+      >
+        <mat-tab label="Members">
+          <div class="tab-body">
+            <ng-container *ngTemplateOutlet="membersPanel"></ng-container>
+          </div>
+        </mat-tab>
+
+        <mat-tab>
+          <ng-template mat-tab-label>
+            <span data-testid="share-links-tab">Public Links &amp; Embed</span>
+          </ng-template>
+          <div class="tab-body share-links-tab-body">
+            <section class="section-card">
+              <h3 class="section-heading">
+                <mat-icon aria-hidden="true">public</mat-icon>
+                <span>Create Read-Only Link</span>
+              </h3>
+
+              <div class="share-form-grid">
+                <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full-width">
+                  <mat-label>Label (optional)</mat-label>
+                  <input
+                    matInput
+                    data-testid="share-link-label-input"
+                    placeholder="e.g. Docs Architecture Diagram"
+                    [value]="shareLinkLabel()"
+                    (input)="shareLinkLabel.set($any($event.target).value)"
+                  />
+                </mat-form-field>
+
+                <div class="share-form-row">
+                  @if (data.frames?.length) {
+                    <mat-form-field
+                      appearance="outline"
+                      subscriptSizing="dynamic"
+                      class="share-field"
+                    >
+                      <mat-label>Scope</mat-label>
+                      <mat-select
+                        [value]="shareLinkFrameId()"
+                        (selectionChange)="shareLinkFrameId.set($event.value)"
+                      >
+                        <mat-option value="">Entire Board</mat-option>
+                        @for (frame of data.frames; track frame.id) {
+                          <mat-option [value]="frame.id">{{ frame.title }}</mat-option>
+                        }
+                      </mat-select>
+                    </mat-form-field>
+                  }
+
                   <mat-form-field
                     appearance="outline"
                     subscriptSizing="dynamic"
-                    class="compact-mat-field mini-role-select"
+                    class="share-field"
                   >
+                    <mat-label>Expires</mat-label>
                     <mat-select
-                      [value]="member.role"
-                      (selectionChange)="onChangeRole(member, $event.value)"
-                      [attr.aria-label]="'Role for ' + member.username"
+                      [value]="shareLinkExpiresInDays()"
+                      (selectionChange)="shareLinkExpiresInDays.set($event.value)"
                     >
-                      @if (data.currentUserRole === BoardRole.Owner) {
-                        <mat-option [value]="BoardRole.Admin">Admin</mat-option>
-                      }
-                      <mat-option [value]="BoardRole.Editor">Editor</mat-option>
-                      <mat-option [value]="BoardRole.Viewer">Viewer</mat-option>
+                      <mat-option [value]="null">Never</mat-option>
+                      <mat-option [value]="7">7 days</mat-option>
+                      <mat-option [value]="30">30 days</mat-option>
+                      <mat-option [value]="90">90 days</mat-option>
                     </mat-select>
                   </mat-form-field>
-                } @else {
-                  <span
-                    class="role-badge"
-                    [class]="'role-' + getRoleName(member.role).toLowerCase()"
-                  >
-                    {{ getRoleName(member.role) }}
-                  </span>
-                }
+                </div>
 
-                @if (canRemove(member)) {
-                  <button
-                    mat-icon-button
-                    color="warn"
-                    class="compact-icon-btn btn-destructive-icon remove-member-btn"
-                    (click)="onRemoveMember(member)"
-                    [attr.aria-label]="'Remove ' + member.username"
+                <div class="share-form-actions">
+                  <mat-checkbox
+                    data-testid="share-link-embed-checkbox"
+                    [checked]="shareLinkAllowEmbed()"
+                    (change)="shareLinkAllowEmbed.set($event.checked)"
                   >
-                    <mat-icon>person_remove</mat-icon>
+                    Allow iframe embedding
+                  </mat-checkbox>
+
+                  <button
+                    mat-flat-button
+                    color="primary"
+                    type="button"
+                    data-testid="create-share-link-btn"
+                    [disabled]="isCreatingShareLink()"
+                    (click)="onCreateShareLink()"
+                  >
+                    <mat-icon>add_link</mat-icon>
+                    <span>{{ isCreatingShareLink() ? 'Creating...' : 'Create Public Link' }}</span>
                   </button>
-                }
+                </div>
               </div>
-            </div>
-          }
-        </div>
-      }
-    </section>
+            </section>
+
+            <section class="members-list-section">
+              <div class="members-section-header">
+                <h3 class="section-heading">Share Links</h3>
+                <span class="members-count-pill">{{ shareLinks().length }}</span>
+              </div>
+
+              @if (isLoadingShareLinks()) {
+                <div class="loading-state">
+                  <mat-spinner diameter="28"></mat-spinner>
+                  <span>Loading share links...</span>
+                </div>
+              } @else if (shareLinks().length === 0) {
+                <p class="empty-links-hint">
+                  No public share links yet. Create one to share a live read-only view, embed it in
+                  docs, or reference its live SVG in Markdown.
+                </p>
+              } @else {
+                <div class="share-links-list">
+                  @for (link of shareLinks(); track link.id) {
+                    <div
+                      class="share-link-card"
+                      [class.revoked]="!link.isActive"
+                      data-testid="share-link-card"
+                    >
+                      <div class="share-link-card-header">
+                        <div class="share-link-meta">
+                          <span class="share-link-title">{{ link.label || 'Untitled Link' }}</span>
+                          <div class="share-link-pills">
+                            @if (link.isActive) {
+                              <span class="link-status-pill active">Active</span>
+                            } @else {
+                              <span class="link-status-pill revoked">
+                                {{ link.revokedAt ? 'Revoked' : 'Expired' }}
+                              </span>
+                            }
+                            @if (link.frameId) {
+                              <span class="link-meta-pill"
+                                >Frame: {{ getFrameTitle(link.frameId) }}</span
+                              >
+                            }
+                            @if (!link.allowEmbed) {
+                              <span class="link-meta-pill">Embed Off</span>
+                            }
+                          </div>
+                        </div>
+
+                        @if (link.isActive) {
+                          <button
+                            mat-stroked-button
+                            type="button"
+                            class="revoke-link-btn"
+                            data-testid="revoke-share-link-btn"
+                            (click)="onRevokeShareLink(link)"
+                          >
+                            Revoke
+                          </button>
+                        }
+                      </div>
+
+                      @if (link.isActive) {
+                        <div class="snippet-row">
+                          <span class="snippet-label">Share URL</span>
+                          <div class="snippet-box">
+                            <code class="snippet-code">{{ getShareUrl(link) }}</code>
+                            <button
+                              mat-icon-button
+                              type="button"
+                              class="compact-icon-btn"
+                              data-testid="copy-share-url-btn"
+                              aria-label="Copy share URL"
+                              (click)="copySnippet(getShareUrl(link), 'Share URL')"
+                            >
+                              <mat-icon>content_copy</mat-icon>
+                            </button>
+                          </div>
+                        </div>
+
+                        <div class="snippet-row">
+                          <span class="snippet-label">Live Markdown SVG</span>
+                          <div class="snippet-box">
+                            <code class="snippet-code">{{ getMarkdownSvgSnippet(link) }}</code>
+                            <button
+                              mat-icon-button
+                              type="button"
+                              class="compact-icon-btn"
+                              data-testid="copy-markdown-svg-btn"
+                              aria-label="Copy Markdown SVG snippet"
+                              (click)="copySnippet(getMarkdownSvgSnippet(link), 'Markdown SVG')"
+                            >
+                              <mat-icon>content_copy</mat-icon>
+                            </button>
+                          </div>
+                        </div>
+
+                        @if (link.allowEmbed) {
+                          <div class="snippet-row">
+                            <span class="snippet-label">Iframe Embed</span>
+                            <div class="snippet-box">
+                              <code class="snippet-code">{{ getEmbedCode(link) }}</code>
+                              <button
+                                mat-icon-button
+                                type="button"
+                                class="compact-icon-btn"
+                                data-testid="copy-embed-code-btn"
+                                aria-label="Copy iframe embed code"
+                                (click)="copySnippet(getEmbedCode(link), 'Embed code')"
+                              >
+                                <mat-icon>content_copy</mat-icon>
+                              </button>
+                            </div>
+                          </div>
+                        }
+                      }
+                    </div>
+                  }
+                </div>
+              }
+            </section>
+          </div>
+        </mat-tab>
+      </mat-tab-group>
+    } @else {
+      <ng-container *ngTemplateOutlet="membersPanel"></ng-container>
+    }
   </mat-dialog-content>
 
   <mat-dialog-actions align="end" class="dialog-actions">

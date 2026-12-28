@@ -1,0 +1,158 @@
+<div
+  class="comment-thread-card"
+  data-testid="comment-thread-popover"
+  role="dialog"
+  [attr.aria-label]="rootComment() ? 'Comment thread' : 'New comment pin'"
+  (pointerdown)="$event.stopPropagation()"
+  (dblclick)="$event.stopPropagation()"
+>
+  <header class="thread-header">
+    <div class="thread-title-group">
+      <mat-icon class="thread-icon" aria-hidden="true">{{
+        rootComment() ? 'forum' : 'add_comment'
+      }}</mat-icon>
+      <span class="thread-title">{{ rootComment() ? 'Comment Thread' : 'New Comment' }}</span>
+      @if (rootComment()?.isResolved) {
+        <span class="resolved-badge">Resolved</span>
+      }
+    </div>
+
+    <div class="thread-header-actions">
+      @if (canResolve() && rootComment(); as root) {
+        <button
+          mat-icon-button
+          type="button"
+          class="compact-icon-btn"
+          data-testid="comment-resolve-btn"
+          (click)="onToggleResolve()"
+          [attr.aria-label]="root.isResolved ? 'Reopen thread' : 'Resolve thread'"
+          [matTooltip]="root.isResolved ? 'Reopen thread' : 'Resolve thread'"
+        >
+          <mat-icon>{{ root.isResolved ? 'replay' : 'check_circle' }}</mat-icon>
+        </button>
+      }
+      <button
+        mat-icon-button
+        type="button"
+        class="compact-icon-btn"
+        (click)="closePopover.emit()"
+        aria-label="Close comment thread"
+      >
+        <mat-icon>close</mat-icon>
+      </button>
+    </div>
+  </header>
+
+  @if (rootComment(); as root) {
+    <div class="thread-messages">
+      <article class="comment-entry is-root">
+        <div class="comment-meta">
+          <span class="comment-author">{{ root.authorUsername }}</span>
+          <span class="comment-time">{{ root.createdAt | date: 'short' }}</span>
+          @if (canDeleteComment(root)) {
+            <button
+              mat-icon-button
+              type="button"
+              class="compact-icon-btn comment-delete-btn"
+              data-testid="comment-delete-btn"
+              (click)="onDelete(root.id)"
+              aria-label="Delete thread"
+              matTooltip="Delete thread"
+            >
+              <mat-icon>delete_outline</mat-icon>
+            </button>
+          }
+        </div>
+        <p class="comment-body">
+          @for (seg of segmentsFor(root.body); track $index) {
+            @if (seg.isMention) {
+              <span class="comment-mention">{{ seg.text }}</span>
+            } @else {
+              <span>{{ seg.text }}</span>
+            }
+          }
+        </p>
+      </article>
+
+      @for (reply of replies(); track reply.id) {
+        <article class="comment-entry is-reply">
+          <div class="comment-meta">
+            <span class="comment-author">{{ reply.authorUsername }}</span>
+            <span class="comment-time">{{ reply.createdAt | date: 'short' }}</span>
+            @if (canDeleteComment(reply)) {
+              <button
+                mat-icon-button
+                type="button"
+                class="compact-icon-btn comment-delete-btn"
+                (click)="onDelete(reply.id)"
+                aria-label="Delete reply"
+                matTooltip="Delete reply"
+              >
+                <mat-icon>delete_outline</mat-icon>
+              </button>
+            }
+          </div>
+          <p class="comment-body">
+            @for (seg of segmentsFor(reply.body); track $index) {
+              @if (seg.isMention) {
+                <span class="comment-mention">{{ seg.text }}</span>
+              } @else {
+                <span>{{ seg.text }}</span>
+              }
+            }
+          </p>
+        </article>
+      }
+    </div>
+  }
+
+  <div class="comment-composer">
+    @if (mentionSuggestions().length > 0) {
+      <div class="mention-suggestions" role="listbox" aria-label="Mention a board member">
+        @for (member of mentionSuggestions(); track member.userId) {
+          <button
+            type="button"
+            class="mention-suggestion-item"
+            [attr.data-testid]="'mention-suggestion-' + member.username"
+            (click)="applyMentionSuggestion(member)"
+          >
+            <span class="mention-at">@{{ member.username }}</span>
+          </button>
+        }
+      </div>
+    }
+
+    <textarea
+      class="comment-textarea"
+      data-testid="comment-body-input"
+      rows="2"
+      maxlength="2000"
+      [placeholder]="
+        rootComment()
+          ? 'Reply... use @username to mention'
+          : 'Add a comment... use @username to mention'
+      "
+      [ngModel]="draftBody()"
+      (ngModelChange)="draftBody.set($event)"
+      (keydown)="onComposerKeydown($event)"
+    ></textarea>
+
+    <div class="composer-footer">
+      <span class="composer-hint">Enter to post</span>
+      <button
+        mat-flat-button
+        color="primary"
+        type="button"
+        data-testid="comment-submit-btn"
+        [disabled]="!draftBody().trim() || isSubmitting()"
+        (click)="onSubmit()"
+      >
+        @if (isSubmitting()) {
+          <mat-spinner diameter="16"></mat-spinner>
+        } @else {
+          <span>{{ rootComment() ? 'Reply' : 'Post' }}</span>
+        }
+      </button>
+    </div>
+  </div>
+</div>

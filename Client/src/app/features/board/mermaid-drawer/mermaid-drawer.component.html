@@ -1,0 +1,117 @@
+<div class="mermaid-drawer-container">
+  <div class="drawer-header">
+    <div class="header-title-group">
+      <mat-icon class="header-icon" aria-hidden="true">code</mat-icon>
+      <h2 class="header-title">Mermaid Code</h2>
+      @if (isDirty()) {
+        <span class="dirty-pill">Edited</span>
+      }
+    </div>
+
+    <button
+      mat-icon-button
+      class="compact-icon-btn close-btn"
+      (click)="closeDrawer.emit()"
+      aria-label="Close Mermaid drawer"
+      matTooltip="Close"
+    >
+      <mat-icon>close</mat-icon>
+    </button>
+  </div>
+
+  <div class="drawer-toolbar">
+    <select
+      class="type-select"
+      aria-label="Mermaid diagram type"
+      [value]="diagramType()"
+      (change)="onTypeChange($event)"
+    >
+      <option value="auto">Auto-detect</option>
+      <option value="flowchart-lr">Flowchart (LR)</option>
+      <option value="flowchart-td">Flowchart (TD)</option>
+      <option value="classDiagram">Class Diagram</option>
+      <option value="erDiagram">ER Diagram</option>
+    </select>
+
+    <div class="toolbar-actions">
+      <button
+        mat-icon-button
+        class="compact-icon-btn"
+        [disabled]="isLoading()"
+        (click)="refreshFromCanvas(true)"
+        aria-label="Sync from canvas"
+        matTooltip="Sync from canvas"
+      >
+        <mat-icon>refresh</mat-icon>
+      </button>
+      <button
+        mat-icon-button
+        class="compact-icon-btn"
+        [disabled]="!code().trim()"
+        (click)="copyCode()"
+        aria-label="Copy Mermaid code"
+        matTooltip="Copy code"
+      >
+        <mat-icon>content_copy</mat-icon>
+      </button>
+    </div>
+  </div>
+
+  <div class="editor-wrapper">
+    @if (isLoading()) {
+      <div class="loading-overlay">
+        <mat-spinner diameter="24"></mat-spinner>
+        <span>Syncing diagram...</span>
+      </div>
+    }
+
+    <textarea
+      class="mermaid-textarea"
+      data-testid="mermaid-code-textarea"
+      aria-label="Mermaid diagram code"
+      spellcheck="false"
+      placeholder="flowchart LR&#10;  api[API Gateway] --> db[(Orders DB)]"
+      [value]="code()"
+      [readonly]="readOnly()"
+      (input)="onCodeInput($event)"
+      (keydown)="onTextareaKeydown($event)"
+    ></textarea>
+  </div>
+
+  @if (errorMessage(); as error) {
+    <div class="drawer-error" role="alert" data-testid="mermaid-drawer-error">
+      <mat-icon aria-hidden="true">error_outline</mat-icon>
+      <span>{{ error }}</span>
+    </div>
+  }
+
+  @if (!readOnly()) {
+    <div class="drawer-footer">
+      <mat-checkbox
+        data-testid="mermaid-replace-checkbox"
+        [checked]="replaceExisting()"
+        (change)="onReplaceToggle($event.checked)"
+      >
+        Replace canvas contents
+      </mat-checkbox>
+
+      <div class="footer-actions">
+        <button
+          mat-flat-button
+          color="primary"
+          class="apply-btn"
+          data-testid="mermaid-apply-btn"
+          [disabled]="isApplying() || !code().trim()"
+          (click)="applyToCanvas()"
+        >
+          @if (isApplying()) {
+            <mat-spinner diameter="16"></mat-spinner>
+          } @else {
+            <mat-icon>auto_fix_high</mat-icon>
+          }
+          <span>{{ isApplying() ? 'Applying...' : 'Apply to Canvas' }}</span>
+        </button>
+      </div>
+    </div>
+  }
+</div>

@@ -140,6 +140,55 @@
       color: color-mix(in srgb, var(--mat-sys-on-primary-container) 82%, transparent);
     }
   }
+
+  &.format-card-wide {
+    grid-column: 1 / -1;
+  }
+}
+
+.scale-toggle-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.scale-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  background: var(--mat-sys-surface-container-low);
+  color: var(--mat-sys-on-surface);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+
+  .scale-hint {
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  &:hover {
+    border-color: var(--mat-sys-outline);
+    background: var(--mat-sys-surface-container);
+  }
+
+  &.is-selected {
+    border-color: var(--mat-sys-primary);
+    background: var(--mat-sys-primary-container);
+    color: var(--mat-sys-on-primary-container);
+
+    .scale-hint {
+      color: var(--mat-sys-on-primary-container);
+    }
+  }
 }
 
 .format-card-header {
@@ -266,6 +315,16 @@
   padding: 12px 20px !important;
   border-top: 1px solid var(--mat-sys-outline-variant);
   gap: 0.5rem;
+  flex-wrap: wrap;
+
+  .dialog-actions-spacer {
+    flex: 1 1 auto;
+  }
+
+  .copy-clipboard-btn {
+    --mat-button-outlined-container-height: 36px;
+    font-size: 0.8rem;
+  }
 
   .export-btn-content {
     display: inline-flex;
