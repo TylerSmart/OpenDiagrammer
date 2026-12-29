@@ -33,7 +33,7 @@
   } @else {
     <div class="public-board-shell" [class.embed-mode]="isEmbedMode()">
       @if (!isEmbedMode()) {
-        <header class="public-share-header" data-testid="public-share-header">
+        <mat-toolbar class="public-share-header" data-testid="public-share-header">
           <div class="header-left">
             <span class="app-brand">{{ appName }}</span>
             <span class="header-sep" aria-hidden="true">/</span>
@@ -77,7 +77,7 @@
               <span>Open App</span>
             </a>
           </div>
-        </header>
+        </mat-toolbar>
       }
 
       <main class="public-canvas-host">

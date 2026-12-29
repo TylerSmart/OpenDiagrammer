@@ -11,7 +11,11 @@ import {
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
+import { MatDividerModule } from '@angular/material/divider';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
+import { MatListModule } from '@angular/material/list';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router } from '@angular/router';
@@ -90,7 +94,16 @@ const QUICK_ACTIONS: readonly Extract<SpotlightItem, { kind: 'action' }>[] = [
 
 /** Global Spotlight search & quick command dialog for OpenDiagrammer boards. */
 @Component({
-  imports: [A11yModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule],
+  imports: [
+    A11yModule,
+    MatButtonModule,
+    MatDividerModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatInputModule,
+    MatListModule,
+    MatProgressSpinnerModule,
+  ],
   selector: 'app-global-search-dialog',
   templateUrl: './global-search-dialog.component.html',
   styleUrl: './global-search-dialog.component.scss',

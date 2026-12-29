@@ -107,10 +107,10 @@
 .format-card {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: stretch;
   justify-content: flex-start;
   text-align: left;
-  padding: 0.75rem 0.85rem;
+  padding: 0.65rem 0.75rem;
   border-radius: 12px;
   border: 1px solid var(--mat-sys-outline-variant);
   background: var(--mat-sys-surface-container-low);
@@ -121,6 +121,26 @@
     background-color 0.15s ease,
     box-shadow 0.15s ease;
 
+  ::ng-deep .mdc-form-field {
+    width: 100%;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 4px;
+  }
+
+  ::ng-deep .mdc-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0;
+    cursor: pointer;
+  }
+
+  .format-card-body {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
   &:hover {
     border-color: var(--mat-sys-outline);
     background: var(--mat-sys-surface-container);
@@ -130,6 +150,7 @@
     border-color: var(--mat-sys-primary);
     background: var(--mat-sys-primary-container);
     box-shadow: 0 0 0 1px var(--mat-sys-primary);
+    --mat-radio-label-text-color: var(--mat-sys-on-primary-container);
 
     .format-card-header .format-icon,
     .format-card-header .format-label {
@@ -149,45 +170,39 @@
 .scale-toggle-row {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.5rem;
+  width: 100%;
+  border-radius: 10px;
+  --mat-button-toggle-shape: 10px;
+  --mat-button-toggle-height: 40px;
+  --mat-button-toggle-background-color: var(--mat-sys-surface-container-low);
+  --mat-button-toggle-selected-state-background-color: var(--mat-sys-primary-container);
+  --mat-button-toggle-selected-state-text-color: var(--mat-sys-on-primary-container);
+  --mat-button-toggle-text-color: var(--mat-sys-on-surface);
+  --mat-button-toggle-divider-color: var(--mat-sys-outline-variant);
+
+  ::ng-deep .mat-button-toggle-button {
+    width: 100%;
+  }
+
+  ::ng-deep .mat-button-toggle-label-content {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
 }
 
 .scale-pill-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-  padding: 0.5rem 0.75rem;
-  border-radius: 10px;
-  border: 1px solid var(--mat-sys-outline-variant);
-  background: var(--mat-sys-surface-container-low);
-  color: var(--mat-sys-on-surface);
-  font-size: 0.85rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition:
-    border-color 0.15s ease,
-    background-color 0.15s ease;
-
   .scale-hint {
     font-size: 0.75rem;
     font-weight: 500;
     color: var(--mat-sys-on-surface-variant);
   }
 
-  &:hover {
-    border-color: var(--mat-sys-outline);
-    background: var(--mat-sys-surface-container);
-  }
-
-  &.is-selected {
-    border-color: var(--mat-sys-primary);
-    background: var(--mat-sys-primary-container);
+  &.mat-button-toggle-checked .scale-hint {
     color: var(--mat-sys-on-primary-container);
-
-    .scale-hint {
-      color: var(--mat-sys-on-primary-container);
-    }
   }
 }
 
@@ -353,19 +368,19 @@
 
 @media (max-width: 420px) {
   .format-cards-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.45rem;
+    grid-template-columns: 1fr;
+    gap: 0.5rem;
   }
 
   .format-card {
-    padding: 0.55rem 0.65rem;
+    padding: 0.6rem 0.7rem;
   }
 
   .format-card-header .format-label {
-    font-size: 0.84rem;
+    font-size: 0.88rem;
   }
 
   .format-card-desc {
-    font-size: 0.72rem;
+    font-size: 0.76rem;
   }
 }

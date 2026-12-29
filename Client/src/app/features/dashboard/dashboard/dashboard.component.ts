@@ -3,6 +3,8 @@ import { Component, OnInit, computed, effect, inject, signal, untracked } from '
 import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
+import { MatChipSelectionChange, MatChipsModule } from '@angular/material/chips';
+import { MatRippleModule } from '@angular/material/core';
 import { MatDialog } from '@angular/material/dialog';
 import { MatDividerModule } from '@angular/material/divider';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -64,7 +66,9 @@ const BOARDS_CACHE_KEY = `${APP_STORAGE_PREFIX}_boards_cache`;
   imports: [
     DatePipe,
     MatCardModule,
+    MatChipsModule,
     MatButtonModule,
+    MatRippleModule,
     MatIconModule,
     MatMenuModule,
     MatTooltipModule,
@@ -351,6 +355,18 @@ export class DashboardComponent implements OnInit {
   setRoleFilter(role: BoardRole | 'all'): void {
     this.selectedRole.set(role);
     this.syncQueryParams();
+  }
+
+  onFavoritesChipSelection(event: MatChipSelectionChange): void {
+    if (!event.isUserInput) {
+      return;
+    }
+    this.favoritesOnly.set(event.selected);
+    this.syncQueryParams();
+  }
+
+  onRoleChipChange(role: BoardRole | 'all' | null | undefined): void {
+    this.setRoleFilter(role ?? 'all');
   }
 
   setSortBy(sort: DashboardSortOption): void {

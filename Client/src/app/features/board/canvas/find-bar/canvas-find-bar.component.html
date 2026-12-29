@@ -5,24 +5,31 @@
   (pointerdown)="$event.stopPropagation()"
   (dblclick)="$event.stopPropagation()"
 >
-  <mat-icon class="find-leading-icon" aria-hidden="true">search</mat-icon>
-  <input
-    #findInput
-    type="text"
-    class="find-input"
-    [value]="query()"
-    (input)="handleInput($event)"
-    (keydown)="handleKeyDown($event)"
-    placeholder="Find on canvas..."
-    aria-label="Find text on canvas"
-  />
-  @if (matchLabel()) {
-    <span class="find-counter" aria-live="polite">{{ matchLabel() }}</span>
-  }
+  <mat-form-field
+    appearance="outline"
+    subscriptSizing="dynamic"
+    class="find-form-field compact-mat-field"
+  >
+    <mat-icon matPrefix class="find-leading-icon" aria-hidden="true">search</mat-icon>
+    <input
+      matInput
+      #findInput
+      type="text"
+      class="find-input"
+      [value]="query()"
+      (input)="handleInput($event)"
+      (keydown)="handleKeyDown($event)"
+      placeholder="Find on canvas..."
+      aria-label="Find text on canvas"
+    />
+    @if (matchLabel()) {
+      <span matSuffix class="find-counter" aria-live="polite">{{ matchLabel() }}</span>
+    }
+  </mat-form-field>
   <button
     mat-icon-button
     type="button"
-    class="find-nav-btn"
+    class="find-nav-btn compact-icon-btn"
     [disabled]="matchCount() === 0"
     (click)="navigatePrev.emit()"
     aria-label="Previous match"
@@ -33,7 +40,7 @@
   <button
     mat-icon-button
     type="button"
-    class="find-nav-btn"
+    class="find-nav-btn compact-icon-btn"
     [disabled]="matchCount() === 0"
     (click)="navigateNext.emit()"
     aria-label="Next match"
@@ -44,7 +51,7 @@
   <button
     mat-icon-button
     type="button"
-    class="find-nav-btn"
+    class="find-nav-btn compact-icon-btn"
     (click)="closeFind.emit()"
     aria-label="Close find bar"
     matTooltip="Close (Esc)"

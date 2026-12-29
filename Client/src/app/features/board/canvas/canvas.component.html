@@ -885,8 +885,9 @@
     >
       <!-- Shape Fill & Preset Palette Trigger -->
       <button
+        mat-icon-button
         type="button"
-        class="color-picker-trigger"
+        class="color-picker-trigger compact-icon-btn"
         [matMenuTriggerFor]="shapePaletteMenu"
         matTooltip="Fill & color preset"
         aria-label="Change shape color"
@@ -927,7 +928,7 @@
             }
           </div>
 
-          <div class="palette-menu-divider"></div>
+          <mat-divider class="palette-menu-divider"></mat-divider>
           <div class="palette-section-label">Fill Only</div>
           <div class="color-palette-grid">
             <button
@@ -1005,53 +1006,55 @@
             </label>
           </div>
 
-          <div class="palette-menu-divider"></div>
+          <mat-divider class="palette-menu-divider"></mat-divider>
           <div class="palette-section-label">Border Width</div>
-          <div class="style-pill-row">
+          <mat-button-toggle-group
+            hideSingleSelectionIndicator
+            class="style-toggle-group compact-button-toggles"
+            [value]="currentSelectedShapeStrokeWidth()"
+            aria-label="Border width"
+          >
             @for (bw of shapeBorderWidths; track bw) {
-              <button
-                type="button"
-                class="style-pill-btn"
-                [class.active]="currentSelectedShapeStrokeWidth() === bw"
+              <mat-button-toggle
+                [value]="bw"
                 (click)="setSelectedShapesStrokeWidth(bw)"
-                [attr.aria-label]="'Border width ' + bw + 'px'"
+                [aria-label]="'Border width ' + bw + 'px'"
               >
                 {{ bw === 0 ? 'None' : bw + 'px' }}
-              </button>
+              </mat-button-toggle>
             }
-          </div>
+          </mat-button-toggle-group>
 
-          <div class="palette-menu-divider"></div>
+          <mat-divider class="palette-menu-divider"></mat-divider>
           <div class="palette-section-label">Border Style</div>
-          <div class="style-pill-row">
-            <button
-              type="button"
-              class="style-pill-btn"
-              [class.active]="currentSelectedShapeStrokePattern() === 'solid'"
+          <mat-button-toggle-group
+            hideSingleSelectionIndicator
+            class="style-toggle-group compact-button-toggles"
+            [value]="currentSelectedShapeStrokePattern()"
+            aria-label="Border style"
+          >
+            <mat-button-toggle
+              value="solid"
               (click)="setSelectedShapesStrokePattern('solid')"
               aria-label="Border style solid"
             >
               Solid
-            </button>
-            <button
-              type="button"
-              class="style-pill-btn"
-              [class.active]="currentSelectedShapeStrokePattern() === 'dashed'"
+            </mat-button-toggle>
+            <mat-button-toggle
+              value="dashed"
               (click)="setSelectedShapesStrokePattern('dashed')"
               aria-label="Border style dashed"
             >
               Dashed
-            </button>
-            <button
-              type="button"
-              class="style-pill-btn"
-              [class.active]="currentSelectedShapeStrokePattern() === 'dotted'"
+            </mat-button-toggle>
+            <mat-button-toggle
+              value="dotted"
               (click)="setSelectedShapesStrokePattern('dotted')"
               aria-label="Border style dotted"
             >
               Dotted
-            </button>
-          </div>
+            </mat-button-toggle>
+          </mat-button-toggle-group>
         </div>
       </mat-menu>
 
@@ -1071,18 +1074,21 @@
 
         <mat-menu #shapeTextColorMenu="matMenu" class="color-palette-menu fill-palette-menu">
           <div (pointerdown)="$event.stopPropagation()" (dblclick)="$event.stopPropagation()">
-            <div class="style-pill-row">
-              <button
-                type="button"
-                class="style-pill-btn"
-                [class.active]="!currentSelectedShapeTextColor()"
+            <mat-button-toggle-group
+              hideSingleSelectionIndicator
+              class="style-toggle-group compact-button-toggles"
+              [value]="currentSelectedShapeTextColor() ? 'custom' : 'auto'"
+              aria-label="Reset text color"
+            >
+              <mat-button-toggle
+                value="auto"
                 (click)="setSelectedShapesTextColor(undefined)"
                 aria-label="Reset text color"
               >
                 Auto
-              </button>
-            </div>
-            <div class="palette-menu-divider"></div>
+              </mat-button-toggle>
+            </mat-button-toggle-group>
+            <mat-divider class="palette-menu-divider"></mat-divider>
             <div class="color-palette-grid">
               @for (preset of canvasColorPresets; track preset.id) {
                 <button
@@ -1108,7 +1114,7 @@
         </mat-menu>
       }
 
-      <div class="dock-divider"></div>
+      <mat-divider [vertical]="true" class="dock-divider"></mat-divider>
 
       @if (singleSelectedShape(); as selShape) {
         @if (selShape.type !== 'image') {
@@ -1128,44 +1134,51 @@
         }
 
         @if (selShape.type !== 'frame' && selShape.type !== 'image') {
-          <button
-            mat-icon-button
-            class="tool-btn small compact-icon-btn"
-            [class.active]="isFormatActive(selShape, 'bold')"
-            (pointerdown)="$event.preventDefault()"
-            (mousedown)="$event.preventDefault()"
-            (click)="toggleShapeFormat(selShape.id, 'bold')"
-            matTooltip="Bold (Ctrl+B)"
-            aria-label="Bold text"
+          <mat-button-toggle-group
+            multiple
+            hideSingleSelectionIndicator
+            class="dock-toggle-group small compact-button-toggles"
+            aria-label="Text formatting"
           >
-            <mat-icon>format_bold</mat-icon>
-          </button>
-          <button
-            mat-icon-button
-            class="tool-btn small compact-icon-btn"
-            [class.active]="isFormatActive(selShape, 'italic')"
-            (pointerdown)="$event.preventDefault()"
-            (mousedown)="$event.preventDefault()"
-            (click)="toggleShapeFormat(selShape.id, 'italic')"
-            matTooltip="Italic (Ctrl+I)"
-            aria-label="Italic text"
-          >
-            <mat-icon>format_italic</mat-icon>
-          </button>
-          <button
-            mat-icon-button
-            class="tool-btn small compact-icon-btn"
-            [class.active]="isFormatActive(selShape, 'underline')"
-            (pointerdown)="$event.preventDefault()"
-            (mousedown)="$event.preventDefault()"
-            (click)="toggleShapeFormat(selShape.id, 'underline')"
-            matTooltip="Underline (Ctrl+U)"
-            aria-label="Underline text"
-          >
-            <mat-icon>format_underlined</mat-icon>
-          </button>
+            <mat-button-toggle
+              value="bold"
+              class="tool-btn small"
+              [checked]="isFormatActive(selShape, 'bold')"
+              (pointerdown)="$event.preventDefault()"
+              (mousedown)="$event.preventDefault()"
+              (click)="toggleShapeFormat(selShape.id, 'bold')"
+              matTooltip="Bold (Ctrl+B)"
+              aria-label="Bold text"
+            >
+              <mat-icon>format_bold</mat-icon>
+            </mat-button-toggle>
+            <mat-button-toggle
+              value="italic"
+              class="tool-btn small"
+              [checked]="isFormatActive(selShape, 'italic')"
+              (pointerdown)="$event.preventDefault()"
+              (mousedown)="$event.preventDefault()"
+              (click)="toggleShapeFormat(selShape.id, 'italic')"
+              matTooltip="Italic (Ctrl+I)"
+              aria-label="Italic text"
+            >
+              <mat-icon>format_italic</mat-icon>
+            </mat-button-toggle>
+            <mat-button-toggle
+              value="underline"
+              class="tool-btn small"
+              [checked]="isFormatActive(selShape, 'underline')"
+              (pointerdown)="$event.preventDefault()"
+              (mousedown)="$event.preventDefault()"
+              (click)="toggleShapeFormat(selShape.id, 'underline')"
+              matTooltip="Underline (Ctrl+U)"
+              aria-label="Underline text"
+            >
+              <mat-icon>format_underlined</mat-icon>
+            </mat-button-toggle>
+          </mat-button-toggle-group>
 
-          <div class="dock-divider"></div>
+          <mat-divider [vertical]="true" class="dock-divider"></mat-divider>
 
           <button
             mat-icon-button
@@ -1193,87 +1206,95 @@
             <mat-icon>text_increase</mat-icon>
           </button>
 
-          <div class="dock-divider"></div>
+          <mat-divider [vertical]="true" class="dock-divider"></mat-divider>
 
-          <button
-            mat-icon-button
-            class="tool-btn small compact-icon-btn"
-            [class.active]="selShape.textAlign === 'left'"
-            (pointerdown)="$event.preventDefault()"
-            (mousedown)="$event.preventDefault()"
-            (click)="setShapeTextAlign(selShape.id, 'left')"
-            matTooltip="Align Left"
-            aria-label="Align text left"
+          <mat-button-toggle-group
+            hideSingleSelectionIndicator
+            class="dock-toggle-group small compact-button-toggles"
+            [value]="selShape.textAlign || 'center'"
+            aria-label="Horizontal text alignment"
           >
-            <mat-icon>format_align_left</mat-icon>
-          </button>
-          <button
-            mat-icon-button
-            class="tool-btn small compact-icon-btn"
-            [class.active]="!selShape.textAlign || selShape.textAlign === 'center'"
-            (pointerdown)="$event.preventDefault()"
-            (mousedown)="$event.preventDefault()"
-            (click)="setShapeTextAlign(selShape.id, 'center')"
-            matTooltip="Align Center"
-            aria-label="Align text center"
-          >
-            <mat-icon>format_align_center</mat-icon>
-          </button>
-          <button
-            mat-icon-button
-            class="tool-btn small compact-icon-btn"
-            [class.active]="selShape.textAlign === 'right'"
-            (pointerdown)="$event.preventDefault()"
-            (mousedown)="$event.preventDefault()"
-            (click)="setShapeTextAlign(selShape.id, 'right')"
-            matTooltip="Align Right"
-            aria-label="Align text right"
-          >
-            <mat-icon>format_align_right</mat-icon>
-          </button>
+            <mat-button-toggle
+              value="left"
+              class="tool-btn small"
+              (pointerdown)="$event.preventDefault()"
+              (mousedown)="$event.preventDefault()"
+              (click)="setShapeTextAlign(selShape.id, 'left')"
+              matTooltip="Align Left"
+              aria-label="Align text left"
+            >
+              <mat-icon>format_align_left</mat-icon>
+            </mat-button-toggle>
+            <mat-button-toggle
+              value="center"
+              class="tool-btn small"
+              (pointerdown)="$event.preventDefault()"
+              (mousedown)="$event.preventDefault()"
+              (click)="setShapeTextAlign(selShape.id, 'center')"
+              matTooltip="Align Center"
+              aria-label="Align text center"
+            >
+              <mat-icon>format_align_center</mat-icon>
+            </mat-button-toggle>
+            <mat-button-toggle
+              value="right"
+              class="tool-btn small"
+              (pointerdown)="$event.preventDefault()"
+              (mousedown)="$event.preventDefault()"
+              (click)="setShapeTextAlign(selShape.id, 'right')"
+              matTooltip="Align Right"
+              aria-label="Align text right"
+            >
+              <mat-icon>format_align_right</mat-icon>
+            </mat-button-toggle>
+          </mat-button-toggle-group>
 
-          <div class="dock-divider"></div>
+          <mat-divider [vertical]="true" class="dock-divider"></mat-divider>
 
-          <button
-            mat-icon-button
-            class="tool-btn small compact-icon-btn"
-            [class.active]="selShape.verticalAlign === 'top'"
-            (pointerdown)="$event.preventDefault()"
-            (mousedown)="$event.preventDefault()"
-            (click)="setShapeVerticalAlign(selShape.id, 'top')"
-            matTooltip="Align Top"
-            aria-label="Align text top"
+          <mat-button-toggle-group
+            hideSingleSelectionIndicator
+            class="dock-toggle-group small compact-button-toggles"
+            [value]="selShape.verticalAlign || 'middle'"
+            aria-label="Vertical text alignment"
           >
-            <mat-icon>vertical_align_top</mat-icon>
-          </button>
-          <button
-            mat-icon-button
-            class="tool-btn small compact-icon-btn"
-            [class.active]="!selShape.verticalAlign || selShape.verticalAlign === 'middle'"
-            (pointerdown)="$event.preventDefault()"
-            (mousedown)="$event.preventDefault()"
-            (click)="setShapeVerticalAlign(selShape.id, 'middle')"
-            matTooltip="Align Middle"
-            aria-label="Align text middle"
-          >
-            <mat-icon>vertical_align_center</mat-icon>
-          </button>
-          <button
-            mat-icon-button
-            class="tool-btn small compact-icon-btn"
-            [class.active]="selShape.verticalAlign === 'bottom'"
-            (pointerdown)="$event.preventDefault()"
-            (mousedown)="$event.preventDefault()"
-            (click)="setShapeVerticalAlign(selShape.id, 'bottom')"
-            matTooltip="Align Bottom"
-            aria-label="Align text bottom"
-          >
-            <mat-icon>vertical_align_bottom</mat-icon>
-          </button>
+            <mat-button-toggle
+              value="top"
+              class="tool-btn small"
+              (pointerdown)="$event.preventDefault()"
+              (mousedown)="$event.preventDefault()"
+              (click)="setShapeVerticalAlign(selShape.id, 'top')"
+              matTooltip="Align Top"
+              aria-label="Align text top"
+            >
+              <mat-icon>vertical_align_top</mat-icon>
+            </mat-button-toggle>
+            <mat-button-toggle
+              value="middle"
+              class="tool-btn small"
+              (pointerdown)="$event.preventDefault()"
+              (mousedown)="$event.preventDefault()"
+              (click)="setShapeVerticalAlign(selShape.id, 'middle')"
+              matTooltip="Align Middle"
+              aria-label="Align text middle"
+            >
+              <mat-icon>vertical_align_center</mat-icon>
+            </mat-button-toggle>
+            <mat-button-toggle
+              value="bottom"
+              class="tool-btn small"
+              (pointerdown)="$event.preventDefault()"
+              (mousedown)="$event.preventDefault()"
+              (click)="setShapeVerticalAlign(selShape.id, 'bottom')"
+              matTooltip="Align Bottom"
+              aria-label="Align text bottom"
+            >
+              <mat-icon>vertical_align_bottom</mat-icon>
+            </mat-button-toggle>
+          </mat-button-toggle-group>
         }
 
         @if (selShape.type === 'sticky-note') {
-          <div class="dock-divider"></div>
+          <mat-divider [vertical]="true" class="dock-divider"></mat-divider>
 
           <button
             mat-icon-button
@@ -1287,7 +1308,7 @@
           </button>
         }
 
-        <div class="dock-divider"></div>
+        <mat-divider [vertical]="true" class="dock-divider"></mat-divider>
       }
 
       @if (selectedShapeIds().size >= 2) {
@@ -1319,7 +1340,7 @@
           <mat-icon>align_horizontal_right</mat-icon>
         </button>
 
-        <div class="dock-divider"></div>
+        <mat-divider [vertical]="true" class="dock-divider"></mat-divider>
 
         <button
           mat-icon-button
@@ -1350,7 +1371,7 @@
         </button>
 
         @if (selectedShapeIds().size >= 3) {
-          <div class="dock-divider"></div>
+          <mat-divider [vertical]="true" class="dock-divider"></mat-divider>
 
           <button
             mat-icon-button
@@ -1372,7 +1393,7 @@
           </button>
         }
 
-        <div class="dock-divider"></div>
+        <mat-divider [vertical]="true" class="dock-divider"></mat-divider>
 
         <button
           mat-icon-button
@@ -1393,7 +1414,7 @@
           <mat-icon>height</mat-icon>
         </button>
 
-        <div class="dock-divider"></div>
+        <mat-divider [vertical]="true" class="dock-divider"></mat-divider>
 
         <button
           mat-icon-button
@@ -1418,7 +1439,7 @@
         </button>
       }
 
-      <div class="dock-divider"></div>
+      <mat-divider [vertical]="true" class="dock-divider"></mat-divider>
 
       <!-- Layer Management (Bring Forward / Send Backward / To Front / To Back) -->
       <button
@@ -1458,7 +1479,7 @@
         <mat-icon>vertical_align_bottom</mat-icon>
       </button>
 
-      <div class="dock-divider"></div>
+      <mat-divider [vertical]="true" class="dock-divider"></mat-divider>
 
       @if (singleSelectedShape(); as singleShape) {
         <button
@@ -1527,109 +1548,125 @@
         (dblclick)="$event.stopPropagation()"
       >
         <!-- Routing Type: Straight, Orthogonal, Curved -->
-        <button
-          mat-icon-button
-          class="tool-btn small compact-icon-btn"
-          [class.active]="selConn.routing === 'orthogonal'"
-          (click)="setConnectionRouting('orthogonal')"
-          matTooltip="Cornered / Step Line"
-          aria-label="Cornered line"
+        <mat-button-toggle-group
+          hideSingleSelectionIndicator
+          class="dock-toggle-group small compact-button-toggles"
+          [value]="selConn.routing"
+          aria-label="Connection routing"
         >
-          <mat-icon>polyline</mat-icon>
-        </button>
-        <button
-          mat-icon-button
-          class="tool-btn small compact-icon-btn"
-          [class.active]="selConn.routing === 'straight'"
-          (click)="setConnectionRouting('straight')"
-          matTooltip="Straight Line"
-          aria-label="Straight line"
-        >
-          <mat-icon>straighten</mat-icon>
-        </button>
-        <button
-          mat-icon-button
-          class="tool-btn small compact-icon-btn"
-          [class.active]="selConn.routing === 'curved'"
-          (click)="setConnectionRouting('curved')"
-          matTooltip="Curved Line"
-          aria-label="Curved line"
-        >
-          <mat-icon>gesture</mat-icon>
-        </button>
+          <mat-button-toggle
+            value="orthogonal"
+            class="tool-btn small"
+            (click)="setConnectionRouting('orthogonal')"
+            matTooltip="Cornered / Step Line"
+            aria-label="Cornered line"
+          >
+            <mat-icon>polyline</mat-icon>
+          </mat-button-toggle>
+          <mat-button-toggle
+            value="straight"
+            class="tool-btn small"
+            (click)="setConnectionRouting('straight')"
+            matTooltip="Straight Line"
+            aria-label="Straight line"
+          >
+            <mat-icon>straighten</mat-icon>
+          </mat-button-toggle>
+          <mat-button-toggle
+            value="curved"
+            class="tool-btn small"
+            (click)="setConnectionRouting('curved')"
+            matTooltip="Curved Line"
+            aria-label="Curved line"
+          >
+            <mat-icon>gesture</mat-icon>
+          </mat-button-toggle>
+        </mat-button-toggle-group>
 
-        <div class="dock-divider"></div>
+        <mat-divider [vertical]="true" class="dock-divider"></mat-divider>
 
         <!-- Line Pattern: Solid, Dashed, Dotted -->
-        <button
-          mat-icon-button
-          class="tool-btn small compact-icon-btn"
-          [class.active]="selConn.pattern === 'solid'"
-          (click)="setConnectionPattern('solid')"
-          matTooltip="Solid Line"
-          aria-label="Solid line"
+        <mat-button-toggle-group
+          hideSingleSelectionIndicator
+          class="dock-toggle-group small compact-button-toggles"
+          [value]="selConn.pattern"
+          aria-label="Connection line style"
         >
-          <mat-icon>remove</mat-icon>
-        </button>
-        <button
-          mat-icon-button
-          class="tool-btn small compact-icon-btn"
-          [class.active]="selConn.pattern === 'dashed'"
-          (click)="setConnectionPattern('dashed')"
-          matTooltip="Dashed Line"
-          aria-label="Dashed line"
-        >
-          <mat-icon>more_horiz</mat-icon>
-        </button>
-        <button
-          mat-icon-button
-          class="tool-btn small compact-icon-btn"
-          [class.active]="selConn.pattern === 'dotted'"
-          (click)="setConnectionPattern('dotted')"
-          matTooltip="Dotted Line"
-          aria-label="Dotted line"
-        >
-          <mat-icon>drag_handle</mat-icon>
-        </button>
+          <mat-button-toggle
+            value="solid"
+            class="tool-btn small"
+            (click)="setConnectionPattern('solid')"
+            matTooltip="Solid Line"
+            aria-label="Solid line"
+          >
+            <mat-icon>remove</mat-icon>
+          </mat-button-toggle>
+          <mat-button-toggle
+            value="dashed"
+            class="tool-btn small"
+            (click)="setConnectionPattern('dashed')"
+            matTooltip="Dashed Line"
+            aria-label="Dashed line"
+          >
+            <mat-icon>more_horiz</mat-icon>
+          </mat-button-toggle>
+          <mat-button-toggle
+            value="dotted"
+            class="tool-btn small"
+            (click)="setConnectionPattern('dotted')"
+            matTooltip="Dotted Line"
+            aria-label="Dotted line"
+          >
+            <mat-icon>drag_handle</mat-icon>
+          </mat-button-toggle>
+        </mat-button-toggle-group>
 
-        <div class="dock-divider"></div>
+        <mat-divider [vertical]="true" class="dock-divider"></mat-divider>
 
         <!-- Arrowheads & UML/ERD Markers -->
-        <button
-          mat-icon-button
-          class="tool-btn small compact-icon-btn"
-          [class.active]="
+        <mat-button-toggle-group
+          hideSingleSelectionIndicator
+          class="dock-toggle-group small compact-button-toggles"
+          [value]="
             (!selConn.startMarker || selConn.startMarker === 'none') && selConn.endMarker === 'none'
+              ? 'none'
+              : (!selConn.startMarker || selConn.startMarker === 'none') &&
+                  selConn.endMarker === 'arrow'
+                ? 'end'
+                : selConn.startMarker === 'arrow' && selConn.endMarker === 'arrow'
+                  ? 'both'
+                  : null
           "
-          (click)="setConnectionMarkers('none')"
-          matTooltip="No Arrows"
-          aria-label="No arrows"
+          aria-label="Connection arrow presets"
         >
-          <mat-icon>horizontal_rule</mat-icon>
-        </button>
-        <button
-          mat-icon-button
-          class="tool-btn small compact-icon-btn"
-          [class.active]="
-            (!selConn.startMarker || selConn.startMarker === 'none') &&
-            selConn.endMarker === 'arrow'
-          "
-          (click)="setConnectionMarkers('end')"
-          matTooltip="End Arrow"
-          aria-label="End arrow"
-        >
-          <mat-icon>trending_flat</mat-icon>
-        </button>
-        <button
-          mat-icon-button
-          class="tool-btn small compact-icon-btn"
-          [class.active]="selConn.startMarker === 'arrow' && selConn.endMarker === 'arrow'"
-          (click)="setConnectionMarkers('both')"
-          matTooltip="Bidirectional Arrow"
-          aria-label="Bidirectional arrow"
-        >
-          <mat-icon>sync_alt</mat-icon>
-        </button>
+          <mat-button-toggle
+            value="none"
+            class="tool-btn small"
+            (click)="setConnectionMarkers('none')"
+            matTooltip="No Arrows"
+            aria-label="No arrows"
+          >
+            <mat-icon>horizontal_rule</mat-icon>
+          </mat-button-toggle>
+          <mat-button-toggle
+            value="end"
+            class="tool-btn small"
+            (click)="setConnectionMarkers('end')"
+            matTooltip="End Arrow"
+            aria-label="End arrow"
+          >
+            <mat-icon>trending_flat</mat-icon>
+          </mat-button-toggle>
+          <mat-button-toggle
+            value="both"
+            class="tool-btn small"
+            (click)="setConnectionMarkers('both')"
+            matTooltip="Bidirectional Arrow"
+            aria-label="Bidirectional arrow"
+          >
+            <mat-icon>sync_alt</mat-icon>
+          </mat-button-toggle>
+        </mat-button-toggle-group>
 
         <button
           mat-icon-button
@@ -1687,12 +1724,13 @@
           <mat-icon>swap_horiz</mat-icon>
         </button>
 
-        <div class="dock-divider"></div>
+        <mat-divider [vertical]="true" class="dock-divider"></mat-divider>
 
         <!-- Connection Color Picker Trigger -->
         <button
+          mat-icon-button
           type="button"
-          class="color-picker-trigger"
+          class="color-picker-trigger compact-icon-btn"
           [matMenuTriggerFor]="connectionPaletteMenu"
           matTooltip="Change line color"
           aria-label="Change connector line color"
@@ -1724,7 +1762,7 @@
           </div>
         </mat-menu>
 
-        <div class="dock-divider"></div>
+        <mat-divider [vertical]="true" class="dock-divider"></mat-divider>
 
         <!-- Stroke Width Picker -->
         <button
@@ -1753,7 +1791,7 @@
           }
         </mat-menu>
 
-        <div class="dock-divider"></div>
+        <mat-divider [vertical]="true" class="dock-divider"></mat-divider>
 
         <!-- Add / Edit Label -->
         <button
@@ -1768,7 +1806,7 @@
 
         <!-- Reset Path / Clear Waypoints -->
         @if (selConn.waypoints && selConn.waypoints.length > 0) {
-          <div class="dock-divider"></div>
+          <mat-divider [vertical]="true" class="dock-divider"></mat-divider>
 
           <button
             mat-icon-button
@@ -1781,7 +1819,7 @@
           </button>
         }
 
-        <div class="dock-divider"></div>
+        <mat-divider [vertical]="true" class="dock-divider"></mat-divider>
 
         <button
           mat-icon-button
@@ -1805,54 +1843,64 @@
       (pointerdown)="$event.stopPropagation()"
       (dblclick)="$event.stopPropagation()"
     >
-      <button
-        mat-icon-button
-        class="tool-btn compact-icon-btn"
-        [class.active]="activeTool() === 'select'"
-        (click)="setActiveTool('select')"
-        aria-label="Selection Tool"
-        matTooltip="Select tool (V)"
+      <mat-button-toggle-group
+        hideSingleSelectionIndicator
+        class="dock-toggle-group compact-button-toggles"
+        [value]="activeTool() === 'select' || activeTool() === 'pan' ? activeTool() : null"
+        aria-label="Navigation mode"
       >
-        <mat-icon>near_me</mat-icon>
-      </button>
+        <mat-button-toggle
+          value="select"
+          class="tool-btn"
+          (click)="setActiveTool('select')"
+          aria-label="Selection Tool"
+          matTooltip="Select tool (V)"
+        >
+          <mat-icon>near_me</mat-icon>
+        </mat-button-toggle>
 
-      <button
-        mat-icon-button
-        class="tool-btn compact-icon-btn"
-        [class.active]="activeTool() === 'pan'"
-        (click)="setActiveTool('pan')"
-        aria-label="Pan Tool"
-        matTooltip="Pan / Hand tool (H)"
+        <mat-button-toggle
+          value="pan"
+          class="tool-btn"
+          (click)="setActiveTool('pan')"
+          aria-label="Pan Tool"
+          matTooltip="Pan / Hand tool (H)"
+        >
+          <mat-icon>pan_tool</mat-icon>
+        </mat-button-toggle>
+      </mat-button-toggle-group>
+
+      <mat-divider [vertical]="true" class="dock-divider"></mat-divider>
+
+      <mat-button-toggle-group
+        hideSingleSelectionIndicator
+        class="dock-toggle-group compact-button-toggles"
+        [value]="activeTool() === 'connection' || activeTool() === 'comment' ? activeTool() : null"
+        aria-label="Connection and comment tools"
       >
-        <mat-icon>pan_tool</mat-icon>
-      </button>
+        <mat-button-toggle
+          value="connection"
+          class="tool-btn"
+          (click)="setActiveTool('connection')"
+          aria-label="Connection Tool"
+          matTooltip="Connector Line / Arrow (C)"
+        >
+          <mat-icon>trending_flat</mat-icon>
+        </mat-button-toggle>
 
-      <div class="dock-divider"></div>
+        <mat-button-toggle
+          value="comment"
+          class="tool-btn mobile-secondary-tool"
+          data-testid="comment-tool-btn"
+          (click)="setActiveTool('comment')"
+          aria-label="Comment Pin Tool"
+          matTooltip="Add Comment Pin (K)"
+        >
+          <mat-icon>add_comment</mat-icon>
+        </mat-button-toggle>
+      </mat-button-toggle-group>
 
-      <button
-        mat-icon-button
-        class="tool-btn compact-icon-btn"
-        [class.active]="activeTool() === 'connection'"
-        (click)="setActiveTool('connection')"
-        aria-label="Connection Tool"
-        matTooltip="Connector Line / Arrow (C)"
-      >
-        <mat-icon>trending_flat</mat-icon>
-      </button>
-
-      <button
-        mat-icon-button
-        class="tool-btn compact-icon-btn mobile-secondary-tool"
-        data-testid="comment-tool-btn"
-        [class.active]="activeTool() === 'comment'"
-        (click)="setActiveTool('comment')"
-        aria-label="Comment Pin Tool"
-        matTooltip="Add Comment Pin (K)"
-      >
-        <mat-icon>add_comment</mat-icon>
-      </button>
-
-      <div class="dock-divider"></div>
+      <mat-divider [vertical]="true" class="dock-divider"></mat-divider>
 
       <button
         mat-icon-button
@@ -1969,7 +2017,7 @@
         <mat-icon>crop_free</mat-icon>
       </button>
 
-      <div class="dock-divider"></div>
+      <mat-divider [vertical]="true" class="dock-divider"></mat-divider>
 
       <!-- Shapes Catalog Trigger -->
       <button
@@ -2002,6 +2050,8 @@
             <div class="catalog-grid">
               @for (item of basicCatalogItems; track item.type) {
                 <button
+                  mat-button
+                  matRipple
                   type="button"
                   class="catalog-item-btn"
                   [class.active]="activeTool() === item.type"
@@ -2037,7 +2087,7 @@
             </div>
           </div>
 
-          <div class="catalog-divider"></div>
+          <mat-divider class="catalog-divider"></mat-divider>
 
           <div class="catalog-section">
             <div class="catalog-section-title">
@@ -2047,6 +2097,8 @@
             <div class="catalog-grid">
               @for (item of flowchartCatalogItems; track item.type) {
                 <button
+                  mat-button
+                  matRipple
                   type="button"
                   class="catalog-item-btn"
                   [class.active]="activeTool() === item.type"
@@ -2082,7 +2134,7 @@
             </div>
           </div>
 
-          <div class="catalog-divider"></div>
+          <mat-divider class="catalog-divider"></mat-divider>
 
           <div class="catalog-section">
             <div class="catalog-section-title">
@@ -2092,6 +2144,8 @@
             <div class="catalog-grid">
               @for (item of umlCatalogItems; track item.type) {
                 <button
+                  mat-button
+                  matRipple
                   type="button"
                   class="catalog-item-btn"
                   [class.active]="activeTool() === item.type"
@@ -2106,7 +2160,7 @@
             </div>
           </div>
 
-          <div class="catalog-divider"></div>
+          <mat-divider class="catalog-divider"></mat-divider>
 
           <div class="catalog-upload-row">
             <button
@@ -2131,29 +2185,34 @@
       (pointerdown)="$event.stopPropagation()"
       (dblclick)="$event.stopPropagation()"
     >
-      <button
-        mat-icon-button
-        class="tool-btn compact-icon-btn"
-        [class.active]="activeTool() === 'select'"
-        (click)="setActiveTool('select')"
-        aria-label="Selection Tool"
-        matTooltip="Select tool (V)"
+      <mat-button-toggle-group
+        hideSingleSelectionIndicator
+        class="dock-toggle-group compact-button-toggles"
+        [value]="activeTool() === 'select' || activeTool() === 'pan' ? activeTool() : null"
+        aria-label="Viewer navigation mode"
       >
-        <mat-icon>near_me</mat-icon>
-      </button>
+        <mat-button-toggle
+          value="select"
+          class="tool-btn"
+          (click)="setActiveTool('select')"
+          aria-label="Selection Tool"
+          matTooltip="Select tool (V)"
+        >
+          <mat-icon>near_me</mat-icon>
+        </mat-button-toggle>
 
-      <button
-        mat-icon-button
-        class="tool-btn compact-icon-btn"
-        [class.active]="activeTool() === 'pan'"
-        (click)="setActiveTool('pan')"
-        aria-label="Pan Tool"
-        matTooltip="Pan / Hand tool (H)"
-      >
-        <mat-icon>pan_tool</mat-icon>
-      </button>
+        <mat-button-toggle
+          value="pan"
+          class="tool-btn"
+          (click)="setActiveTool('pan')"
+          aria-label="Pan Tool"
+          matTooltip="Pan / Hand tool (H)"
+        >
+          <mat-icon>pan_tool</mat-icon>
+        </mat-button-toggle>
+      </mat-button-toggle-group>
 
-      <div class="dock-divider"></div>
+      <mat-divider [vertical]="true" class="dock-divider"></mat-divider>
 
       <button
         mat-icon-button
@@ -2258,7 +2317,7 @@
             <span>{{ formatZoomPreset(preset) }}</span>
           </button>
         }
-        <div class="palette-menu-divider"></div>
+        <mat-divider class="palette-menu-divider"></mat-divider>
         <button mat-menu-item (click)="zoomToFitAll()" aria-label="Zoom to fit content">
           <mat-icon>fit_screen</mat-icon>
           <span>Fit to Content (Shift+1)</span>
@@ -2288,7 +2347,7 @@
         <mat-icon>add</mat-icon>
       </button>
 
-      <div class="dock-divider"></div>
+      <mat-divider [vertical]="true" class="dock-divider"></mat-divider>
 
       <button
         mat-icon-button
@@ -2311,7 +2370,7 @@
         <mat-icon>filter_center_focus</mat-icon>
       </button>
 
-      <div class="dock-divider desktop-only-control"></div>
+      <mat-divider [vertical]="true" class="dock-divider desktop-only-control"></mat-divider>
 
       <button
         mat-icon-button
@@ -2345,7 +2404,7 @@
         <mat-icon>keyboard</mat-icon>
       </button>
 
-      <div class="dock-divider"></div>
+      <mat-divider [vertical]="true" class="dock-divider"></mat-divider>
 
       <button
         mat-icon-button
@@ -2376,252 +2435,179 @@
     </div>
   }
 
-  @if (!readOnly() && contextMenuState(); as ctx) {
-    <div
-      class="canvas-context-menu"
-      role="menu"
-      aria-label="Canvas context menu"
-      [style.left.px]="ctx.x"
-      [style.top.px]="ctx.y"
-      (pointerdown)="$event.stopPropagation()"
-      (dblclick)="$event.stopPropagation()"
-      (contextmenu)="$event.preventDefault()"
-    >
-      @if (ctx.target === 'shape') {
-        @if (singleSelectedShape(); as ctxShape) {
-          @if (ctxShape.type !== 'image' && !ctxShape.locked) {
+  <div
+    #contextMenuAnchor
+    class="context-menu-anchor"
+    #contextMenuTrigger="matMenuTrigger"
+    [matMenuTriggerFor]="canvasContextMenu"
+    aria-hidden="true"
+  ></div>
+
+  <mat-menu
+    #canvasContextMenu="matMenu"
+    class="canvas-context-menu"
+    (menuClosed)="onContextMenuClosed()"
+  >
+    <ng-template matMenuContent>
+      @if (!readOnly() && contextMenuState(); as ctx) {
+        @if (ctx.target === 'shape') {
+          @if (singleSelectedShape(); as ctxShape) {
+            @if (ctxShape.type !== 'image' && !ctxShape.locked) {
+              <button
+                mat-menu-item
+                (click)="closeContextMenu(); startEditingShapeText(ctxShape.id)"
+              >
+                <mat-icon>edit_note</mat-icon>
+                <span>Edit Text</span>
+                <span class="context-menu-shortcut">Enter</span>
+              </button>
+            }
+          }
+          <button mat-menu-item (click)="closeContextMenu(); copy()">
+            <mat-icon>content_copy</mat-icon>
+            <span>Copy</span>
+            <span class="context-menu-shortcut">Ctrl+C</span>
+          </button>
+          <button
+            mat-menu-item
+            [disabled]="hasLockedSelectedShape()"
+            (click)="closeContextMenu(); cut()"
+          >
+            <mat-icon>content_cut</mat-icon>
+            <span>Cut</span>
+            <span class="context-menu-shortcut">Ctrl+X</span>
+          </button>
+          <button mat-menu-item (click)="closeContextMenu(); duplicate()">
+            <mat-icon>control_point_duplicate</mat-icon>
+            <span>Duplicate</span>
+            <span class="context-menu-shortcut">Ctrl+D</span>
+          </button>
+          @if (singleSelectedShape(); as ctxShape) {
             <button
-              type="button"
-              class="context-menu-item"
-              role="menuitem"
-              (click)="closeContextMenu(); startEditingShapeText(ctxShape.id)"
+              mat-menu-item
+              (click)="closeContextMenu(); editShapeLinkRequested.emit(ctxShape)"
             >
-              <mat-icon>edit_note</mat-icon>
-              <span>Edit Text</span>
-              <span class="context-menu-shortcut">Enter</span>
+              <mat-icon>link</mat-icon>
+              <span>Edit Link...</span>
             </button>
           }
-        }
-        <button
-          type="button"
-          class="context-menu-item"
-          role="menuitem"
-          (click)="closeContextMenu(); copy()"
-        >
-          <mat-icon>content_copy</mat-icon>
-          <span>Copy</span>
-          <span class="context-menu-shortcut">Ctrl+C</span>
-        </button>
-        <button
-          type="button"
-          class="context-menu-item"
-          role="menuitem"
-          [disabled]="hasLockedSelectedShape()"
-          (click)="closeContextMenu(); cut()"
-        >
-          <mat-icon>content_cut</mat-icon>
-          <span>Cut</span>
-          <span class="context-menu-shortcut">Ctrl+X</span>
-        </button>
-        <button
-          type="button"
-          class="context-menu-item"
-          role="menuitem"
-          (click)="closeContextMenu(); duplicate()"
-        >
-          <mat-icon>control_point_duplicate</mat-icon>
-          <span>Duplicate</span>
-          <span class="context-menu-shortcut">Ctrl+D</span>
-        </button>
-        @if (singleSelectedShape(); as ctxShape) {
-          <button
-            type="button"
-            class="context-menu-item"
-            role="menuitem"
-            (click)="closeContextMenu(); editShapeLinkRequested.emit(ctxShape)"
-          >
-            <mat-icon>link</mat-icon>
-            <span>Edit Link...</span>
+          <mat-divider></mat-divider>
+          <button mat-menu-item (click)="closeContextMenu(); bringToFront()">
+            <mat-icon>vertical_align_top</mat-icon>
+            <span>Bring to Front</span>
           </button>
-        }
-        <div class="context-menu-divider"></div>
-        <button
-          type="button"
-          class="context-menu-item"
-          role="menuitem"
-          (click)="closeContextMenu(); bringToFront()"
-        >
-          <mat-icon>vertical_align_top</mat-icon>
-          <span>Bring to Front</span>
-        </button>
-        <button
-          type="button"
-          class="context-menu-item"
-          role="menuitem"
-          (click)="closeContextMenu(); sendToBack()"
-        >
-          <mat-icon>vertical_align_bottom</mat-icon>
-          <span>Send to Back</span>
-        </button>
-        @if (selectedShapeIds().size >= 2) {
-          <button
-            type="button"
-            class="context-menu-item"
-            role="menuitem"
-            (click)="closeContextMenu(); groupSelectedShapes()"
-          >
-            <mat-icon>group_work</mat-icon>
-            <span>Group</span>
-            <span class="context-menu-shortcut">Ctrl+G</span>
+          <button mat-menu-item (click)="closeContextMenu(); sendToBack()">
+            <mat-icon>vertical_align_bottom</mat-icon>
+            <span>Send to Back</span>
           </button>
-        }
-        @if (hasSelectedGroup()) {
-          <button
-            type="button"
-            class="context-menu-item"
-            role="menuitem"
-            (click)="closeContextMenu(); ungroupSelectedShapes()"
-          >
-            <mat-icon>workspaces</mat-icon>
-            <span>Ungroup</span>
+          @if (selectedShapeIds().size >= 2) {
+            <button mat-menu-item (click)="closeContextMenu(); groupSelectedShapes()">
+              <mat-icon>group_work</mat-icon>
+              <span>Group</span>
+              <span class="context-menu-shortcut">Ctrl+G</span>
+            </button>
+          }
+          @if (hasSelectedGroup()) {
+            <button mat-menu-item (click)="closeContextMenu(); ungroupSelectedShapes()">
+              <mat-icon>workspaces</mat-icon>
+              <span>Ungroup</span>
+            </button>
+          }
+          <button mat-menu-item (click)="closeContextMenu(); toggleLockSelectedShapes()">
+            <mat-icon>{{ areAllSelectedShapesLocked() ? 'lock_open' : 'lock' }}</mat-icon>
+            <span>{{ areAllSelectedShapesLocked() ? 'Unlock' : 'Lock' }}</span>
+            <span class="context-menu-shortcut">Ctrl+Shift+L</span>
           </button>
-        }
-        <button
-          type="button"
-          class="context-menu-item"
-          role="menuitem"
-          (click)="closeContextMenu(); toggleLockSelectedShapes()"
-        >
-          <mat-icon>{{ areAllSelectedShapesLocked() ? 'lock_open' : 'lock' }}</mat-icon>
-          <span>{{ areAllSelectedShapesLocked() ? 'Unlock' : 'Lock' }}</span>
-          <span class="context-menu-shortcut">Ctrl+Shift+L</span>
-        </button>
-        <div class="context-menu-divider"></div>
-        <button
-          type="button"
-          class="context-menu-item destructive"
-          role="menuitem"
-          [disabled]="areAllSelectedShapesLocked()"
-          (click)="closeContextMenu(); deleteSelectedShapes()"
-        >
-          <mat-icon>delete_outline</mat-icon>
-          <span>Delete</span>
-          <span class="context-menu-shortcut">Del</span>
-        </button>
-      } @else if (ctx.target === 'connection') {
-        @if (singleSelectedConnection(); as ctxConn) {
+          <mat-divider></mat-divider>
           <button
-            type="button"
-            class="context-menu-item"
-            role="menuitem"
-            (click)="closeContextMenu(); startEditingConnectionText(ctxConn.id)"
+            mat-menu-item
+            class="destructive"
+            [disabled]="areAllSelectedShapesLocked()"
+            (click)="closeContextMenu(); deleteSelectedShapes()"
+          >
+            <mat-icon>delete_outline</mat-icon>
+            <span>Delete</span>
+            <span class="context-menu-shortcut">Del</span>
+          </button>
+        } @else if (ctx.target === 'connection') {
+          @if (singleSelectedConnection(); as ctxConn) {
+            <button
+              mat-menu-item
+              (click)="closeContextMenu(); startEditingConnectionText(ctxConn.id)"
+            >
+              <mat-icon>title</mat-icon>
+              <span>Edit Label</span>
+            </button>
+            <button mat-menu-item (click)="closeContextMenu(); swapConnectionMarkers()">
+              <mat-icon>swap_horiz</mat-icon>
+              <span>Swap Markers</span>
+            </button>
+            @if (ctxConn.waypoints && ctxConn.waypoints.length > 0) {
+              <button
+                mat-menu-item
+                (click)="closeContextMenu(); resetConnectionWaypoints(ctxConn.id)"
+              >
+                <mat-icon>restart_alt</mat-icon>
+                <span>Reset Line Bends</span>
+              </button>
+            }
+            <mat-divider></mat-divider>
+          }
+          <button
+            mat-menu-item
+            class="destructive"
+            (click)="closeContextMenu(); deleteSelectedShapes()"
+          >
+            <mat-icon>delete_outline</mat-icon>
+            <span>Delete Connection</span>
+            <span class="context-menu-shortcut">Del</span>
+          </button>
+        } @else {
+          @if (hasClipboard()) {
+            <button mat-menu-item (click)="closeContextMenu(); paste()">
+              <mat-icon>content_paste</mat-icon>
+              <span>Paste</span>
+              <span class="context-menu-shortcut">Ctrl+V</span>
+            </button>
+          }
+          <button mat-menu-item (click)="closeContextMenu(); selectAll()">
+            <mat-icon>select_all</mat-icon>
+            <span>Select All</span>
+            <span class="context-menu-shortcut">Ctrl+A</span>
+          </button>
+          <mat-divider></mat-divider>
+          <button
+            mat-menu-item
+            (click)="closeContextMenu(); createShape('rectangle', ctx.worldPos)"
+          >
+            <mat-icon>crop_square</mat-icon>
+            <span>Add Rectangle Here</span>
+          </button>
+          <button
+            mat-menu-item
+            (click)="closeContextMenu(); createShape('text-block', ctx.worldPos)"
           >
             <mat-icon>title</mat-icon>
-            <span>Edit Label</span>
+            <span>Add Text Here</span>
           </button>
           <button
-            type="button"
-            class="context-menu-item"
-            role="menuitem"
-            (click)="closeContextMenu(); swapConnectionMarkers()"
+            mat-menu-item
+            (click)="closeContextMenu(); createShape('sticky-note', ctx.worldPos)"
           >
-            <mat-icon>swap_horiz</mat-icon>
-            <span>Swap Markers</span>
+            <mat-icon>sticky_note_2</mat-icon>
+            <span>Add Sticky Note Here</span>
           </button>
-          @if (ctxConn.waypoints && ctxConn.waypoints.length > 0) {
-            <button
-              type="button"
-              class="context-menu-item"
-              role="menuitem"
-              (click)="closeContextMenu(); resetConnectionWaypoints(ctxConn.id)"
-            >
-              <mat-icon>restart_alt</mat-icon>
-              <span>Reset Line Bends</span>
-            </button>
-          }
-          <div class="context-menu-divider"></div>
-        }
-        <button
-          type="button"
-          class="context-menu-item destructive"
-          role="menuitem"
-          (click)="closeContextMenu(); deleteSelectedShapes()"
-        >
-          <mat-icon>delete_outline</mat-icon>
-          <span>Delete Connection</span>
-          <span class="context-menu-shortcut">Del</span>
-        </button>
-      } @else {
-        @if (hasClipboard()) {
-          <button
-            type="button"
-            class="context-menu-item"
-            role="menuitem"
-            (click)="closeContextMenu(); paste()"
-          >
-            <mat-icon>content_paste</mat-icon>
-            <span>Paste</span>
-            <span class="context-menu-shortcut">Ctrl+V</span>
+          <button mat-menu-item (click)="closeContextMenu(); createShape('frame', ctx.worldPos)">
+            <mat-icon>crop_free</mat-icon>
+            <span>Add Frame Here</span>
+          </button>
+          <mat-divider></mat-divider>
+          <button mat-menu-item (click)="closeContextMenu(); resetView()">
+            <mat-icon>filter_center_focus</mat-icon>
+            <span>Reset View</span>
           </button>
         }
-        <button
-          type="button"
-          class="context-menu-item"
-          role="menuitem"
-          (click)="closeContextMenu(); selectAll()"
-        >
-          <mat-icon>select_all</mat-icon>
-          <span>Select All</span>
-          <span class="context-menu-shortcut">Ctrl+A</span>
-        </button>
-        <div class="context-menu-divider"></div>
-        <button
-          type="button"
-          class="context-menu-item"
-          role="menuitem"
-          (click)="closeContextMenu(); createShape('rectangle', ctx.worldPos)"
-        >
-          <mat-icon>crop_square</mat-icon>
-          <span>Add Rectangle Here</span>
-        </button>
-        <button
-          type="button"
-          class="context-menu-item"
-          role="menuitem"
-          (click)="closeContextMenu(); createShape('text-block', ctx.worldPos)"
-        >
-          <mat-icon>title</mat-icon>
-          <span>Add Text Here</span>
-        </button>
-        <button
-          type="button"
-          class="context-menu-item"
-          role="menuitem"
-          (click)="closeContextMenu(); createShape('sticky-note', ctx.worldPos)"
-        >
-          <mat-icon>sticky_note_2</mat-icon>
-          <span>Add Sticky Note Here</span>
-        </button>
-        <button
-          type="button"
-          class="context-menu-item"
-          role="menuitem"
-          (click)="closeContextMenu(); createShape('frame', ctx.worldPos)"
-        >
-          <mat-icon>crop_free</mat-icon>
-          <span>Add Frame Here</span>
-        </button>
-        <div class="context-menu-divider"></div>
-        <button
-          type="button"
-          class="context-menu-item"
-          role="menuitem"
-          (click)="closeContextMenu(); resetView()"
-        >
-          <mat-icon>filter_center_focus</mat-icon>
-          <span>Reset View</span>
-        </button>
       }
-    </div>
-  }
+    </ng-template>
+  </mat-menu>
 </div>

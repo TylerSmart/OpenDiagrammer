@@ -122,35 +122,33 @@
   &::-webkit-scrollbar {
     display: none;
   }
+
+  .role-filter-chips {
+    display: inline-flex;
+    flex-shrink: 0;
+
+    ::ng-deep .mdc-evolution-chip-set__chips {
+      flex-wrap: nowrap;
+      margin: 0;
+    }
+  }
 }
 
 .role-filter-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.3rem 0.85rem;
-  border-radius: 9999px;
-  border: 1px solid var(--mat-sys-outline-variant);
-  background-color: var(--mat-sys-surface-container-low);
-  color: var(--mat-sys-on-surface-variant);
-  font-size: 0.84rem;
-  font-weight: 500;
-  white-space: nowrap;
+  --mat-chip-container-height: 34px;
+  --mat-chip-elevated-container-color: var(--mat-sys-surface-container-low);
+  --mat-chip-label-text-color: var(--mat-sys-on-surface-variant);
+  --mat-chip-elevated-selected-container-color: var(--mat-sys-secondary-container);
+  --mat-chip-selected-label-text-color: var(--mat-sys-on-secondary-container);
   flex-shrink: 0;
-  cursor: pointer;
-  min-height: 36px;
-  transition: all 0.15s ease;
 
-  &:hover {
-    background-color: var(--mat-sys-surface-container-high);
-    color: var(--mat-sys-on-surface);
-  }
-
-  &.active {
-    background-color: var(--mat-sys-secondary-container);
-    color: var(--mat-sys-on-secondary-container);
-    border-color: var(--mat-sys-primary);
-    font-weight: 650;
+  .chip-pill-inner {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.84rem;
+    font-weight: 500;
+    white-space: nowrap;
   }
 
   .count-badge {
@@ -384,12 +382,13 @@
 
 .template-quick-card {
   display: flex;
+  flex-direction: row;
   align-items: center;
   gap: 0.6rem;
   padding: 0.6rem 0.75rem;
-  border-radius: 0.75rem;
-  border: 1px solid var(--mat-sys-outline-variant);
-  background-color: var(--mat-sys-surface);
+  --mat-card-outlined-container-shape: 0.75rem;
+  --mat-card-outlined-container-color: var(--mat-sys-surface);
+  --mat-card-outlined-outline-color: var(--mat-sys-outline-variant);
   color: var(--mat-sys-on-surface);
   cursor: pointer;
   text-align: left;
@@ -400,8 +399,8 @@
     transform 0.15s ease;
 
   &:hover {
-    border-color: var(--mat-sys-primary);
-    background-color: var(--mat-sys-surface-container-low);
+    --mat-card-outlined-outline-color: var(--mat-sys-primary);
+    --mat-card-outlined-container-color: var(--mat-sys-surface-container-low);
     transform: translateY(-1px);
   }
 }

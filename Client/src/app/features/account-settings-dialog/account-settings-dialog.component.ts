@@ -1,13 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  DestroyRef,
-  OnInit,
-  computed,
-  inject,
-  signal,
-  viewChild,
-} from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   AbstractControl,
@@ -86,7 +77,6 @@ class ConfirmPasswordErrorStateMatcher implements ErrorStateMatcher {
   ],
   templateUrl: './account-settings-dialog.component.html',
   styleUrl: './account-settings-dialog.component.scss',
-  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AccountSettingsDialogComponent implements OnInit {
   private readonly fb = inject(FormBuilder);

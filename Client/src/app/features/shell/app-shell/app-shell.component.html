@@ -1,7 +1,7 @@
 <div class="shell-layout">
   <a class="skip-link" href="#main-content">Skip to content</a>
 
-  <header class="top-bar">
+  <mat-toolbar class="top-bar">
     <a class="brand-section" routerLink="/dashboard" [attr.aria-label]="appName + ' home'">
       <span
         class="brand-badge"
@@ -30,6 +30,7 @@
       <button
         type="button"
         mat-icon-button
+        class="search-trigger-btn"
         data-testid="global-search-btn"
         (click)="openGlobalSearch()"
         aria-label="Search boards (Ctrl+K)"
@@ -186,7 +187,7 @@
         </button>
       </mat-menu>
     </div>
-  </header>
+  </mat-toolbar>
 
   <!-- Server Reconnection Banner -->
   @if (authService.isBackendUnreachable()) {

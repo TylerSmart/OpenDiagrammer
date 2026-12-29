@@ -17,7 +17,7 @@
   <div class="board-view-container">
     <!-- Header (hidden during slide presentation) -->
     @if (!isPresenting()) {
-      <header class="board-header">
+      <mat-toolbar class="board-header">
         <div class="header-left">
           <button
             mat-icon-button
@@ -122,6 +122,8 @@
               @for (user of visiblePresences(); track user.userId) {
                 <button
                   type="button"
+                  matRipple
+                  [matRippleDisabled]="user.userId === authService.currentUser()?.id"
                   class="presence-avatar"
                   data-testid="presence-avatar"
                   [class.is-self]="user.userId === authService.currentUser()?.id"
@@ -282,10 +284,13 @@
             aria-label="Comments"
             matTooltip="Comments & @mentions"
           >
-            <mat-icon>comment</mat-icon>
-            @if (openCommentCount() > 0) {
-              <span class="comments-count-badge">{{ openCommentCount() }}</span>
-            }
+            <mat-icon
+              aria-hidden="false"
+              [matBadge]="openCommentCount() > 99 ? '99+' : openCommentCount()"
+              [matBadgeHidden]="openCommentCount() === 0"
+              matBadgeColor="primary"
+              >comment</mat-icon
+            >
           </button>
           <mat-menu #commentsMenu="matMenu">
             <button mat-menu-item (click)="activateCommentTool()">
@@ -669,7 +674,7 @@
             </button>
           </mat-menu>
         </div>
-      </header>
+      </mat-toolbar>
     }
 
     <input
@@ -745,30 +750,39 @@
             </div>
           }
 
-          <div class="think-phase-stepper" role="tablist" aria-label="Think Mode phase">
-            @for (phase of thinkModePhases; track phase.id) {
-              @if (canChangeMode(currentBoard.userRole)) {
-                <button
-                  type="button"
-                  role="tab"
+          @if (canChangeMode(currentBoard.userRole)) {
+            <mat-button-toggle-group
+              class="think-phase-stepper compact-button-toggles"
+              [value]="thinkModePhase()"
+              (change)="setThinkModePhase($event.value)"
+              hideSingleSelectionIndicator
+              aria-label="Think Mode phase"
+            >
+              @for (phase of thinkModePhases; track phase.id) {
+                <mat-button-toggle
                   class="phase-step-btn"
-                  [class.active]="thinkModePhase() === phase.id"
-                  [attr.aria-selected]="thinkModePhase() === phase.id"
+                  [value]="phase.id"
                   [attr.data-testid]="'think-phase-' + phase.id"
                   (click)="setThinkModePhase(phase.id)"
                 >
                   {{ phase.label }}
-                </button>
-              } @else if (thinkModePhase() === phase.id) {
-                <span
-                  class="phase-step-btn active readonly"
-                  [attr.data-testid]="'think-phase-' + phase.id"
-                >
-                  {{ phase.label }}
-                </span>
+                </mat-button-toggle>
               }
-            }
-          </div>
+            </mat-button-toggle-group>
+          } @else {
+            <div class="think-phase-stepper" role="region" aria-label="Think Mode phase">
+              @for (phase of thinkModePhases; track phase.id) {
+                @if (thinkModePhase() === phase.id) {
+                  <span
+                    class="phase-step-btn active readonly"
+                    [attr.data-testid]="'think-phase-' + phase.id"
+                  >
+                    {{ phase.label }}
+                  </span>
+                }
+              }
+            </div>
+          }
 
           @if (thinkModePhase() === 'vote') {
             <div class="think-status-pill votes-pill" data-testid="think-votes-remaining">
@@ -783,17 +797,23 @@
           ) {
             <div class="think-leaderboard-strip" data-testid="think-leaderboard-strip">
               <mat-icon aria-hidden="true">star</mat-icon>
-              @for (item of votedLeaderboard(); track item.shapeId) {
-                <button
-                  type="button"
-                  class="leaderboard-chip"
-                  (click)="focusLeaderboardShape(item.shapeId)"
-                  [matTooltip]="item.text"
-                >
-                  <span class="lb-text">{{ item.text }}</span>
-                  <span class="lb-count">{{ item.votes }}</span>
-                </button>
-              }
+              <mat-chip-set
+                class="think-leaderboard-chips compact-mat-chips"
+                aria-label="Top voted sticky notes"
+              >
+                @for (item of votedLeaderboard(); track item.shapeId) {
+                  <mat-chip
+                    class="leaderboard-chip"
+                    (click)="focusLeaderboardShape(item.shapeId)"
+                    [matTooltip]="item.text"
+                  >
+                    <span class="lb-inner">
+                      <span class="lb-text">{{ item.text }}</span>
+                      <span class="lb-count">{{ item.votes }}</span>
+                    </span>
+                  </mat-chip>
+                }
+              </mat-chip-set>
             </div>
           }
 
@@ -850,104 +870,20 @@
     }
 
     <!-- Canvas Viewport -->
-    <main class="canvas-viewport">
-      <app-canvas
-        #canvasComponent
-        [boardId]="currentBoard.id"
-        [backgroundType]="currentBoard.backgroundType"
-        [backgroundColor]="currentBoard.backgroundColor"
-        [backgroundOpacity]="currentBoard.backgroundOpacity"
-        [initialCanvasData]="initialCanvasData()"
-        [readOnly]="currentBoard.userRole === BoardRole.Viewer"
-        [liveCursors]="liveCursorsList()"
-        [remotePresences]="otherPresences()"
-        [comments]="comments()"
-        [showResolvedComments]="showResolvedComments()"
-        [activeCommentId]="activeCommentThreadId()"
-        [showLiveCursors]="showLiveCursors()"
-        [currentUsername]="authService.currentUser()?.username ?? null"
-        [thinkMode]="currentBoard.mode === BoardMode.ThinkMode"
-        [thinkModeConfig]="thinkModeConfig()"
-        [canViewerParticipate]="thinkModeConfig()?.viewerParticipation === true"
-        [facilitatorReveal]="facilitatorRevealNotes()"
-        [isFramesNavigatorOpen]="isFramesNavigatorOpen()"
-        [presentationMode]="isPresenting()"
-        [useExternalHistory]="true"
-        [externalCanUndo]="crdtService.canUndo()"
-        [externalCanRedo]="crdtService.canRedo()"
-        (undoRequested)="handleUndo()"
-        (redoRequested)="handleRedo()"
-        (historyBoundary)="crdtService.stopUndoCapturing()"
-        (historyGestureStart)="crdtService.beginUndoGroup()"
-        (historyGestureContinue)="crdtService.beginUndoGroup(false)"
-        (historyGestureEnd)="crdtService.endUndoGroup()"
-        (cursorMove)="handleCursorMove($event)"
-        (presenceChange)="handlePresenceChange($event)"
-        (transformChange)="handleCanvasTransformChange($event)"
-        (userManualViewportInteraction)="stopFollowing()"
-        (commentPinPlace)="handleCommentPinPlace($event)"
-        (commentPinSelect)="handleCommentPinSelect($event)"
-        (diagramChange)="handleDiagramChange($event)"
-        (openFramesNavigator)="toggleFramesNavigator()"
-        (openShortcutsRequested)="openShortcutsDialog()"
-        (shapeLinkClick)="handleShapeLinkClick($event)"
-        (editShapeLinkRequested)="handleEditShapeLink($event)"
-        (mermaidPasted)="handleMermaidPasted($event)"
-      ></app-canvas>
-
-      @if (followingUser(); as followed) {
-        <div
-          class="follow-mode-banner"
-          data-testid="follow-mode-banner"
-          [style.borderColor]="followed.color"
-          role="status"
-          aria-live="polite"
-        >
-          <span
-            class="follow-dot"
-            [style.backgroundColor]="followed.color"
-            aria-hidden="true"
-          ></span>
-          <span class="follow-text">Following {{ followed.username }}</span>
-          <button
-            mat-button
-            type="button"
-            class="stop-following-btn"
-            data-testid="stop-following-btn"
-            (click)="stopFollowing()"
-          >
-            Stop
-          </button>
-        </div>
-      }
-
-      @if ((activeCommentRoot() || draftCommentPoint()) && !isPresenting()) {
-        <aside
-          class="comment-popover-overlay"
-          (pointerdown)="$event.stopPropagation()"
-          (dblclick)="$event.stopPropagation()"
-        >
-          <app-comment-thread-popover
-            [rootComment]="activeCommentRoot()"
-            [replies]="activeCommentReplies()"
-            [members]="currentBoard.members"
-            [currentUserId]="authService.currentUser()?.id || ''"
-            [currentUserRole]="currentBoard.userRole"
-            [isSubmitting]="isSubmittingComment()"
-            (submitComment)="handleCommentSubmit($event)"
-            (toggleResolve)="handleCommentResolve($event)"
-            (deleteComment)="handleCommentDelete($event)"
-            (closePopover)="closeCommentPopover()"
-          />
-        </aside>
-      }
-
-      @if (isMermaidDrawerOpen() && !isPresenting()) {
-        <aside
-          class="mermaid-drawer-sidebar"
-          (pointerdown)="$event.stopPropagation()"
-          (dblclick)="$event.stopPropagation()"
-        >
+    <mat-drawer-container class="canvas-viewport" [hasBackdrop]="false">
+      <mat-drawer
+        position="start"
+        mode="over"
+        class="canvas-side-drawer"
+        [class.frames-navigator-sidebar]="isFramesNavigatorOpen() && !isMermaidDrawerOpen()"
+        [class.mermaid-drawer-sidebar]="isMermaidDrawerOpen()"
+        [opened]="(isFramesNavigatorOpen() || isMermaidDrawerOpen()) && !isPresenting()"
+        [autoFocus]="false"
+        [disableClose]="true"
+        (pointerdown)="$event.stopPropagation()"
+        (dblclick)="$event.stopPropagation()"
+      >
+        @if (isMermaidDrawerOpen() && !isPresenting()) {
           <app-mermaid-drawer
             [boardId]="currentBoard.id"
             [readOnly]="!canEditCanvas()"
@@ -957,15 +893,7 @@
             (closeDrawer)="closeMermaidDrawer()"
             (applied)="handleMermaidDrawerApplied()"
           ></app-mermaid-drawer>
-        </aside>
-      }
-
-      @if (isFramesNavigatorOpen() && !isPresenting()) {
-        <aside
-          class="frames-navigator-sidebar"
-          (pointerdown)="$event.stopPropagation()"
-          (dblclick)="$event.stopPropagation()"
-        >
+        } @else if (isFramesNavigatorOpen() && !isPresenting()) {
           <app-frames-navigator
             [frames]="framesList()"
             [activeFrameId]="activeFrameId()"
@@ -978,61 +906,159 @@
             (closeNavigator)="isFramesNavigatorOpen.set(false)"
             (present)="handlePresent()"
           ></app-frames-navigator>
-        </aside>
-      }
+        }
+      </mat-drawer>
 
-      @if (isPresenting()) {
-        <div
-          class="presentation-hud"
-          role="toolbar"
-          aria-label="Presentation navigation"
-          (pointerdown)="$event.stopPropagation()"
-          (dblclick)="$event.stopPropagation()"
-        >
-          <button
-            mat-icon-button
-            class="presentation-nav-btn"
-            [disabled]="presentationFrameIndex() <= 0"
-            (click)="stepPresentation(-1)"
-            aria-label="Previous slide"
-            matTooltip="Previous slide (←)"
+      <mat-drawer
+        position="end"
+        mode="over"
+        class="comment-popover-overlay"
+        [opened]="(!!activeCommentRoot() || !!draftCommentPoint()) && !isPresenting()"
+        [autoFocus]="false"
+        [disableClose]="true"
+        (pointerdown)="$event.stopPropagation()"
+        (dblclick)="$event.stopPropagation()"
+      >
+        @if ((activeCommentRoot() || draftCommentPoint()) && !isPresenting()) {
+          <app-comment-thread-popover
+            [rootComment]="activeCommentRoot()"
+            [replies]="activeCommentReplies()"
+            [members]="currentBoard.members"
+            [currentUserId]="authService.currentUser()?.id || ''"
+            [currentUserRole]="currentBoard.userRole"
+            [isSubmitting]="isSubmittingComment()"
+            (submitComment)="handleCommentSubmit($event)"
+            (toggleResolve)="handleCommentResolve($event)"
+            (deleteComment)="handleCommentDelete($event)"
+            (closePopover)="closeCommentPopover()"
+          />
+        }
+      </mat-drawer>
+
+      <mat-drawer-content class="canvas-drawer-content" role="main">
+        <app-canvas
+          #canvasComponent
+          [boardId]="currentBoard.id"
+          [backgroundType]="currentBoard.backgroundType"
+          [backgroundColor]="currentBoard.backgroundColor"
+          [backgroundOpacity]="currentBoard.backgroundOpacity"
+          [initialCanvasData]="initialCanvasData()"
+          [readOnly]="currentBoard.userRole === BoardRole.Viewer"
+          [liveCursors]="liveCursorsList()"
+          [remotePresences]="otherPresences()"
+          [comments]="comments()"
+          [showResolvedComments]="showResolvedComments()"
+          [activeCommentId]="activeCommentThreadId()"
+          [showLiveCursors]="showLiveCursors()"
+          [currentUsername]="authService.currentUser()?.username ?? null"
+          [thinkMode]="currentBoard.mode === BoardMode.ThinkMode"
+          [thinkModeConfig]="thinkModeConfig()"
+          [canViewerParticipate]="thinkModeConfig()?.viewerParticipation === true"
+          [facilitatorReveal]="facilitatorRevealNotes()"
+          [isFramesNavigatorOpen]="isFramesNavigatorOpen()"
+          [presentationMode]="isPresenting()"
+          [useExternalHistory]="true"
+          [externalCanUndo]="crdtService.canUndo()"
+          [externalCanRedo]="crdtService.canRedo()"
+          (undoRequested)="handleUndo()"
+          (redoRequested)="handleRedo()"
+          (historyBoundary)="crdtService.stopUndoCapturing()"
+          (historyGestureStart)="crdtService.beginUndoGroup()"
+          (historyGestureContinue)="crdtService.beginUndoGroup(false)"
+          (historyGestureEnd)="crdtService.endUndoGroup()"
+          (cursorMove)="handleCursorMove($event)"
+          (presenceChange)="handlePresenceChange($event)"
+          (transformChange)="handleCanvasTransformChange($event)"
+          (userManualViewportInteraction)="stopFollowing()"
+          (commentPinPlace)="handleCommentPinPlace($event)"
+          (commentPinSelect)="handleCommentPinSelect($event)"
+          (diagramChange)="handleDiagramChange($event)"
+          (openFramesNavigator)="toggleFramesNavigator()"
+          (openShortcutsRequested)="openShortcutsDialog()"
+          (shapeLinkClick)="handleShapeLinkClick($event)"
+          (editShapeLinkRequested)="handleEditShapeLink($event)"
+          (mermaidPasted)="handleMermaidPasted($event)"
+        ></app-canvas>
+
+        @if (followingUser(); as followed) {
+          <div
+            class="follow-mode-banner"
+            data-testid="follow-mode-banner"
+            [style.borderColor]="followed.color"
+            role="status"
+            aria-live="polite"
           >
-            <mat-icon>chevron_left</mat-icon>
-          </button>
-
-          <div class="presentation-slide-info">
-            <span class="presentation-counter">
-              {{ presentationFrameIndex() + 1 }} / {{ framesList().length }}
-            </span>
-            @if (activePresentationFrame(); as presFrame) {
-              <span class="presentation-title">{{ presFrame.text || 'Frame' }}</span>
-            }
+            <span
+              class="follow-dot"
+              [style.backgroundColor]="followed.color"
+              aria-hidden="true"
+            ></span>
+            <span class="follow-text">Following {{ followed.username }}</span>
+            <button
+              mat-button
+              type="button"
+              class="stop-following-btn"
+              data-testid="stop-following-btn"
+              (click)="stopFollowing()"
+            >
+              Stop
+            </button>
           </div>
+        }
 
-          <button
-            mat-icon-button
-            class="presentation-nav-btn"
-            [disabled]="presentationFrameIndex() >= framesList().length - 1"
-            (click)="stepPresentation(1)"
-            aria-label="Next slide"
-            matTooltip="Next slide (→)"
+        @if (isPresenting()) {
+          <div
+            class="presentation-hud"
+            role="toolbar"
+            aria-label="Presentation navigation"
+            (pointerdown)="$event.stopPropagation()"
+            (dblclick)="$event.stopPropagation()"
           >
-            <mat-icon>chevron_right</mat-icon>
-          </button>
+            <button
+              mat-icon-button
+              class="presentation-nav-btn"
+              [disabled]="presentationFrameIndex() <= 0"
+              (click)="stepPresentation(-1)"
+              aria-label="Previous slide"
+              matTooltip="Previous slide (←)"
+            >
+              <mat-icon>chevron_left</mat-icon>
+            </button>
 
-          <div class="presentation-divider"></div>
+            <div class="presentation-slide-info">
+              <span class="presentation-counter">
+                {{ presentationFrameIndex() + 1 }} / {{ framesList().length }}
+              </span>
+              @if (activePresentationFrame(); as presFrame) {
+                <span class="presentation-title">{{ presFrame.text || 'Frame' }}</span>
+              }
+            </div>
 
-          <button
-            mat-stroked-button
-            class="presentation-exit-btn"
-            (click)="exitPresentation()"
-            aria-label="Exit presentation"
-          >
-            <mat-icon>close_fullscreen</mat-icon>
-            <span>Exit</span>
-          </button>
-        </div>
-      }
-    </main>
+            <button
+              mat-icon-button
+              class="presentation-nav-btn"
+              [disabled]="presentationFrameIndex() >= framesList().length - 1"
+              (click)="stepPresentation(1)"
+              aria-label="Next slide"
+              matTooltip="Next slide (→)"
+            >
+              <mat-icon>chevron_right</mat-icon>
+            </button>
+
+            <div class="presentation-divider"></div>
+
+            <button
+              mat-stroked-button
+              class="presentation-exit-btn"
+              (click)="exitPresentation()"
+              aria-label="Exit presentation"
+            >
+              <mat-icon>close_fullscreen</mat-icon>
+              <span>Exit</span>
+            </button>
+          </div>
+        }
+      </mat-drawer-content>
+    </mat-drawer-container>
   </div>
 }

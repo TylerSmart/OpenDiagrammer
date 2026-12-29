@@ -13,8 +13,11 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { MatButtonToggleModule } from '@angular/material/button-toggle';
+import { MatRippleModule } from '@angular/material/core';
+import { MatDividerModule } from '@angular/material/divider';
 import { MatIconModule } from '@angular/material/icon';
-import { MatMenuModule } from '@angular/material/menu';
+import { MatMenuModule, MatMenuTrigger } from '@angular/material/menu';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import {
   BoardBackgroundType,
@@ -137,8 +140,11 @@ export interface CanvasSearchMatch {
   imports: [
     FormsModule,
     MatButtonModule,
+    MatButtonToggleModule,
+    MatDividerModule,
     MatIconModule,
     MatMenuModule,
+    MatRippleModule,
     MatTooltipModule,
     CanvasShapeComponent,
     CanvasFindBarComponent,
@@ -406,6 +412,8 @@ export class CanvasComponent {
   readonly findQuery = signal<string>('');
   readonly activeFindMatchIndex = signal<number>(0);
   private readonly findBarComponent = viewChild(CanvasFindBarComponent);
+  private readonly contextMenuAnchor = viewChild<ElementRef<HTMLElement>>('contextMenuAnchor');
+  private readonly contextMenuTrigger = viewChild<MatMenuTrigger>('contextMenuTrigger');
 
   readonly findMatches = computed<CanvasSearchMatch[]>(() => {
     const q = this.findQuery().trim().toLowerCase();
@@ -2695,15 +2703,40 @@ export class CanvasComponent {
     const localX = Math.max(8, Math.min(hostRect.width - menuMaxW, event.clientX - hostRect.left));
     const localY = Math.max(8, Math.min(hostRect.height - menuMaxH, event.clientY - hostRect.top));
 
-    this.contextMenuState.set({
+    const nextState: CanvasContextMenuState = {
       x: Math.round(localX),
       y: Math.round(localY),
       worldPos,
       target: menuTarget,
-    });
+    };
+    this.contextMenuState.set(nextState);
+
+    const anchorEl = this.contextMenuAnchor()?.nativeElement;
+    if (anchorEl) {
+      anchorEl.style.left = `${nextState.x}px`;
+      anchorEl.style.top = `${nextState.y}px`;
+    }
+
+    const trigger = this.contextMenuTrigger();
+    if (trigger) {
+      if (trigger.menuOpen) {
+        trigger.closeMenu();
+      }
+      trigger.openMenu();
+    }
   }
 
   closeContextMenu(): void {
+    if (this.contextMenuState() !== null) {
+      this.contextMenuState.set(null);
+    }
+    const trigger = this.contextMenuTrigger();
+    if (trigger?.menuOpen) {
+      trigger.closeMenu();
+    }
+  }
+
+  onContextMenuClosed(): void {
     if (this.contextMenuState() !== null) {
       this.contextMenuState.set(null);
     }

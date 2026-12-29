@@ -1,55 +1,66 @@
 <div class="search-dialog-container" data-testid="global-search-dialog">
   <div class="search-input-wrapper">
-    <mat-icon class="search-icon" aria-hidden="true">search</mat-icon>
-    <input
-      #searchInput
-      type="search"
-      class="dialog-search-input"
-      data-testid="global-search-input"
-      aria-label="Search boards and quick actions"
-      placeholder="Search boards, owners, or actions..."
-      [value]="query()"
-      (input)="onQueryInput($event)"
-      cdkFocusInitial
-    />
-    @if (isLoading()) {
-      <mat-spinner diameter="20" class="search-spinner"></mat-spinner>
-    } @else if (query().trim().length > 0) {
-      <button
-        mat-icon-button
-        type="button"
-        class="clear-query-btn compact-icon-btn"
-        aria-label="Clear search query"
-        (click)="clearQuery()"
-        (keydown.enter)="$event.stopPropagation()"
-        data-testid="global-search-clear-btn"
-      >
-        <mat-icon>backspace</mat-icon>
-      </button>
-      <span class="search-action-divider" aria-hidden="true"></span>
-    }
-    <button
-      mat-icon-button
-      type="button"
-      class="close-btn compact-icon-btn"
-      aria-label="Close search"
-      (click)="dialogRef.close()"
-      (keydown.enter)="$event.stopPropagation()"
+    <mat-form-field
+      appearance="outline"
+      subscriptSizing="dynamic"
+      class="search-form-field compact-mat-field"
     >
-      <mat-icon>close</mat-icon>
-    </button>
+      <mat-icon matPrefix class="search-icon" aria-hidden="true">search</mat-icon>
+      <input
+        matInput
+        #searchInput
+        type="search"
+        class="dialog-search-input"
+        data-testid="global-search-input"
+        aria-label="Search boards and quick actions"
+        placeholder="Search boards, owners, or actions..."
+        [value]="query()"
+        (input)="onQueryInput($event)"
+        cdkFocusInitial
+      />
+      <div matSuffix class="search-suffix-actions">
+        @if (isLoading()) {
+          <mat-spinner diameter="20" class="search-spinner"></mat-spinner>
+        } @else if (query().trim().length > 0) {
+          <button
+            mat-icon-button
+            type="button"
+            class="clear-query-btn compact-icon-btn"
+            aria-label="Clear search query"
+            (click)="clearQuery()"
+            (keydown.enter)="$event.stopPropagation()"
+            data-testid="global-search-clear-btn"
+          >
+            <mat-icon>backspace</mat-icon>
+          </button>
+          <mat-divider [vertical]="true" class="search-action-divider"></mat-divider>
+        }
+        <button
+          mat-icon-button
+          type="button"
+          class="close-btn compact-icon-btn"
+          aria-label="Close search"
+          (click)="dialogRef.close()"
+          (keydown.enter)="$event.stopPropagation()"
+        >
+          <mat-icon>close</mat-icon>
+        </button>
+      </div>
+    </mat-form-field>
   </div>
 
-  <div class="results-list" role="listbox" aria-label="Search results">
+  <mat-action-list class="results-list" role="listbox" aria-label="Search results">
     @for (entry of entries(); track entry.kind + '-' + entry.id; let idx = $index) {
       @if (idx === 0 || entries()[idx - 1].section !== entry.section) {
         <div class="results-section-label" aria-hidden="true">{{ entry.section }}</div>
       }
 
       <button
+        mat-list-item
         type="button"
         class="result-item"
         [class.active]="idx === activeIndex()"
+        [activated]="idx === activeIndex()"
         [attr.data-testid]="
           entry.kind === 'action' ? 'global-search-quick-action' : 'global-search-board-hit'
         "
@@ -58,19 +69,21 @@
         (mouseenter)="activeIndex.set(idx)"
         (click)="activateItem(entry)"
       >
-        <span
-          class="item-icon-wrapper"
-          [class.type-action]="entry.kind === 'action'"
-          [class.type-board]="entry.kind === 'board'"
-          aria-hidden="true"
-        >
-          <mat-icon>{{ entry.icon }}</mat-icon>
+        <span class="result-item-inner">
+          <span
+            class="item-icon-wrapper"
+            [class.type-action]="entry.kind === 'action'"
+            [class.type-board]="entry.kind === 'board'"
+            aria-hidden="true"
+          >
+            <mat-icon>{{ entry.icon }}</mat-icon>
+          </span>
+          <span class="item-content">
+            <span class="item-title">{{ entry.title }}</span>
+            <span class="item-subtitle">{{ entry.subtitle }}</span>
+          </span>
+          <span class="item-type-badge">{{ entry.badge }}</span>
         </span>
-        <span class="item-content">
-          <span class="item-title">{{ entry.title }}</span>
-          <span class="item-subtitle">{{ entry.subtitle }}</span>
-        </span>
-        <span class="item-type-badge">{{ entry.badge }}</span>
       </button>
     }
 
@@ -83,7 +96,7 @@
         <p class="empty-hint">Try searching by board name, owner, role, or quick action.</p>
       </div>
     }
-  </div>
+  </mat-action-list>
 
   <footer class="dialog-footer">
     <div class="shortcut-hints">

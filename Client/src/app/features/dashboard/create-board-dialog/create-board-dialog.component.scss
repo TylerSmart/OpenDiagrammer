@@ -104,9 +104,7 @@
 
 .template-option-card {
   display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.5rem 0.6rem;
+  padding: 0.45rem 0.55rem;
   border-radius: 10px;
   border: 1px solid var(--mat-sys-outline-variant);
   background-color: var(--mat-sys-surface-container-low);
@@ -119,6 +117,32 @@
     box-shadow 0.15s ease,
     background-color 0.15s ease;
 
+  ::ng-deep .mdc-form-field {
+    width: 100%;
+    justify-content: space-between;
+    align-items: center;
+    gap: 2px;
+  }
+
+  ::ng-deep .mdc-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0;
+    cursor: pointer;
+  }
+
+  ::ng-deep .mdc-radio {
+    transform: scale(0.82);
+    margin: -6px;
+  }
+
+  .template-card-inner {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-width: 0;
+  }
+
   &:hover {
     border-color: var(--mat-sys-outline);
     background-color: var(--mat-sys-surface-container);
@@ -129,6 +153,13 @@
     box-shadow: 0 0 0 1px var(--mat-sys-primary);
     background-color: var(--mat-sys-primary-container);
     color: var(--mat-sys-on-primary-container);
+    --mat-radio-label-text-color: var(--mat-sys-on-primary-container);
+
+    .template-icon,
+    .template-name,
+    .template-category {
+      color: var(--mat-sys-on-primary-container);
+    }
   }
 }
 
@@ -186,8 +217,8 @@
 }
 
 .bg-option-card {
-  display: flex;
-  flex-direction: column;
+  position: relative;
+  display: block;
   padding: 0;
   border-radius: 10px;
   border: 1px solid var(--mat-sys-outline-variant);
@@ -199,6 +230,32 @@
     border-color 0.15s ease,
     box-shadow 0.15s ease,
     background-color 0.15s ease;
+
+  ::ng-deep .mdc-form-field {
+    width: 100%;
+    display: block;
+  }
+
+  ::ng-deep .mdc-label {
+    display: block;
+    width: 100%;
+    padding: 0;
+    cursor: pointer;
+  }
+
+  ::ng-deep .mdc-radio {
+    position: absolute;
+    bottom: -2px;
+    right: -2px;
+    transform: scale(0.75);
+    z-index: 2;
+  }
+
+  .bg-card-inner {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+  }
 
   &:hover {
     border-color: var(--mat-sys-outline);
@@ -258,7 +315,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.25rem;
-  padding: 0.45rem 0.55rem;
+  padding: 0.45rem 1.75rem 0.45rem 0.55rem;
   min-width: 0;
 }
 

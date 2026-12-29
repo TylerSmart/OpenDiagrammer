@@ -477,6 +477,7 @@
   @if (shape().type === 'sticky-pad') {
     <button
       type="button"
+      matRipple
       class="sticky-pad-pull-button"
       (pointerdown)="$event.stopPropagation()"
       (click)="handlePullNote($event)"
@@ -504,7 +505,7 @@
       class="sticky-top-voted-badge"
       data-testid="top-voted-badge"
       aria-label="Top voted idea"
-      title="Top voted"
+      matTooltip="Top voted"
     >
       <span aria-hidden="true">★</span>
     </div>
@@ -520,6 +521,7 @@
       @if (votingActive() && myVotes() > 0) {
         <button
           type="button"
+          matRipple
           class="vote-step-btn"
           data-testid="sticky-unvote-btn"
           aria-label="Remove vote"
@@ -535,6 +537,7 @@
       @if (votingActive()) {
         <button
           type="button"
+          matRipple
           class="vote-step-btn add-vote"
           data-testid="sticky-vote-btn"
           aria-label="Add vote"
@@ -548,50 +551,26 @@
   }
 
   @if (shape().locked && (isSelected() || isHovered())) {
-    <div class="shape-lock-badge" aria-label="Shape locked" title="Locked (Ctrl+Shift+L)">
-      <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
-        <path
-          fill="currentColor"
-          d="M11 7V5a3 3 0 0 0-6 0v2H4a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1h-1zm-4.5-2a1.5 1.5 0 0 1 3 0v2h-3V5z"
-        />
-      </svg>
+    <div class="shape-lock-badge" aria-label="Shape locked" matTooltip="Locked (Ctrl+Shift+L)">
+      <mat-icon class="badge-mat-icon" aria-hidden="true">lock</mat-icon>
     </div>
   }
 
   @if (hasLink() && !isMasked() && !isEditing()) {
     <button
       type="button"
+      matRipple
       class="shape-link-badge"
       [class.has-lock-sibling]="shape().locked"
       data-testid="shape-link-badge"
       (pointerdown)="$event.stopPropagation()"
       (click)="handleLinkClick($event)"
       [attr.aria-label]="linkTooltip()"
-      [attr.title]="linkTooltip()"
+      [matTooltip]="linkTooltip()"
     >
-      @if (isExternalOnlyLink()) {
-        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
-          <path
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.6"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            d="M9 3h4v4M13 3L7 9M12 9v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3"
-          />
-        </svg>
-      } @else {
-        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
-          <path
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.6"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            d="M6.5 9.5l3-3M5 7L3.5 8.5a2.1 2.1 0 0 0 3 3L8 10M11 9l1.5-1.5a2.1 2.1 0 0 0-3-3L8 6"
-          />
-        </svg>
-      }
+      <mat-icon class="badge-mat-icon" aria-hidden="true">{{
+        isExternalOnlyLink() ? 'open_in_new' : 'link'
+      }}</mat-icon>
     </button>
   }
 

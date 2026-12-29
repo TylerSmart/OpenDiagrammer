@@ -165,15 +165,29 @@
 }
 
 .frame-item-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.45rem 0.55rem;
-  border-radius: 10px;
+  height: auto !important;
+  min-height: 46px;
+  padding: 0 !important;
+  border-radius: 10px !important;
+  --mat-list-list-item-container-shape: 10px;
   background-color: var(--mat-sys-surface);
   border: 1px solid var(--mat-sys-outline-variant);
   cursor: pointer;
   transition: all 0.15s ease;
+
+  ::ng-deep .mdc-list-item__content {
+    padding: 0;
+    overflow: visible;
+  }
+
+  .frame-item-inner {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    padding: 0.45rem 0.55rem;
+    box-sizing: border-box;
+  }
 
   &:hover,
   &:focus-within {
@@ -242,17 +256,17 @@
       font-variant-numeric: tabular-nums;
     }
 
+    .frame-rename-field {
+      width: 100%;
+      --mat-form-field-container-height: 28px;
+      --mat-form-field-container-vertical-padding: 4px;
+      --mdc-outlined-text-field-container-shape: 6px;
+    }
+
     .frame-rename-input {
       font-size: 0.8125rem;
       font-weight: 500;
-      padding: 2px 5px;
-      border: 1px solid var(--mat-sys-primary);
-      border-radius: 4px;
-      background: var(--mat-sys-surface);
       color: var(--mat-sys-on-surface);
-      outline: none;
-      width: 100%;
-      box-sizing: border-box;
     }
   }
 

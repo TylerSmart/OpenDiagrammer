@@ -108,9 +108,14 @@
 
   <div class="comment-composer">
     @if (mentionSuggestions().length > 0) {
-      <div class="mention-suggestions" role="listbox" aria-label="Mention a board member">
+      <mat-action-list
+        class="mention-suggestions"
+        role="listbox"
+        aria-label="Mention a board member"
+      >
         @for (member of mentionSuggestions(); track member.userId) {
           <button
+            mat-list-item
             type="button"
             class="mention-suggestion-item"
             [attr.data-testid]="'mention-suggestion-' + member.username"
@@ -119,23 +124,28 @@
             <span class="mention-at">@{{ member.username }}</span>
           </button>
         }
-      </div>
+      </mat-action-list>
     }
 
-    <textarea
-      class="comment-textarea"
-      data-testid="comment-body-input"
-      rows="2"
-      maxlength="2000"
-      [placeholder]="
-        rootComment()
-          ? 'Reply... use @username to mention'
-          : 'Add a comment... use @username to mention'
-      "
-      [ngModel]="draftBody()"
-      (ngModelChange)="draftBody.set($event)"
-      (keydown)="onComposerKeydown($event)"
-    ></textarea>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="comment-input-field">
+      <textarea
+        matInput
+        cdkTextareaAutosize
+        cdkAutosizeMinRows="2"
+        cdkAutosizeMaxRows="6"
+        class="comment-textarea"
+        data-testid="comment-body-input"
+        maxlength="2000"
+        [placeholder]="
+          rootComment()
+            ? 'Reply... use @username to mention'
+            : 'Add a comment... use @username to mention'
+        "
+        [ngModel]="draftBody()"
+        (ngModelChange)="draftBody.set($event)"
+        (keydown)="onComposerKeydown($event)"
+      ></textarea>
+    </mat-form-field>
 
     <div class="composer-footer">
       <span class="composer-hint">Enter to post</span>

@@ -1,4 +1,7 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { MatRippleModule } from '@angular/material/core';
+import { MatIconModule } from '@angular/material/icon';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { DomSanitizer, SafeHtml, SafeUrl } from '@angular/platform-browser';
 import { UserPresenceDto } from '../../../../core/models/board.models';
 import { computeShapeRenderZIndex } from '../canvas-geometry.util';
@@ -18,6 +21,7 @@ import {
 
 @Component({
   selector: 'app-canvas-shape',
+  imports: [MatIconModule, MatRippleModule, MatTooltipModule],
   templateUrl: './canvas-shape.component.html',
   styleUrl: './canvas-shape.component.scss',
 })

@@ -78,8 +78,8 @@ public sealed class Milestone7AWorkspaceAndPresenceE2ETests : E2ETestBase
         await Page.Locator("[data-testid='favorites-filter-btn']").ClickAsync();
         await Expect(Page).ToHaveURLAsync(new Regex("starred=1"));
         await Page.ReloadAsync();
-        await Expect(Page.Locator("[data-testid='favorites-filter-btn']"))
-            .ToHaveAttributeAsync("aria-pressed", "true");
+        await Expect(Page.Locator("[data-testid='favorites-filter-btn'] button[role='option']"))
+            .ToHaveAttributeAsync("aria-selected", "true");
         await Expect(Page.Locator("mat-card.board-card", new() { HasText = tplName }))
             .ToBeVisibleAsync();
 

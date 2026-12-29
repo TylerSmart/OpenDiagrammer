@@ -1,8 +1,11 @@
 import { Component, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { DiagramMutationResultDto } from '../../../core/models/board.models';
@@ -16,8 +19,11 @@ export type MermaidExportTypeOption =
   imports: [
     MatButtonModule,
     MatCheckboxModule,
+    MatFormFieldModule,
     MatIconModule,
+    MatInputModule,
     MatProgressSpinnerModule,
+    MatSelectModule,
     MatTooltipModule,
   ],
   templateUrl: './mermaid-drawer.component.html',
@@ -79,8 +85,11 @@ export class MermaidDrawerComponent {
     });
   }
 
-  onTypeChange(event: Event): void {
-    const value = (event.target as HTMLSelectElement).value as MermaidExportTypeOption;
+  onTypeChange(eventOrValue: Event | MermaidExportTypeOption): void {
+    const value =
+      typeof eventOrValue === 'string'
+        ? eventOrValue
+        : ((eventOrValue.target as HTMLSelectElement).value as MermaidExportTypeOption);
     this.diagramType.set(value);
     this.isDirty.set(false);
     this.refreshFromCanvas(true);

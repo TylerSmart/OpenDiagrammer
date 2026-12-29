@@ -148,6 +148,11 @@
   box-shadow: var(--mat-sys-level3) !important;
 }
 
+.border-style-menu.mat-mdc-menu-panel {
+  min-width: 280px !important;
+  max-width: 340px !important;
+}
+
 .palette-section-label {
   font-size: 0.6875rem;
   font-weight: 700;
@@ -162,10 +167,9 @@
 }
 
 .palette-menu-divider {
-  height: 1px;
-  background: var(--mat-sys-outline-variant);
   margin: 8px 0;
   opacity: 0.6;
+  --mat-divider-color: var(--mat-sys-outline-variant);
 }
 
 .transparent-swatch {
@@ -211,6 +215,40 @@
   flex-wrap: wrap;
   gap: 4px;
   padding: 2px;
+}
+
+.style-toggle-group {
+  width: 100%;
+  display: flex;
+  --mat-button-toggle-height: 28px;
+  --mat-button-toggle-shape: 8px;
+  --mat-button-toggle-background-color: var(--mat-sys-surface-container-low);
+  --mat-button-toggle-selected-state-background-color: var(--mat-sys-secondary-container);
+  --mat-button-toggle-selected-state-text-color: var(--mat-sys-on-secondary-container);
+  --mat-button-toggle-text-color: var(--mat-sys-on-surface);
+  --mat-button-toggle-divider-color: var(--mat-sys-outline-variant);
+
+  .mat-button-toggle {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .mat-button-toggle-button {
+    width: 100%;
+    height: 28px;
+    padding-inline: 2px;
+    font-size: 0.72rem;
+    font-weight: 500;
+  }
+
+  .mat-button-toggle-label-content {
+    line-height: 28px !important;
+    padding: 0 4px !important;
+  }
+
+  .mat-button-toggle-checked {
+    font-weight: 650;
+  }
 }
 
 .style-pill-btn {
@@ -261,6 +299,42 @@
   .active-menu-item {
     font-weight: 650;
     color: var(--mat-sys-primary);
+  }
+}
+
+.canvas-context-menu.mat-mdc-menu-panel {
+  min-width: 215px !important;
+  border-radius: 12px !important;
+  background-color: var(--mat-sys-surface-container) !important;
+  border: 1px solid var(--mat-sys-outline-variant) !important;
+  box-shadow: var(--mat-sys-level3) !important;
+
+  .mat-mdc-menu-item {
+    min-height: 36px;
+    font-size: 0.84rem;
+
+    &.destructive {
+      color: var(--mat-sys-error);
+
+      mat-icon {
+        color: var(--mat-sys-error);
+      }
+    }
+  }
+
+  .mat-mdc-menu-item-text {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    width: 100%;
+  }
+
+  .context-menu-shortcut {
+    font-size: 0.72rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    color: var(--mat-sys-on-surface-variant);
+    margin-left: auto;
   }
 }
 

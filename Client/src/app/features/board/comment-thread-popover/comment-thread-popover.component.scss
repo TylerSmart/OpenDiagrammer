@@ -143,45 +143,42 @@
 
 .mention-suggestions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.3rem;
+  flex-direction: column;
+  padding: 2px 0;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 10px;
+  background-color: var(--mat-sys-surface);
+  max-height: 140px;
+  overflow-y: auto;
 }
 
 .mention-suggestion-item {
-  border: 1px solid var(--mat-sys-outline-variant);
-  border-radius: 9999px;
-  background-color: var(--mat-sys-surface);
+  height: auto !important;
+  min-height: 30px !important;
   color: var(--mat-sys-primary);
-  font-size: 0.75rem;
+  font-size: 0.78rem;
   font-weight: 600;
-  padding: 2px 8px;
-  cursor: pointer;
+  --mat-list-list-item-container-shape: 8px;
 
-  &:hover {
-    background-color: var(--mat-sys-primary-container);
-    color: var(--mat-sys-on-primary-container);
+  ::ng-deep .mdc-list-item__content {
+    padding-block: 4px;
+  }
+
+  .mention-at {
+    color: var(--mat-sys-primary);
+    font-weight: 600;
   }
 }
 
-.comment-textarea {
+.comment-input-field {
   width: 100%;
-  box-sizing: border-box;
-  resize: vertical;
-  min-height: 54px;
-  max-height: 130px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--mat-sys-outline-variant);
-  background-color: var(--mat-sys-surface);
-  color: var(--mat-sys-on-surface);
+  --mdc-outlined-text-field-container-shape: 10px;
+}
+
+.comment-textarea {
   font-family: inherit;
   font-size: 0.84rem;
   line-height: 1.35;
-
-  &:focus {
-    outline: 2px solid var(--mat-sys-primary);
-    border-color: var(--mat-sys-primary);
-  }
 }
 
 .composer-footer {

@@ -114,8 +114,8 @@
 }
 
 .bg-option-card {
-  display: flex;
-  flex-direction: column;
+  position: relative;
+  display: block;
   padding: 0;
   border-radius: 10px;
   border: 1px solid var(--mat-sys-outline-variant);
@@ -127,6 +127,32 @@
     border-color 0.15s ease,
     box-shadow 0.15s ease,
     background-color 0.15s ease;
+
+  ::ng-deep .mdc-form-field {
+    width: 100%;
+    display: block;
+  }
+
+  ::ng-deep .mdc-label {
+    display: block;
+    width: 100%;
+    padding: 0;
+    cursor: pointer;
+  }
+
+  ::ng-deep .mdc-radio {
+    position: absolute;
+    bottom: -2px;
+    right: -2px;
+    transform: scale(0.75);
+    z-index: 2;
+  }
+
+  .bg-card-inner {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+  }
 
   &:hover {
     border-color: var(--mat-sys-outline);
@@ -186,7 +212,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.25rem;
-  padding: 0.4rem 0.55rem;
+  padding: 0.4rem 1.75rem 0.4rem 0.55rem;
   min-width: 0;
 }
 
@@ -212,9 +238,9 @@
   flex-direction: column;
   gap: 0.5rem;
   padding: 12px 14px;
-  border-radius: 12px;
-  background-color: var(--mat-sys-surface-container-low);
-  border: 1px solid var(--mat-sys-outline-variant);
+  --mat-card-outlined-container-shape: 12px;
+  --mat-card-outlined-container-color: var(--mat-sys-surface-container-low);
+  --mat-card-outlined-outline-color: var(--mat-sys-outline-variant);
 }
 
 .danger-zone-card {
@@ -223,9 +249,13 @@
   align-items: flex-start;
   gap: 0.5rem;
   padding: 12px 14px;
-  border-radius: 12px;
-  background-color: color-mix(in srgb, var(--mat-sys-error-container) 30%, transparent);
-  border: 1px solid color-mix(in srgb, var(--mat-sys-error) 35%, transparent);
+  --mat-card-outlined-container-shape: 12px;
+  --mat-card-outlined-container-color: color-mix(
+    in srgb,
+    var(--mat-sys-error-container) 30%,
+    transparent
+  );
+  --mat-card-outlined-outline-color: color-mix(in srgb, var(--mat-sys-error) 35%, transparent);
 
   .danger-zone-header {
     display: flex;

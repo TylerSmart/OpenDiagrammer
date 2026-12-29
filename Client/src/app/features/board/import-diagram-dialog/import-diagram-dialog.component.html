@@ -1,188 +1,221 @@
-<h2 mat-dialog-title class="dialog-title">
-  <mat-icon aria-hidden="true">data_object</mat-icon>
-  <span>Import Diagram from Code</span>
-</h2>
-
-<mat-dialog-content class="import-dialog-content">
-  <mat-tab-group
-    [selectedIndex]="selectedTabIndex()"
-    (selectedIndexChange)="onTabChange($event)"
-    animationDuration="150ms"
-  >
-    <mat-tab>
-      <ng-template mat-tab-label>
-        <span data-testid="import-tab-mermaid">Mermaid</span>
-      </ng-template>
-      <div class="tab-panel">
-        <div class="panel-actions">
-          <button
-            mat-stroked-button
-            type="button"
-            data-testid="load-mermaid-example-btn"
-            (click)="loadMermaidExample()"
-          >
-            <mat-icon>lightbulb</mat-icon>
-            <span>Load Example</span>
-          </button>
-          <button mat-stroked-button type="button" (click)="mermaidFileInput.click()">
-            <mat-icon>upload_file</mat-icon>
-            <span>Upload File</span>
-          </button>
-          <input
-            #mermaidFileInput
-            type="file"
-            hidden
-            accept=".mmd,.md,.txt"
-            (change)="onFileSelected($event, 'mermaid')"
-          />
-        </div>
-
-        <textarea
-          class="code-input"
-          data-testid="import-mermaid-textarea"
-          aria-label="Mermaid source code"
-          spellcheck="false"
-          placeholder="Paste flowchart, graph, classDiagram, or erDiagram Mermaid syntax..."
-          [value]="mermaidCode()"
-          (input)="mermaidCode.set($any($event.target).value); errorMessage.set(null)"
-        ></textarea>
+<div class="import-dialog-container">
+  <div class="dialog-header">
+    <div class="header-title-group">
+      <div class="header-icon-badge" aria-hidden="true">
+        <mat-icon>data_object</mat-icon>
       </div>
-    </mat-tab>
-
-    <mat-tab>
-      <ng-template mat-tab-label>
-        <span data-testid="import-tab-sql">SQL DDL (ERD)</span>
-      </ng-template>
-      <div class="tab-panel">
-        <div class="panel-actions">
-          <button
-            mat-stroked-button
-            type="button"
-            data-testid="load-sql-example-btn"
-            (click)="loadSqlExample()"
-          >
-            <mat-icon>lightbulb</mat-icon>
-            <span>Load Example</span>
-          </button>
-          <button mat-stroked-button type="button" (click)="sqlFileInput.click()">
-            <mat-icon>upload_file</mat-icon>
-            <span>Upload File</span>
-          </button>
-          <input
-            #sqlFileInput
-            type="file"
-            hidden
-            accept=".sql,.txt"
-            (change)="onFileSelected($event, 'sql')"
-          />
-        </div>
-
-        <textarea
-          class="code-input"
-          data-testid="import-sql-textarea"
-          aria-label="SQL DDL script"
-          spellcheck="false"
-          placeholder="Paste CREATE TABLE and ALTER TABLE FOREIGN KEY statements..."
-          [value]="sqlDdl()"
-          (input)="sqlDdl.set($any($event.target).value); errorMessage.set(null)"
-        ></textarea>
+      <div class="header-titles">
+        <h2 mat-dialog-title class="dialog-title">Import Diagram from Code</h2>
+        <p class="dialog-subtitle">
+          Generate nodes and links from Mermaid, SQL DDL, or architecture specs
+        </p>
       </div>
-    </mat-tab>
-
-    <mat-tab>
-      <ng-template mat-tab-label>
-        <span data-testid="import-tab-architecture">Architecture</span>
-      </ng-template>
-      <div class="tab-panel">
-        <div class="panel-actions wrap-actions">
-          <mat-form-field appearance="outline" class="format-field" subscriptSizing="dynamic">
-            <mat-label>Format</mat-label>
-            <mat-select
-              data-testid="import-arch-format-select"
-              [value]="archFormat()"
-              (selectionChange)="archFormat.set($event.value)"
-            >
-              <mat-option value="auto">Auto-detect</mat-option>
-              <mat-option value="docker-compose">docker-compose YAML</mat-option>
-              <mat-option value="openapi">OpenAPI / Swagger</mat-option>
-            </mat-select>
-          </mat-form-field>
-
-          <button mat-stroked-button type="button" (click)="loadComposeExample()">
-            Load Example (Compose)
-          </button>
-          <button mat-stroked-button type="button" (click)="loadOpenApiExample()">
-            Load Example (OpenAPI)
-          </button>
-          <button mat-stroked-button type="button" (click)="archFileInput.click()">
-            <mat-icon>upload_file</mat-icon>
-            <span>Upload File</span>
-          </button>
-          <input
-            #archFileInput
-            type="file"
-            hidden
-            accept=".yml,.yaml,.json"
-            (change)="onFileSelected($event, 'architecture')"
-          />
-        </div>
-
-        <textarea
-          class="code-input"
-          data-testid="import-arch-textarea"
-          aria-label="Architecture specification"
-          spellcheck="false"
-          placeholder="Paste docker-compose.yml or OpenAPI 3.x / Swagger 2.0 JSON/YAML..."
-          [value]="archSpec()"
-          (input)="archSpec.set($any($event.target).value); errorMessage.set(null)"
-        ></textarea>
-      </div>
-    </mat-tab>
-  </mat-tab-group>
-
-  <div class="shared-options">
-    <mat-form-field appearance="outline" class="layout-field" subscriptSizing="dynamic">
-      <mat-label>Layout</mat-label>
-      <mat-select [value]="layoutMode()" (selectionChange)="layoutMode.set($event.value)">
-        <mat-option value="auto">Auto (Recommended)</mat-option>
-        <mat-option value="TopToBottom">Top to Bottom</mat-option>
-        <mat-option value="LeftToRight">Left to Right</mat-option>
-        <mat-option value="Grid">Grid</mat-option>
-      </mat-select>
-    </mat-form-field>
-
-    <mat-checkbox
-      data-testid="import-replace-checkbox"
-      [checked]="replaceExisting()"
-      (change)="replaceExisting.set($event.checked)"
+    </div>
+    <button
+      mat-icon-button
+      type="button"
+      class="close-btn"
+      mat-dialog-close
+      [disabled]="isSubmitting()"
+      aria-label="Close dialog"
     >
-      Replace existing board contents
-    </mat-checkbox>
+      <mat-icon>close</mat-icon>
+    </button>
   </div>
 
-  @if (errorMessage(); as error) {
-    <div class="dialog-error" role="alert" data-testid="import-dialog-error">
-      <mat-icon aria-hidden="true">error_outline</mat-icon>
-      <span>{{ error }}</span>
-    </div>
-  }
-</mat-dialog-content>
+  <mat-dialog-content class="import-dialog-content">
+    <mat-tab-group
+      [selectedIndex]="selectedTabIndex()"
+      (selectedIndexChange)="onTabChange($event)"
+      animationDuration="150ms"
+    >
+      <mat-tab>
+        <ng-template mat-tab-label>
+          <span data-testid="import-tab-mermaid">Mermaid</span>
+        </ng-template>
+        <div class="tab-panel">
+          <div class="panel-actions">
+            <button
+              mat-stroked-button
+              type="button"
+              data-testid="load-mermaid-example-btn"
+              (click)="loadMermaidExample()"
+            >
+              <mat-icon>lightbulb</mat-icon>
+              <span>Load Example</span>
+            </button>
+            <button mat-stroked-button type="button" (click)="mermaidFileInput.click()">
+              <mat-icon>upload_file</mat-icon>
+              <span>Upload File</span>
+            </button>
+            <input
+              #mermaidFileInput
+              type="file"
+              hidden
+              accept=".mmd,.md,.txt"
+              (change)="onFileSelected($event, 'mermaid')"
+            />
+          </div>
 
-<mat-dialog-actions align="end">
-  <button mat-button type="button" mat-dialog-close [disabled]="isSubmitting()">Cancel</button>
-  <button
-    mat-flat-button
-    color="primary"
-    type="button"
-    data-testid="import-submit-btn"
-    [disabled]="!canSubmit()"
-    (click)="submit()"
-  >
-    @if (isSubmitting()) {
-      <mat-spinner diameter="16"></mat-spinner>
-    } @else {
-      <mat-icon>file_upload</mat-icon>
+          <mat-form-field appearance="outline" class="code-field" subscriptSizing="dynamic">
+            <textarea
+              matInput
+              rows="10"
+              class="code-input"
+              data-testid="import-mermaid-textarea"
+              aria-label="Mermaid source code"
+              spellcheck="false"
+              placeholder="Paste flowchart, graph, classDiagram, or erDiagram Mermaid syntax..."
+              [value]="mermaidCode()"
+              (input)="mermaidCode.set($any($event.target).value); errorMessage.set(null)"
+            ></textarea>
+          </mat-form-field>
+        </div>
+      </mat-tab>
+
+      <mat-tab>
+        <ng-template mat-tab-label>
+          <span data-testid="import-tab-sql">SQL DDL (ERD)</span>
+        </ng-template>
+        <div class="tab-panel">
+          <div class="panel-actions">
+            <button
+              mat-stroked-button
+              type="button"
+              data-testid="load-sql-example-btn"
+              (click)="loadSqlExample()"
+            >
+              <mat-icon>lightbulb</mat-icon>
+              <span>Load Example</span>
+            </button>
+            <button mat-stroked-button type="button" (click)="sqlFileInput.click()">
+              <mat-icon>upload_file</mat-icon>
+              <span>Upload File</span>
+            </button>
+            <input
+              #sqlFileInput
+              type="file"
+              hidden
+              accept=".sql,.txt"
+              (change)="onFileSelected($event, 'sql')"
+            />
+          </div>
+
+          <mat-form-field appearance="outline" class="code-field" subscriptSizing="dynamic">
+            <textarea
+              matInput
+              rows="10"
+              class="code-input"
+              data-testid="import-sql-textarea"
+              aria-label="SQL DDL script"
+              spellcheck="false"
+              placeholder="Paste CREATE TABLE and ALTER TABLE FOREIGN KEY statements..."
+              [value]="sqlDdl()"
+              (input)="sqlDdl.set($any($event.target).value); errorMessage.set(null)"
+            ></textarea>
+          </mat-form-field>
+        </div>
+      </mat-tab>
+
+      <mat-tab>
+        <ng-template mat-tab-label>
+          <span data-testid="import-tab-architecture">Architecture</span>
+        </ng-template>
+        <div class="tab-panel">
+          <div class="panel-actions wrap-actions">
+            <mat-form-field appearance="outline" class="format-field" subscriptSizing="dynamic">
+              <mat-label>Format</mat-label>
+              <mat-select
+                data-testid="import-arch-format-select"
+                [value]="archFormat()"
+                (selectionChange)="archFormat.set($event.value)"
+              >
+                <mat-option value="auto">Auto-detect</mat-option>
+                <mat-option value="docker-compose">docker-compose YAML</mat-option>
+                <mat-option value="openapi">OpenAPI / Swagger</mat-option>
+              </mat-select>
+            </mat-form-field>
+
+            <button mat-stroked-button type="button" (click)="loadComposeExample()">
+              Load Example (Compose)
+            </button>
+            <button mat-stroked-button type="button" (click)="loadOpenApiExample()">
+              Load Example (OpenAPI)
+            </button>
+            <button mat-stroked-button type="button" (click)="archFileInput.click()">
+              <mat-icon>upload_file</mat-icon>
+              <span>Upload File</span>
+            </button>
+            <input
+              #archFileInput
+              type="file"
+              hidden
+              accept=".yml,.yaml,.json"
+              (change)="onFileSelected($event, 'architecture')"
+            />
+          </div>
+
+          <mat-form-field appearance="outline" class="code-field" subscriptSizing="dynamic">
+            <textarea
+              matInput
+              rows="10"
+              class="code-input"
+              data-testid="import-arch-textarea"
+              aria-label="Architecture specification"
+              spellcheck="false"
+              placeholder="Paste docker-compose.yml or OpenAPI 3.x / Swagger 2.0 JSON/YAML..."
+              [value]="archSpec()"
+              (input)="archSpec.set($any($event.target).value); errorMessage.set(null)"
+            ></textarea>
+          </mat-form-field>
+        </div>
+      </mat-tab>
+    </mat-tab-group>
+
+    <div class="shared-options">
+      <mat-form-field appearance="outline" class="layout-field" subscriptSizing="dynamic">
+        <mat-label>Layout</mat-label>
+        <mat-select [value]="layoutMode()" (selectionChange)="layoutMode.set($event.value)">
+          <mat-option value="auto">Auto (Recommended)</mat-option>
+          <mat-option value="TopToBottom">Top to Bottom</mat-option>
+          <mat-option value="LeftToRight">Left to Right</mat-option>
+          <mat-option value="Grid">Grid</mat-option>
+        </mat-select>
+      </mat-form-field>
+
+      <mat-checkbox
+        data-testid="import-replace-checkbox"
+        [checked]="replaceExisting()"
+        (change)="replaceExisting.set($event.checked)"
+      >
+        Replace existing board contents
+      </mat-checkbox>
+    </div>
+
+    @if (errorMessage(); as error) {
+      <div class="dialog-error" role="alert" data-testid="import-dialog-error">
+        <mat-icon aria-hidden="true">error_outline</mat-icon>
+        <span>{{ error }}</span>
+      </div>
     }
-    <span>{{ isSubmitting() ? 'Importing...' : 'Import Diagram' }}</span>
-  </button>
-</mat-dialog-actions>
+  </mat-dialog-content>
+
+  <mat-dialog-actions class="dialog-actions" align="end">
+    <button mat-button type="button" mat-dialog-close [disabled]="isSubmitting()">Cancel</button>
+    <button
+      mat-flat-button
+      color="primary"
+      type="button"
+      data-testid="import-submit-btn"
+      [disabled]="!canSubmit()"
+      (click)="submit()"
+    >
+      @if (isSubmitting()) {
+        <mat-spinner diameter="16"></mat-spinner>
+      } @else {
+        <mat-icon>file_upload</mat-icon>
+      }
+      <span>{{ isSubmitting() ? 'Importing...' : 'Import Diagram' }}</span>
+    </button>
+  </mat-dialog-actions>
+</div>

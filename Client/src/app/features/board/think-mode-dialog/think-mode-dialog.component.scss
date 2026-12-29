@@ -203,17 +203,12 @@
 .group-member-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.35rem;
 }
 
 .group-member-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0.2rem 0.25rem 0.2rem 0.6rem;
-  border-radius: 9999px;
-  background-color: var(--mat-sys-secondary-container);
-  color: var(--mat-sys-on-secondary-container);
+  --mat-chip-elevated-container-color: var(--mat-sys-secondary-container);
+  --mat-chip-label-text-color: var(--mat-sys-on-secondary-container);
+  --mat-chip-with-trailing-icon-trailing-icon-color: var(--mat-sys-on-secondary-container);
   font-size: 0.8rem;
   font-weight: 600;
   max-width: 100%;
@@ -222,35 +217,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .chip-remove-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 22px;
-    height: 22px;
-    min-width: 22px;
-    min-height: 22px;
-    aspect-ratio: 1 / 1;
-    flex-shrink: 0;
-    padding: 0;
-    border: none;
-    border-radius: 50%;
-    background: transparent;
-    color: inherit;
-    cursor: pointer;
-
-    mat-icon {
-      font-size: 14px;
-      width: 14px;
-      height: 14px;
-      line-height: 14px;
-    }
-
-    &:hover {
-      background-color: color-mix(in srgb, var(--mat-sys-on-secondary-container) 14%, transparent);
-    }
   }
 }
 

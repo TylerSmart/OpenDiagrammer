@@ -54,53 +54,55 @@
 
       <div class="template-selector-group" data-testid="template-picker">
         <span class="field-section-label" id="create-template-label">Starter Template</span>
-        <div
+        <mat-radio-group
           class="template-options-grid"
-          role="radiogroup"
+          [value]="selectedTemplateId()"
+          (change)="selectTemplateById($event.value)"
           aria-labelledby="create-template-label"
         >
           @for (tpl of templates; track tpl.id) {
-            <button
-              type="button"
+            <mat-radio-button
               class="template-option-card"
               [class.is-selected]="selectedTemplateId() === tpl.id"
               [attr.data-testid]="'template-option-' + tpl.id"
-              (click)="selectTemplate(tpl)"
-              role="radio"
-              [attr.aria-checked]="selectedTemplateId() === tpl.id"
+              [value]="tpl.id"
+              labelPosition="before"
             >
-              <mat-icon class="template-icon" aria-hidden="true">{{ tpl.icon }}</mat-icon>
-              <span class="template-meta">
-                <span class="template-name">{{ tpl.name }}</span>
-                <span class="template-category">{{ tpl.category }}</span>
+              <span class="template-card-inner">
+                <mat-icon class="template-icon" aria-hidden="true">{{ tpl.icon }}</mat-icon>
+                <span class="template-meta">
+                  <span class="template-name">{{ tpl.name }}</span>
+                  <span class="template-category">{{ tpl.category }}</span>
+                </span>
               </span>
-            </button>
+            </mat-radio-button>
           }
-        </div>
+        </mat-radio-group>
       </div>
 
       <div class="bg-selector-group">
         <span class="field-section-label" id="create-bg-label">Canvas Background</span>
-        <div class="bg-options-grid" role="radiogroup" aria-labelledby="create-bg-label">
+        <mat-radio-group
+          class="bg-options-grid"
+          formControlName="backgroundType"
+          aria-labelledby="create-bg-label"
+        >
           @for (opt of backgroundOptions; track opt.type) {
-            <button
-              type="button"
+            <mat-radio-button
               class="bg-option-card"
               [class.is-selected]="form.controls.backgroundType.value === opt.type"
-              (click)="selectBackground(opt.type)"
-              role="radio"
-              [attr.aria-checked]="form.controls.backgroundType.value === opt.type"
+              [value]="opt.type"
+              labelPosition="before"
             >
-              <span class="bg-swatch" [class]="opt.previewClass" aria-hidden="true"></span>
-              <span class="bg-option-footer">
-                <span class="bg-option-label">{{ opt.label }}</span>
-                @if (form.controls.backgroundType.value === opt.type) {
-                  <mat-icon class="bg-check-icon" aria-hidden="true">check_circle</mat-icon>
-                }
+              <span class="bg-card-inner">
+                <span class="bg-swatch" [class]="opt.previewClass" aria-hidden="true"></span>
+                <span class="bg-option-footer">
+                  <span class="bg-option-label">{{ opt.label }}</span>
+                </span>
               </span>
-            </button>
+            </mat-radio-button>
           }
-        </div>
+        </mat-radio-group>
       </div>
     </form>
   </mat-dialog-content>

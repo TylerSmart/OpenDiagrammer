@@ -87,43 +87,50 @@
         </mat-form-field>
       </div>
 
-      <div class="role-filter-strip" role="group" aria-label="Filter boards">
-        <button
-          type="button"
-          class="role-filter-pill"
-          data-testid="favorites-filter-btn"
-          [class.active]="favoritesOnly()"
-          (click)="toggleFavoritesFilter()"
-          [attr.aria-pressed]="favoritesOnly()"
+      <div class="role-filter-strip" aria-label="Filter boards">
+        <mat-chip-listbox
+          class="role-filter-chips compact-mat-chips"
+          [multiple]="true"
+          aria-label="Favorite boards filter"
         >
-          <mat-icon class="pill-star-icon" aria-hidden="true">{{
-            favoritesOnly() ? 'star' : 'star_outline'
-          }}</mat-icon>
-          <span>Starred</span>
-          <span class="count-badge">{{ favoriteCount() }}</span>
-        </button>
+          <mat-chip-option
+            class="role-filter-pill"
+            data-testid="favorites-filter-btn"
+            [selected]="favoritesOnly()"
+            (selectionChange)="onFavoritesChipSelection($event)"
+          >
+            <span class="chip-pill-inner">
+              <mat-icon class="pill-star-icon" aria-hidden="true">{{
+                favoritesOnly() ? 'star' : 'star_outline'
+              }}</mat-icon>
+              <span>Starred</span>
+              <span class="count-badge">{{ favoriteCount() }}</span>
+            </span>
+          </mat-chip-option>
+        </mat-chip-listbox>
 
         @if (roleFilterOptions().length > 1) {
-          <button
-            type="button"
-            class="role-filter-pill"
-            [class.active]="selectedRole() === 'all'"
-            (click)="setRoleFilter('all')"
+          <mat-chip-listbox
+            class="role-filter-chips compact-mat-chips"
+            [value]="selectedRole()"
+            (change)="onRoleChipChange($event.value)"
+            aria-label="Filter boards by role"
           >
-            <span>All</span>
-            <span class="count-badge">{{ boards().length }}</span>
-          </button>
-          @for (option of roleFilterOptions(); track option.role) {
-            <button
-              type="button"
-              class="role-filter-pill"
-              [class.active]="selectedRole() === option.role"
-              (click)="setRoleFilter(option.role)"
-            >
-              <span>{{ option.label }}</span>
-              <span class="count-badge">{{ option.count }}</span>
-            </button>
-          }
+            <mat-chip-option class="role-filter-pill" value="all">
+              <span class="chip-pill-inner">
+                <span>All</span>
+                <span class="count-badge">{{ boards().length }}</span>
+              </span>
+            </mat-chip-option>
+            @for (option of roleFilterOptions(); track option.role) {
+              <mat-chip-option class="role-filter-pill" [value]="option.role">
+                <span class="chip-pill-inner">
+                  <span>{{ option.label }}</span>
+                  <span class="count-badge">{{ option.count }}</span>
+                </span>
+              </mat-chip-option>
+            }
+          </mat-chip-listbox>
         }
       </div>
     </section>
@@ -141,18 +148,23 @@
       </div>
       <div class="templates-strip">
         @for (tpl of quickTemplates; track tpl.id) {
-          <button
-            type="button"
+          <mat-card
+            appearance="outlined"
+            matRipple
+            role="button"
+            tabindex="0"
             class="template-quick-card"
             [attr.data-testid]="'dashboard-template-' + tpl.id"
             (click)="openCreateBoardDialog(tpl.id)"
+            (keydown.enter)="openCreateBoardDialog(tpl.id)"
+            (keydown.space)="$event.preventDefault(); openCreateBoardDialog(tpl.id)"
           >
             <mat-icon class="template-quick-icon" aria-hidden="true">{{ tpl.icon }}</mat-icon>
             <span class="template-quick-text">
               <span class="template-quick-name">{{ tpl.name }}</span>
               <span class="template-quick-cat">{{ tpl.category }}</span>
             </span>
-          </button>
+          </mat-card>
         }
       </div>
     </section>
@@ -228,6 +240,7 @@
       <div class="boards-grid">
         @for (board of filteredBoards(); track board.id) {
           <mat-card
+            matRipple
             class="board-card"
             (click)="navigateToBoard(board.id)"
             tabindex="0"

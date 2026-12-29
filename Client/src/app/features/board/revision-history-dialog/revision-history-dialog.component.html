@@ -23,7 +23,7 @@
   <mat-dialog-content class="dialog-content">
     @if (canCreateSnapshot) {
       <!-- Create Snapshot Section -->
-      <section class="section-card">
+      <mat-card appearance="outlined" class="section-card">
         <h3 class="section-heading">
           <mat-icon aria-hidden="true">add_a_photo</mat-icon>
           <span>Capture Snapshot</span>
@@ -79,12 +79,16 @@
             </button>
           </div>
         </form>
-      </section>
+      </mat-card>
     }
 
     <!-- Snapshot Live SVG Preview -->
     @if (selectedPreviewId()) {
-      <section class="section-card preview-card" aria-label="Snapshot SVG preview">
+      <mat-card
+        appearance="outlined"
+        class="section-card preview-card"
+        aria-label="Snapshot SVG preview"
+      >
         <div class="preview-header-row">
           <h3 class="section-heading">
             <mat-icon aria-hidden="true">visibility</mat-icon>
@@ -121,7 +125,7 @@
             />
           </div>
         }
-      </section>
+      </mat-card>
     }
 
     <!-- Revision List -->
@@ -147,77 +151,79 @@
           </p>
         </div>
       } @else {
-        <div class="revisions-timeline">
+        <mat-list class="revisions-timeline" role="list">
           @for (rev of revisions(); track rev.id) {
-            <div class="revision-item">
-              <div class="timeline-indicator" aria-hidden="true">
-                <span class="timeline-dot"></span>
-              </div>
-              <div class="revision-details">
-                <div class="revision-header">
-                  <span class="revision-title">{{ rev.title }}</span>
-                  <span class="revision-date">{{ rev.createdAt | date: 'medium' }}</span>
+            <mat-list-item class="revision-item" role="listitem">
+              <div class="revision-item-inner">
+                <div class="timeline-indicator" aria-hidden="true">
+                  <span class="timeline-dot"></span>
                 </div>
-                @if (rev.description) {
-                  <p class="revision-desc">{{ rev.description }}</p>
-                }
-                <div class="revision-meta">
-                  <mat-icon class="author-icon" aria-hidden="true">person</mat-icon>
-                  <span>{{ rev.createdByUsername }}</span>
+                <div class="revision-details">
+                  <div class="revision-header">
+                    <span class="revision-title">{{ rev.title }}</span>
+                    <span class="revision-date">{{ rev.createdAt | date: 'medium' }}</span>
+                  </div>
+                  @if (rev.description) {
+                    <p class="revision-desc">{{ rev.description }}</p>
+                  }
+                  <div class="revision-meta">
+                    <mat-icon class="author-icon" aria-hidden="true">person</mat-icon>
+                    <span>{{ rev.createdByUsername }}</span>
+                  </div>
                 </div>
-              </div>
 
-              <div class="revision-actions">
-                <button
-                  mat-button
-                  type="button"
-                  data-testid="preview-revision-btn"
-                  [color]="selectedPreviewId() === rev.id ? 'primary' : undefined"
-                  (click)="handlePreview(rev)"
-                  matTooltip="Preview this snapshot"
-                >
-                  <mat-icon>{{
-                    selectedPreviewId() === rev.id ? 'visibility_off' : 'visibility'
-                  }}</mat-icon>
-                  <span>{{ selectedPreviewId() === rev.id ? 'Hide' : 'Preview' }}</span>
-                </button>
-                @if (canCreateBoardFromRevision) {
+                <div class="revision-actions">
                   <button
-                    mat-stroked-button
+                    mat-button
                     type="button"
-                    data-testid="restore-as-new-btn"
-                    [disabled]="restoringId() !== null || duplicatingId() !== null"
-                    (click)="handleRestoreAsNew(rev)"
-                    matTooltip="Create a new board from this snapshot"
+                    data-testid="preview-revision-btn"
+                    [color]="selectedPreviewId() === rev.id ? 'primary' : undefined"
+                    (click)="handlePreview(rev)"
+                    matTooltip="Preview this snapshot"
                   >
-                    @if (duplicatingId() === rev.id) {
-                      <mat-spinner diameter="16"></mat-spinner>
-                    } @else {
-                      <mat-icon>content_copy</mat-icon>
-                    }
-                    <span>Save as New</span>
+                    <mat-icon>{{
+                      selectedPreviewId() === rev.id ? 'visibility_off' : 'visibility'
+                    }}</mat-icon>
+                    <span>{{ selectedPreviewId() === rev.id ? 'Hide' : 'Preview' }}</span>
                   </button>
-                }
-                @if (canRestore) {
-                  <button
-                    mat-stroked-button
-                    color="primary"
-                    [disabled]="restoringId() !== null || duplicatingId() !== null"
-                    (click)="handleRestore(rev)"
-                    matTooltip="Restore this snapshot to the canvas"
-                  >
-                    @if (restoringId() === rev.id) {
-                      <mat-spinner diameter="16"></mat-spinner>
-                    } @else {
-                      <mat-icon>restore</mat-icon>
-                    }
-                    <span>Restore</span>
-                  </button>
-                }
+                  @if (canCreateBoardFromRevision) {
+                    <button
+                      mat-stroked-button
+                      type="button"
+                      data-testid="restore-as-new-btn"
+                      [disabled]="restoringId() !== null || duplicatingId() !== null"
+                      (click)="handleRestoreAsNew(rev)"
+                      matTooltip="Create a new board from this snapshot"
+                    >
+                      @if (duplicatingId() === rev.id) {
+                        <mat-spinner diameter="16"></mat-spinner>
+                      } @else {
+                        <mat-icon>content_copy</mat-icon>
+                      }
+                      <span>Save as New</span>
+                    </button>
+                  }
+                  @if (canRestore) {
+                    <button
+                      mat-stroked-button
+                      color="primary"
+                      [disabled]="restoringId() !== null || duplicatingId() !== null"
+                      (click)="handleRestore(rev)"
+                      matTooltip="Restore this snapshot to the canvas"
+                    >
+                      @if (restoringId() === rev.id) {
+                        <mat-spinner diameter="16"></mat-spinner>
+                      } @else {
+                        <mat-icon>restore</mat-icon>
+                      }
+                      <span>Restore</span>
+                    </button>
+                  }
+                </div>
               </div>
-            </div>
+            </mat-list-item>
           }
-        </div>
+        </mat-list>
       }
     </section>
   </mat-dialog-content>

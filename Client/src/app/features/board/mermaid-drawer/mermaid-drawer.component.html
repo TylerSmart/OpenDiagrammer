@@ -20,18 +20,24 @@
   </div>
 
   <div class="drawer-toolbar">
-    <select
-      class="type-select"
-      aria-label="Mermaid diagram type"
-      [value]="diagramType()"
-      (change)="onTypeChange($event)"
+    <mat-form-field
+      appearance="outline"
+      subscriptSizing="dynamic"
+      class="type-select-field compact-mat-field"
     >
-      <option value="auto">Auto-detect</option>
-      <option value="flowchart-lr">Flowchart (LR)</option>
-      <option value="flowchart-td">Flowchart (TD)</option>
-      <option value="classDiagram">Class Diagram</option>
-      <option value="erDiagram">ER Diagram</option>
-    </select>
+      <mat-select
+        class="type-select"
+        aria-label="Mermaid diagram type"
+        [value]="diagramType()"
+        (selectionChange)="onTypeChange($event.value)"
+      >
+        <mat-option value="auto">Auto-detect</mat-option>
+        <mat-option value="flowchart-lr">Flowchart (LR)</mat-option>
+        <mat-option value="flowchart-td">Flowchart (TD)</mat-option>
+        <mat-option value="classDiagram">Class Diagram</mat-option>
+        <mat-option value="erDiagram">ER Diagram</mat-option>
+      </mat-select>
+    </mat-form-field>
 
     <div class="toolbar-actions">
       <button
@@ -65,17 +71,20 @@
       </div>
     }
 
-    <textarea
-      class="mermaid-textarea"
-      data-testid="mermaid-code-textarea"
-      aria-label="Mermaid diagram code"
-      spellcheck="false"
-      placeholder="flowchart LR&#10;  api[API Gateway] --> db[(Orders DB)]"
-      [value]="code()"
-      [readonly]="readOnly()"
-      (input)="onCodeInput($event)"
-      (keydown)="onTextareaKeydown($event)"
-    ></textarea>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="code-editor-field">
+      <textarea
+        matInput
+        class="mermaid-textarea"
+        data-testid="mermaid-code-textarea"
+        aria-label="Mermaid diagram code"
+        spellcheck="false"
+        placeholder="flowchart LR&#10;  api[API Gateway] --> db[(Orders DB)]"
+        [value]="code()"
+        [readonly]="readOnly()"
+        (input)="onCodeInput($event)"
+        (keydown)="onTextareaKeydown($event)"
+      ></textarea>
+    </mat-form-field>
   </div>
 
   @if (errorMessage(); as error) {

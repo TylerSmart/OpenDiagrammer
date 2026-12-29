@@ -24,6 +24,7 @@ import { MatMenuModule } from '@angular/material/menu';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTabsModule } from '@angular/material/tabs';
+import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { DomSanitizer } from '@angular/platform-browser';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -83,6 +84,7 @@ class ConfirmPasswordErrorStateMatcher implements ErrorStateMatcher {
     MatDialogModule,
     MatDividerModule,
     MatTabsModule,
+    MatToolbarModule,
     MatFormFieldModule,
     MatInputModule,
     MatButtonModule,

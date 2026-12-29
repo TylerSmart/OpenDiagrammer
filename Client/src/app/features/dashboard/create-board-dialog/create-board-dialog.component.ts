@@ -12,6 +12,7 @@ import {
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
+import { MatRadioModule } from '@angular/material/radio';
 import { BoardBackgroundType, CreateBoardRequest } from '../../../core/models/board.models';
 import { BOARD_TEMPLATES, BoardTemplateDefinition } from '../board-templates';
 
@@ -30,6 +31,7 @@ export interface CreateBoardDialogData {
     MatInputModule,
     MatButtonModule,
     MatIconModule,
+    MatRadioModule,
   ],
   selector: 'app-create-board-dialog',
   templateUrl: './create-board-dialog.component.html',
@@ -82,6 +84,13 @@ export class CreateBoardDialogComponent {
     this.form.controls.backgroundType.setValue(template.backgroundType);
     if (template.id !== 'blank' && !this.form.controls.name.value.trim()) {
       this.form.controls.name.setValue(template.suggestedBoardName);
+    }
+  }
+
+  selectTemplateById(id: string): void {
+    const match = this.templates.find((t) => t.id === id);
+    if (match) {
+      this.selectTemplate(match);
     }
   }
 

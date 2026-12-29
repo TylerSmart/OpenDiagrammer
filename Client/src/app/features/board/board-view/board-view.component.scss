@@ -385,31 +385,22 @@
 
 .comments-header-btn {
   position: relative;
+  --mat-badge-background-color: var(--mat-sys-primary);
+  --mat-badge-text-color: var(--mat-sys-on-primary);
+  --mat-badge-container-size: 16px;
+  --mat-badge-text-size: 0.62rem;
+  --mat-badge-line-height: 16px;
+  --mat-badge-container-padding: 0 3px;
+  --mat-badge-container-overlap-offset: -7px;
 
-  .comments-count-badge {
-    position: absolute;
-    top: 2px;
-    right: 2px;
-    min-width: 15px;
-    height: 15px;
-    padding: 0 3px;
-    border-radius: 9999px;
-    background-color: var(--mat-sys-primary);
-    color: var(--mat-sys-on-primary);
-    font-size: 0.62rem;
-    font-weight: 700;
-    line-height: 15px;
-    text-align: center;
-    pointer-events: none;
+  > mat-icon {
+    overflow: visible;
   }
-}
 
-.comment-popover-overlay {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  z-index: 30;
-  max-width: calc(100vw - 24px);
+  ::ng-deep .mat-badge-content {
+    box-shadow: 0 0 0 1.5px var(--mat-sys-surface-container);
+    font-weight: 700;
+  }
 }
 
 .active-toggle {
@@ -421,35 +412,6 @@
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-
-  &.comments-header-btn {
-    position: relative;
-
-    .comments-count-badge {
-      position: absolute;
-      top: 2px;
-      right: 2px;
-      min-width: 15px;
-      height: 15px;
-      padding: 0 3px;
-      border-radius: 9999px;
-      background-color: var(--mat-sys-primary);
-      color: var(--mat-sys-on-primary);
-      font-size: 0.62rem;
-      font-weight: 700;
-      line-height: 15px;
-      text-align: center;
-      pointer-events: none;
-    }
-  }
-
-  .comment-popover-overlay {
-    position: absolute;
-    top: 12px;
-    right: 12px;
-    z-index: 30;
-    max-width: calc(100vw - 24px);
-  }
 
   .active-toggle {
     color: var(--mat-sys-on-primary-container);
@@ -479,6 +441,15 @@
   flex: 1;
   position: relative;
   overflow: clip;
+  background-color: transparent !important;
+  color: inherit;
+
+  .canvas-drawer-content {
+    width: 100%;
+    height: 100%;
+    overflow: hidden !important;
+    display: block;
+  }
 
   app-canvas {
     position: relative;
@@ -488,42 +459,61 @@
     height: 100%;
   }
 
-  .frames-navigator-sidebar {
-    position: absolute;
-    top: 4.5rem;
-    left: 1rem;
-    bottom: 5.25rem;
-    width: 310px;
+  ::ng-deep mat-drawer.canvas-side-drawer {
+    position: absolute !important;
+    top: 4.5rem !important;
+    left: 1rem !important;
+    bottom: 5.25rem !important;
+    height: auto !important;
+    background: transparent !important;
+    border: none !important;
+    border-radius: 16px !important;
+    box-shadow: none !important;
     z-index: 25;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    animation: slideInLeft 0.2s cubic-bezier(0, 0, 0.2, 1);
+    overflow: visible !important;
 
-    app-frames-navigator {
+    .mat-drawer-inner-container {
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      border-radius: 16px;
+    }
+
+    &.frames-navigator-sidebar {
+      width: 310px;
+      max-width: calc(100vw - 2rem);
+    }
+
+    &.mermaid-drawer-sidebar {
+      width: 380px;
+      max-width: calc(100vw - 2rem);
+    }
+
+    app-frames-navigator,
+    app-mermaid-drawer {
       flex: 1;
       min-height: 0;
       max-height: 100%;
     }
   }
 
-  .mermaid-drawer-sidebar {
-    position: absolute;
-    top: 4.5rem;
-    left: 1rem;
-    bottom: 5.25rem;
-    width: 380px;
-    max-width: calc(100vw - 2rem);
-    z-index: 25;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    animation: slideInLeft 0.2s cubic-bezier(0, 0, 0.2, 1);
+  ::ng-deep mat-drawer.comment-popover-overlay {
+    position: absolute !important;
+    top: 12px !important;
+    right: 12px !important;
+    bottom: auto !important;
+    height: auto !important;
+    width: auto !important;
+    max-width: calc(100vw - 24px);
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 16px !important;
+    z-index: 30;
+    overflow: visible !important;
 
-    app-mermaid-drawer {
-      flex: 1;
-      min-height: 0;
-      max-height: 100%;
+    .mat-drawer-inner-container {
+      overflow: visible;
     }
   }
 }
@@ -830,14 +820,19 @@
     }
   }
 
-  .canvas-viewport .frames-navigator-sidebar,
-  .canvas-viewport .mermaid-drawer-sidebar {
-    top: auto;
-    left: 0.75rem;
-    right: 0.75rem;
-    bottom: 4.5rem;
-    width: auto;
-    max-height: 46dvh;
+  .canvas-viewport ::ng-deep mat-drawer.canvas-side-drawer {
+    top: auto !important;
+    left: 0.75rem !important;
+    right: 0.75rem !important;
+    bottom: 4.5rem !important;
+    width: auto !important;
+    max-width: none !important;
+    max-height: 46dvh !important;
+
+    &.frames-navigator-sidebar,
+    &.mermaid-drawer-sidebar {
+      width: auto;
+    }
   }
 }
 
@@ -910,38 +905,36 @@
 }
 
 .think-phase-stepper {
-  display: inline-flex;
-  align-items: center;
   padding: 2px;
   border-radius: 9999px;
   border: 1px solid var(--mat-sys-outline-variant);
   background-color: var(--mat-sys-surface-container-high);
-  gap: 2px;
+  --mat-button-toggle-height: 26px;
+  --mat-button-toggle-shape: 9999px;
+  --mat-button-toggle-background-color: transparent;
+  --mat-button-toggle-selected-state-background-color: var(--mat-sys-primary);
+  --mat-button-toggle-selected-state-text-color: var(--mat-sys-on-primary);
+  --mat-button-toggle-text-color: var(--mat-sys-on-surface-variant);
+  --mat-button-toggle-divider-color: transparent;
 
   .phase-step-btn {
-    border: none;
-    background: transparent;
-    color: var(--mat-sys-on-surface-variant);
-    font-family: inherit;
+    border-radius: 9999px;
     font-size: 0.72rem;
     font-weight: 600;
-    padding: 3px 10px;
-    border-radius: 9999px;
-    cursor: pointer;
     white-space: nowrap;
 
-    &.active {
-      background-color: var(--mat-sys-primary);
-      color: var(--mat-sys-on-primary);
+    ::ng-deep .mat-button-toggle-label-content {
+      padding: 0 10px !important;
+      line-height: 26px !important;
     }
 
     &.readonly {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 10px;
+      background-color: var(--mat-sys-primary);
+      color: var(--mat-sys-on-primary);
       cursor: default;
-    }
-
-    &:hover:not(.active):not(.readonly) {
-      background-color: var(--mat-sys-surface-container-highest);
-      color: var(--mat-sys-on-surface);
     }
   }
 }
@@ -965,19 +958,19 @@
   }
 
   .leaderboard-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    border: none;
-    border-radius: 9999px;
-    padding: 2px 7px;
-    background-color: var(--mat-sys-surface);
-    color: var(--mat-sys-on-surface);
-    font-family: inherit;
+    --mat-chip-container-height: 24px;
+    --mat-chip-elevated-container-color: var(--mat-sys-surface);
+    --mat-chip-label-text-color: var(--mat-sys-on-surface);
     font-size: 0.72rem;
     font-weight: 600;
-    cursor: pointer;
-    max-width: 130px;
+    max-width: 135px;
+
+    .lb-inner {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      max-width: 115px;
+    }
 
     .lb-text {
       overflow: hidden;

@@ -261,9 +261,11 @@ public sealed class Milestone3BNavigationAndExportE2ETests : E2ETestBase
         await Page.Locator("mat-option", new() { HasText = "Multi-Page PDF Deck" }).ClickAsync();
         await Expect(Page.Locator(".cdk-overlay-backdrop")).ToHaveCountAsync(1);
         await Expect(
-                exportDialog.Locator("button[role='radio']", new() { HasText = "PDF Document" })
+                exportDialog
+                    .Locator("mat-radio-button", new() { HasText = "PDF Document" })
+                    .Locator("input[type='radio']")
             )
-            .ToHaveAttributeAsync("aria-checked", "true");
+            .ToBeCheckedAsync();
 
         var pdfDownload = await Page.RunAndWaitForDownloadAsync(async () =>
         {
@@ -281,7 +283,7 @@ public sealed class Milestone3BNavigationAndExportE2ETests : E2ETestBase
         await Page.Locator(".board-header button[aria-label='Export board']").ClickAsync();
         await Expect(exportDialog).ToBeVisibleAsync();
         await exportDialog
-            .Locator("button[role='radio']", new() { HasText = "JSON Snapshot" })
+            .Locator("mat-radio-button", new() { HasText = "JSON Snapshot" })
             .ClickAsync();
         var jsonDownload = await Page.RunAndWaitForDownloadAsync(async () =>
         {

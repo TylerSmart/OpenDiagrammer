@@ -69,17 +69,12 @@
   padding: 0.5rem 0.75rem;
   border-bottom: 1px solid var(--mat-sys-outline-variant);
 
-  .type-select {
+  .type-select-field {
     flex: 1;
     min-width: 0;
-    height: 32px;
-    padding: 0 0.5rem;
-    border-radius: 8px;
-    border: 1px solid var(--mat-sys-outline-variant);
-    background-color: var(--mat-sys-surface);
-    color: var(--mat-sys-on-surface);
-    font-size: 0.8rem;
-    font-family: inherit;
+    --mat-form-field-container-height: 32px;
+    --mat-form-field-container-vertical-padding: 5px;
+    --mdc-outlined-text-field-container-shape: 8px;
   }
 
   .toolbar-actions {
@@ -116,25 +111,34 @@
   z-index: 2;
 }
 
-.mermaid-textarea {
-  flex: 1;
+.code-editor-field {
+  flex: 1 1 auto;
+  min-height: 0;
   width: 100%;
+  display: flex;
+  flex-direction: column;
+  --mdc-outlined-text-field-container-shape: 10px;
+
+  ::ng-deep .mat-mdc-text-field-wrapper,
+  ::ng-deep .mat-mdc-form-field-flex,
+  ::ng-deep .mat-mdc-form-field-infix {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+.mermaid-textarea {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  height: 100% !important;
   resize: none;
-  box-sizing: border-box;
-  border-radius: 10px;
-  border: 1px solid var(--mat-sys-outline-variant);
-  background-color: var(--mat-sys-surface);
-  color: var(--mat-sys-on-surface);
   font-family: 'Cascadia Code', 'Fira Code', 'JetBrains Mono', ui-monospace, monospace;
   font-size: 0.78rem;
   line-height: 1.5;
-  padding: 0.65rem;
-  outline: none;
-
-  &:focus {
-    border-color: var(--mat-sys-primary);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--mat-sys-primary) 20%, transparent);
-  }
 }
 
 .drawer-error {

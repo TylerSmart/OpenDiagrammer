@@ -25,25 +25,30 @@
     <!-- Format Selection -->
     <div class="section-group">
       <div class="section-label">File Format</div>
-      <div class="format-cards-grid" role="radiogroup" aria-label="Export file format">
+      <mat-radio-group
+        class="format-cards-grid"
+        [value]="selectedFormat()"
+        (change)="selectFormat($event.value)"
+        aria-label="Export file format"
+      >
         @for (item of availableFormats; track item.format) {
-          <button
-            type="button"
+          <mat-radio-button
             class="format-card"
             [class.format-card-wide]="item.format === 'json'"
             [class.is-selected]="selectedFormat() === item.format"
-            (click)="selectFormat(item.format)"
-            role="radio"
-            [attr.aria-checked]="selectedFormat() === item.format"
+            [value]="item.format"
+            labelPosition="before"
           >
-            <div class="format-card-header">
-              <mat-icon class="format-icon">{{ item.icon }}</mat-icon>
-              <span class="format-label">{{ item.label }}</span>
+            <div class="format-card-body">
+              <div class="format-card-header">
+                <mat-icon class="format-icon">{{ item.icon }}</mat-icon>
+                <span class="format-label">{{ item.label }}</span>
+              </div>
+              <div class="format-card-desc">{{ item.description }}</div>
             </div>
-            <div class="format-card-desc">{{ item.description }}</div>
-          </button>
+          </mat-radio-button>
         }
-      </div>
+      </mat-radio-group>
     </div>
 
     <!-- Area / Scope Selection -->
@@ -103,24 +108,27 @@
     @if (isRasterFormat()) {
       <div class="section-group">
         <div class="section-label">Resolution Scale</div>
-        <div class="scale-toggle-row" role="radiogroup" aria-label="Export scale">
+        <mat-button-toggle-group
+          class="scale-toggle-row compact-button-toggles"
+          [value]="selectedScale()"
+          (change)="selectedScale.set($event.value)"
+          hideSingleSelectionIndicator
+          aria-label="Export scale"
+        >
           @for (s of availableScales; track s) {
-            <button
-              type="button"
+            <mat-button-toggle
               class="scale-pill-btn"
-              [class.is-selected]="selectedScale() === s"
+              [value]="s"
+              [aria-label]="'Export scale ' + s + 'x'"
               (click)="selectedScale.set(s)"
-              role="radio"
-              [attr.aria-checked]="selectedScale() === s"
-              [attr.aria-label]="'Export scale ' + s + 'x'"
             >
               <span>{{ s }}x</span>
               <span class="scale-hint">{{
                 s === 1 ? 'Standard' : s === 2 ? 'Retina' : 'Print'
               }}</span>
-            </button>
+            </mat-button-toggle>
           }
-        </div>
+        </mat-button-toggle-group>
       </div>
     }
 

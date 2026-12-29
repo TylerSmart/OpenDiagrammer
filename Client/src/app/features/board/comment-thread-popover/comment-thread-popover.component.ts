@@ -1,8 +1,12 @@
+import { TextFieldModule } from '@angular/cdk/text-field';
 import { DatePipe } from '@angular/common';
 import { Component, computed, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
+import { MatListModule } from '@angular/material/list';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { BoardCommentDto, BoardMemberDto, BoardRole } from '../../../core/models/board.models';
@@ -34,8 +38,12 @@ export function parseCommentSegments(body: string): CommentBodySegment[] {
   imports: [
     DatePipe,
     FormsModule,
+    TextFieldModule,
     MatButtonModule,
+    MatFormFieldModule,
     MatIconModule,
+    MatInputModule,
+    MatListModule,
     MatProgressSpinnerModule,
     MatTooltipModule,
   ],

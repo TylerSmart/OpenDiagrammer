@@ -173,24 +173,26 @@
             />
 
             @if (grp.members.length > 0) {
-              <div class="group-member-chips" [attr.aria-label]="grp.name + ' members'">
+              <mat-chip-set
+                class="group-member-chips compact-mat-chips"
+                [attr.aria-label]="grp.name + ' members'"
+              >
                 @for (username of grp.members; track username) {
-                  <span
+                  <mat-chip-row
                     class="group-member-chip"
                     [attr.data-testid]="'think-group-chip-' + username"
+                    (removed)="removeMemberFromGroup(grp.id, username)"
                   >
                     <span class="chip-username">{{ username }}</span>
                     <button
-                      type="button"
-                      class="chip-remove-btn"
+                      matChipRemove
                       [attr.aria-label]="'Remove ' + username + ' from ' + grp.name"
-                      (click)="removeMemberFromGroup(grp.id, username)"
                     >
-                      <mat-icon aria-hidden="true">close</mat-icon>
+                      <mat-icon aria-hidden="true">cancel</mat-icon>
                     </button>
-                  </span>
+                  </mat-chip-row>
                 }
-              </div>
+              </mat-chip-set>
             }
           </div>
         }
